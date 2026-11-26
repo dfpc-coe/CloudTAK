@@ -2,6 +2,7 @@ import { test as base, expect, type Page } from '@playwright/test';
 import { LoginPage } from '../pages/LoginPage.ts';
 import { MapPage } from '../pages/MapPage.ts';
 import { MenuPackages } from '../pages/MenuPackages.ts';
+import { DrawTools } from '../pages/DrawTools.ts';
 import { cloudtakUsername, cloudtakPassword } from './env.ts';
 
 type Options = {
@@ -22,6 +23,7 @@ type Fixtures = {
     pageErrors: Error[];
     readyMap: MapPage;
     menuPackages: MenuPackages;
+    drawTools: DrawTools;
 };
 
 export const test = base.extend<Fixtures & Options>({
@@ -83,6 +85,11 @@ export const test = base.extend<Fixtures & Options>({
     // Data Packages menu panel
     menuPackages: async ({ page }, use) => {
         await use(new MenuPackages(page));
+    },
+
+    // Drawing Tools dropdown and tool panes
+    drawTools: async ({ page }, use) => {
+        await use(new DrawTools(page));
     },
 });
 

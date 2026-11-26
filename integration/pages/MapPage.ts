@@ -27,6 +27,8 @@ type MapLibreLike = {
     getMaxZoom(): number;
     loaded(): boolean;
     areTilesLoaded(): boolean;
+    jumpTo(options: { center: [number, number]; zoom?: number }): void;
+    unproject(point: [number, number]): { lng: number; lat: number };
 };
 
 /**
@@ -324,6 +326,33 @@ export class MapPage {
     // Load the map at a specific view via the URL hash (#zoom/lat/lng).
     async gotoView(zoom: number, lat: number, lng: number): Promise<void> {
         await this.page.goto(`/#${zoom}/${lat}/${lng}`);
+    }
+
+    // Move the live map without a reload (gotoView re-triggers the permissions modal).
+    async jumpTo(lat: number, lng: number, zoom?: number): Promise<void> {
+        await this.page.evaluate(([jumpLat, jumpLng, jumpZoom]) => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { _map?: MapLibreLike }> } } };
+            } | undefined;
+            const map = app?.config.globalProperties.$pinia?._s.get('cloudtak')?._map;
+            if (!map) throw new Error('map instance not ready');
+            map.jumpTo({ center: [jumpLng as number, jumpLat as number], ...(jumpZoom === undefined ? {} : { zoom: jumpZoom as number }) });
+        }, [lat, lng, zoom] as const);
+    }
+
+    // Lng/lat under a canvas-relative pixel, for the coordinate a click should land on.
+    async unproject(x: number, y: number): Promise<[number, number]> {
+        return await this.page.evaluate(([px, py]) => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { _map?: MapLibreLike }> } } };
+            } | undefined;
+            const map = app?.config.globalProperties.$pinia?._s.get('cloudtak')?._map;
+            if (!map) throw new Error('map instance not ready');
+            const lngLat = map.unproject([px as number, py as number]);
+            return [lngLat.lng, lngLat.lat] as [number, number];
+        }, [x, y] as const);
     }
 
     // Scroll the mouse wheel over the map centre; negative deltaY zooms in.

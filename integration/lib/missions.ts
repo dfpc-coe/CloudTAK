@@ -20,7 +20,7 @@ export type MissionSummary = {
     token?: string;
 };
 
-async function authHeaders(page: Page): Promise<Record<string, string>> {
+export async function authHeaders(page: Page): Promise<Record<string, string>> {
     const token = await getStoredToken(page);
     return { Authorization: `Bearer ${token ?? ''}` };
 }
