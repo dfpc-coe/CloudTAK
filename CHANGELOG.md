@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :tada: Add a `controls` Plugin API for adding buttons, in shared or separate groups, to the map control column - CloudTAK's own controls now use it
+
 ### v14.5.0 - 2026-11-29
 
 - :rocket: Expand the Menu API to allow all options that native menu options use

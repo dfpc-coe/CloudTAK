@@ -3,14 +3,39 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../base/contact.ts', () => ({ default: {} }));
 vi.mock('../base/chatroom.ts', () => ({ default: {} }));
 vi.mock('./settings/MenuSettings.vue', () => ({ default: {} }));
+vi.mock('../stores/map.ts', () => ({ useMapStore: () => ({}) }));
+vi.mock('../stores/app.ts', () => ({ useAppStore: () => ({}) }));
 
 import { corePlugins, installCorePlugins } from './index.ts';
+import type { MenuItemConfig } from '../stores/modules/menu.ts';
 import router, { hasPath } from '../router.ts';
+
+const menus = corePlugins.flatMap((plugin): MenuItemConfig[] => plugin.menu ? [plugin.menu] : []);
+const controls = corePlugins.flatMap((plugin) => plugin.controls || []);
 
 describe('corePlugins', () => {
     it('have unique keys', () => {
-        const keys = corePlugins.map((plugin) => plugin.menu.key);
+        const keys = menus.map((menu) => menu.key);
         expect(new Set(keys).size).toBe(keys.length);
+
+        const controlKeys = controls.map((control) => control.key);
+        expect(new Set(controlKeys).size).toBe(controlKeys.length);
+    });
+
+    it('register the map controls in display order in the map group', () => {
+        const added: Array<{ key: string, group?: string, order?: number }> = [];
+
+        installCorePlugins({
+            routes: { add: () => undefined },
+            menu: { add: () => undefined, remove: () => undefined },
+            controls: { add: (control) => added.push(control), remove: () => undefined }
+        });
+
+        expect(added.map((control) => control.key)).toEqual([
+            'search', 'compass', 'pitch', 'zoom-in', 'zoom-out', 'terrain', 'lock'
+        ]);
+        expect(added.map((control) => control.order)).toEqual([100, 200, 300, 400, 500, 600, 700]);
+        expect(added.every((control) => control.group === 'map')).toBe(true);
     });
 
     it('register the route each menu item points at', () => {
@@ -20,12 +45,13 @@ describe('corePlugins', () => {
 
         installCorePlugins({
             routes: { add: (route, parent) => router.addRoute(parent!, route) },
-            menu: { add: (item) => added.push(item.key), remove: () => undefined }
+            menu: { add: (item) => added.push(item.key), remove: () => undefined },
+            controls: { add: () => undefined, remove: () => undefined }
         });
 
-        expect(added).toEqual(corePlugins.map((plugin) => plugin.menu.key));
+        expect(added).toEqual(menus.map((menu) => menu.key));
 
-        for (const { menu } of corePlugins) {
+        for (const menu of menus) {
             if (menu.routeExternal) continue;
             expect(hasPath(router, menu.route), menu.key).toBe(true);
         }
@@ -39,7 +65,7 @@ describe('corePlugins', () => {
     // Keys are saved in each user's menu order and route names are used by
     // plugins and links: both must survive every release
     it('keep the keys and route names of 14.4.2', () => {
-        expect(corePlugins.map((plugin) => plugin.menu.key)).toEqual([
+        expect(menus.map((menu) => menu.key)).toEqual([
             'features', 'overlays', 'contacts', 'basemaps', 'missions', 'packages',
             'channels', 'videos', 'chats', 'routes', 'files', 'iconsets',
             'connections', 'debugger', 'server', 'history', 'settings'

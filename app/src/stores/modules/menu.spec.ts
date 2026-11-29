@@ -9,6 +9,8 @@ vi.mock('../../utils/capacitor.ts', () => ({
 
 vi.mock('../../plugins/settings/MenuSettings.vue', () => ({ default: {} }));
 vi.mock('../../base/profile.ts', () => ({ default: { get: vi.fn() } }));
+vi.mock('../map.ts', () => ({ useMapStore: () => ({}) }));
+vi.mock('../app.ts', () => ({ useAppStore: () => ({}) }));
 const counts = vi.hoisted(() => ({
     chats: [] as Array<(count: number) => void>,
     contacts: [] as Array<(count: number) => void>
@@ -33,7 +35,8 @@ class MenuManager extends Manager {
                 add: (item) => this.addMenuItem(item),
                 remove: (key) => this.removeMenuItem(key)
             },
-            routes: { add: () => undefined }
+            routes: { add: () => undefined },
+            controls: { add: () => undefined, remove: () => undefined }
         });
     }
 }

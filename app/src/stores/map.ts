@@ -16,6 +16,7 @@ import IconManager from './modules/icons.ts';
 import FontManager from './modules/fonts.ts';
 import MenuManager from './modules/menu.ts';
 import BottomBarManager from './modules/bottombar.ts';
+import ControlManager from './modules/controls.ts';
 import HistoryLayer from './modules/history.ts';
 import { useDeviceStore, type BatteryInfo, type NativeDeliveryOptions } from './device.ts';
 import { useAppStore } from './app.ts';
@@ -88,8 +89,9 @@ let lastSelf: { lat: number; lng: number } | null = null;
 let locationPendingTimer: ReturnType<typeof setTimeout> | null = null;
 let cameraFollower: CameraFollower | null = null;
 
-// Outside the store's state: $reset() must not drop registered menu items
+// Outside the store's state: $reset() must not drop registered menu items or controls
 const menuManager = new MenuManager();
+const controlManager = new ControlManager();
 
 function waitForAtlasWorkerReady(worker: Worker): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -213,6 +215,7 @@ export const useMapStore = defineStore('cloudtak', {
         // Last connectivity restoration - watch it to retry deferred work
         syncTrigger: { reason: SyncTriggerReason; at: number } | null;
         userOrientationMode: boolean;
+        searchShown: boolean;
         pitch: number;
         bearing: number;
         selected: Map<string, COT>;
@@ -285,6 +288,7 @@ export const useMapStore = defineStore('cloudtak', {
             isMapLoadedFully: false,
             loadingStage: '',
             userOrientationMode: false,
+            searchShown: false,
             pitch: 0,
             bearing: 0,
             mission: undefined,
@@ -318,6 +322,9 @@ export const useMapStore = defineStore('cloudtak', {
         },
         menu: function(): MenuManager {
             return menuManager;
+        },
+        controls: function(): ControlManager {
+            return controlManager;
         },
         bottomBar: function(): BottomBarManager {
             if (!this._bottomBar) throw new Error('BottomBar Manager has not yet initialized');
@@ -472,6 +479,16 @@ export const useMapStore = defineStore('cloudtak', {
             this.userOrientationMode = enabled;
             if (!enabled) cameraFollower?.stop();
             else if (this.deviceHeading !== null) cameraFollower?.setBearing(this.deviceHeading);
+        },
+        toggleCompass: function(): void {
+            if (this.userOrientationMode) {
+                this.setOrientationMode(false);
+                this.map.setBearing(0);
+            } else if (this.bearing !== 0) {
+                this.map.setBearing(0);
+            } else {
+                this.setOrientationMode(true);
+            }
         },
         selfCameraBlocked: function(): boolean {
             return this.locked.length > 0

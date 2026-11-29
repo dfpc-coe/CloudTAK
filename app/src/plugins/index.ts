@@ -17,6 +17,7 @@ import cotDebugger from './debugger/index.ts';
 import server from './server/index.ts';
 import history from './history/index.ts';
 import settings from './settings/index.ts';
+import map from './map/index.ts';
 
 /** In default Main Menu order */
 export const corePlugins: CorePlugin[] = [
@@ -37,16 +38,23 @@ export const corePlugins: CorePlugin[] = [
     server,
     history,
     settings,
+    map,
 ];
 
-export function installCorePlugins(api: Pick<PluginAPI, 'menu' | 'routes'>): void {
+export function installCorePlugins(api: Pick<PluginAPI, 'menu' | 'routes' | 'controls'>): void {
     for (const plugin of corePlugins) {
         for (const route of plugin.routes || []) {
             api.routes.add(route, 'home-menu');
         }
     }
 
+    let controls = 0;
+
     corePlugins.forEach((plugin, i) => {
-        api.menu.add({ order: (i + 1) * 100, ...plugin.menu });
+        if (plugin.menu) api.menu.add({ order: (i + 1) * 100, ...plugin.menu });
+
+        for (const control of plugin.controls || []) {
+            api.controls.add({ order: ++controls * 100, ...control });
+        }
     });
 }
