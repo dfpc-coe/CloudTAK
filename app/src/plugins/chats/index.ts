@@ -12,5 +12,14 @@ export default {
         description: 'Open chat threads and history',
         icon: IconMessage,
         badge: countBadge(() => Chatroom.liveUnreadCount()),
-    }
+    },
+    routes: [{
+        path: 'chats',
+        name: 'home-menu-chats',
+        component: () => import('../../components/CloudTAK/Menu/MenuChats.vue')
+    },{
+        path: 'chats/:chatroom',
+        name: 'home-menu-chat',
+        component: () => import('../../components/CloudTAK/Menu/MenuChat.vue')
+    }]
 } satisfies CorePlugin;

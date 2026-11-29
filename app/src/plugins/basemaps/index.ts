@@ -9,5 +9,10 @@ export default {
         tooltip: 'Basemaps',
         description: 'Switch between available basemaps',
         icon: IconMap,
-    }
+    },
+    routes: [{
+        path: 'basemaps',
+        name: 'home-menu-basemaps',
+        component: () => import('../../components/CloudTAK/Menu/MenuBasemaps.vue')
+    }]
 } satisfies CorePlugin;

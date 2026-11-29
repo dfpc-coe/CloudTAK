@@ -805,6 +805,19 @@ export interface paths {
                                 /** @description CSS color of the legend swatch */
                                 color: string;
                             }[];
+                            /** @description MapLibre Style document */
+                            style?: {
+                                /** @constant */
+                                version: 8;
+                                name?: string;
+                                metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                sources: {
+                                    [key: string]: unknown;
+                                };
+                                layers: unknown[];
+                            };
                         };
                     };
                 };

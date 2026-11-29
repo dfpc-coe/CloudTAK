@@ -11,5 +11,10 @@ export default {
         icon: IconBug,
         badge: 'A',
         requiresSystemAdmin: true,
-    }
+    },
+    routes: [{
+        path: 'debugger',
+        name: 'home-menu-debugger',
+        component: () => import('../../components/CloudTAK/Menu/Debugger.vue')
+    }]
 } satisfies CorePlugin;

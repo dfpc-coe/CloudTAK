@@ -12,5 +12,10 @@ export default {
         description: 'Manage and search for contacts',
         icon: IconUsers,
         badge: countBadge(() => ContactManager.liveCount()),
-    }
+    },
+    routes: [{
+        path: 'contacts',
+        name: 'home-menu-contacts',
+        component: () => import('../../components/CloudTAK/Menu/MenuContacts.vue')
+    }]
 } satisfies CorePlugin;

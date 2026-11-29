@@ -7,6 +7,7 @@ vi.mock('../../utils/capacitor.ts', () => ({
     isNativePlatform: () => isNativePlatform()
 }));
 
+vi.mock('../../components/CloudTAK/Menu/MenuSettings.vue', () => ({ default: {} }));
 vi.mock('../../base/profile.ts', () => ({ default: { get: vi.fn() } }));
 const counts = vi.hoisted(() => ({
     chats: [] as Array<(count: number) => void>,
@@ -31,7 +32,8 @@ class MenuManager extends Manager {
             menu: {
                 add: (item) => this.addMenuItem(item),
                 remove: (key) => this.removeMenuItem(key)
-            }
+            },
+            routes: { add: () => undefined }
         });
     }
 }

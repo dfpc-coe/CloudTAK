@@ -39,7 +39,13 @@ export const corePlugins: CorePlugin[] = [
     settings,
 ];
 
-export function installCorePlugins(api: Pick<PluginAPI, 'menu'>): void {
+export function installCorePlugins(api: Pick<PluginAPI, 'menu' | 'routes'>): void {
+    for (const plugin of corePlugins) {
+        for (const route of plugin.routes || []) {
+            api.routes.add(route, 'home-menu');
+        }
+    }
+
     corePlugins.forEach((plugin, i) => {
         api.menu.add({ order: (i + 1) * 100, ...plugin.menu });
     });

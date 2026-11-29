@@ -284,7 +284,9 @@ export function normalizeEditing(data: Basemap | BasemapImport | BasemapListItem
         frequency: ('frequency' in data ? data.frequency : undefined) ?? null,
         snapping_enabled: ('snapping_enabled' in data ? data.snapping_enabled : undefined) ?? false,
         snapping_layer: ('snapping_layer' in data ? data.snapping_layer : undefined) ?? '',
-        styles: ('styles' in data && Array.isArray(data.styles) ? data.styles as StyleLayerDef[] : null) ?? [],
+        styles: ('styles' in data && Array.isArray(data.styles) ? data.styles as StyleLayerDef[] : null)
+            ?? ('style' in data && Array.isArray(data.style?.layers) ? data.style.layers as StyleLayerDef[] : null)
+            ?? [],
         tilejson: (() => { const v = String(('tilejson' in data ? data.tilejson : undefined) ?? ''); return (v.startsWith('http://') || v.startsWith('https://')) ? v : ''; })(),
         encoding: ('encoding' in data ? (data.encoding === 'mapbox' || data.encoding === 'terrarium' ? data.encoding : null) : null) ?? null,
         args: ('args' in data && data.args && typeof data.args === 'object') ? { ...data.args } : {},

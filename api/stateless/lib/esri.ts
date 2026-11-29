@@ -1,7 +1,7 @@
 import Err from '@openaddresses/batch-error';
 import EsriDump from 'esri-dump';
 import { Static, Type } from '@sinclair/typebox';
-import { TileJSON } from '../../common/types.js';
+import { BasemapStyle, TileJSON } from '../../common/types.js';
 import { Basemap_Format, Basemap_Type, Basemap_Scheme } from '../../common/enums.js';
 import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
 import { ESRILayerList } from './esri/types.js';
@@ -497,16 +497,33 @@ class EsriProxyLayer {
         }
     }
 
-    async tilejson(): Promise<Static<typeof TileJSON>> {
+    async #dump(): Promise<EsriDump> {
         const url = `${this.esri.base}${this.esri.postfix}`;
 
         // esri-dump fetches with the global fetch, so guard the URL here
         const { safe, reason } = await isSafeUrl(url);
         if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
 
-        const esri = new EsriDump(url, {
+        return new EsriDump(url, {
             headers: this.esri.standardHeaderObject(),
         });
+    }
+
+    /**
+     * MapLibre Style generated from the layer's ESRI drawingInfo
+     */
+    async style(): Promise<Static<typeof BasemapStyle>> {
+        const esri = await this.#dump();
+
+        return await esri.stylejson({
+            fontstack: () => ['Open Sans Bold'],
+        });
+    }
+
+    async tilejson(): Promise<Static<typeof TileJSON>> {
+        const url = `${this.esri.base}${this.esri.postfix}`;
+
+        const esri = await this.#dump();
         const json = await esri.tilejson();
 
         // esri-dump defaults to 'vector' for MapServer layers that lack both

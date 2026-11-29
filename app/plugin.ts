@@ -16,6 +16,7 @@ import { liveQuery } from 'dexie';
 import { from, type Observable } from 'rxjs';
 import * as mapgl from 'maplibre-gl';
 import { std, stdurl } from './src/std.ts';
+import { hasPath } from './src/router.ts';
 
 const FloatingGeneric = defineAsyncComponent(() => import('./src/components/CloudTAK/util/FloatingGeneric.vue'));
 
@@ -134,7 +135,7 @@ export class PluginAPI {
              */
             add: (item: MenuItemConfig) => {
                 const routed = item.routeExternal || (item.route.startsWith('/')
-                    ? this.router.resolve(item.route).matched.length > 0
+                    ? hasPath(this.router, item.route)
                     : this.router.hasRoute(item.route));
 
                 if (!routed) {

@@ -99,8 +99,14 @@ const pinia = createPinia()
 
 app.config.errorHandler = vueErrorHandler;
 
-app.use(router);
 app.use(pinia);
+
+const api = new PluginAPI(app, router, pinia);
+
+// Before the router starts its first navigation so that a deep link resolves
+installCorePlugins(api);
+
+app.use(router);
 
 const plugins: Record<string, {
     default: PluginStatic
@@ -108,9 +114,6 @@ const plugins: Record<string, {
     eager: true
 });
 
-const api = new PluginAPI(app, router, pinia);
-
-installCorePlugins(api);
 initPluginLoader(app, api);
 
 for (const path in plugins) {

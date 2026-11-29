@@ -40,6 +40,33 @@ describe('normalizeEditing', () => {
         expect(editing.center).toEqual([0, 0]);
     });
 
+    it('uses the layers of an imported style document as styles', () => {
+        const layers = [{
+            id: 'esri-layer',
+            type: 'line',
+            source: 'esri',
+            'source-layer': 'out',
+            paint: { 'line-color': 'rgba(255,0,0,1)' },
+        }];
+
+        const editing = normalizeEditing({
+            name: 'Test',
+            type: 'vector',
+            style: { version: 8, sources: { esri: { type: 'vector' } }, layers },
+        } as BasemapImport);
+
+        expect(editing.styles).toEqual(layers);
+    });
+
+    it('has no styles when the import has no style document', () => {
+        const editing = normalizeEditing({
+            name: 'Test',
+            type: 'vector',
+        } as BasemapImport);
+
+        expect(editing.styles).toEqual([]);
+    });
+
     it('falls back to [0, 0] when center has fewer than 2 elements', () => {
         const editing = normalizeEditing({
             name: 'Test',

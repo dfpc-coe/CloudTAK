@@ -11,5 +11,10 @@ export default {
         icon: IconNetwork,
         badge: 'A',
         requiresAgencyAdmin: true,
-    }
+    },
+    routes: [{
+        path: 'connections',
+        name: 'home-menu-connections',
+        component: () => import('../../components/CloudTAK/Menu/MenuConnections.vue')
+    }]
 } satisfies CorePlugin;
