@@ -1,5 +1,5 @@
-import { ref, computed, toRaw, markRaw } from 'vue';
-import type { Component, Ref, ComputedRef } from "vue";
+import { ref, shallowRef, computed, toRaw, markRaw, isRef } from 'vue';
+import type { Component, Ref, ShallowRef, ComputedRef } from "vue";
 import {
     IconBug,
     IconMap,
@@ -25,19 +25,43 @@ import Chatroom from '../../base/chatroom.ts';
 import type { Profile } from '../../types.ts';
 import { isNativePlatform } from '../../utils/capacitor.ts';
 
+/** Fixed text, or a ref or getter that is followed as its value changes */
+export type MenuBadge = string | Ref<string | undefined> | (() => string | undefined);
+
 export type MenuItemConfig = {
+    /** Unique key, adding an item with a key already in the menu replaces it */
     key: string;
     label: string;
+    /** A path starting with `/` or the name of a registered route */
     route: string;
     routeExternal?: boolean;
     tooltip: string;
     description?: string;
     icon: Component;
-    badge?: string;
+    badge?: MenuBadge;
+    /**
+     * Default position, lowest first. CloudTAK's own items use 100, 200, ...
+     * in display order; items without an order follow in the order they were added.
+     * An order the user has saved takes precedence
+     */
+    order?: number;
     visibility?: string;
     requiresSystemAdmin?: boolean;
     requiresAgencyAdmin?: boolean;
 };
+
+/** A menu item as displayed, with its badge resolved */
+export type MenuItem = Omit<MenuItemConfig, 'badge'> & { badge?: string };
+
+function countBadge(count: number): string | undefined {
+    if (count <= 0) return undefined;
+    return count > 99 ? '99+' : String(count);
+}
+
+function resolveBadge(badge?: MenuBadge): string | undefined {
+    const value = typeof badge === 'function' ? badge() : (isRef(badge) ? badge.value : badge);
+    return value || undefined;
+}
 
 /**
  * Manage Pluggable Menu
@@ -51,8 +75,10 @@ export default class MenuManager {
     unreadChatsCount: Ref<number>;
     isSystemAdmin: Ref<boolean>;
     isAgencyAdmin: Ref<boolean>;
-    pluginMenuItems: Ref<MenuItemConfig[]>;
+    menuItems: ShallowRef<MenuItemConfig[]>;
     preferenceOrder: Ref<Profile['menu_order']>;
+    items: ComputedRef<MenuItem[]>;
+    filteredItems: ComputedRef<MenuItem[]>;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     constructor(mapStore: any) {
@@ -62,11 +88,18 @@ export default class MenuManager {
         this.unreadChatsCount = ref(0);
         this.isSystemAdmin = ref(false);
         this.isAgencyAdmin = ref(false);
-        this.pluginMenuItems = ref([]);
         this.preferenceOrder = ref([]);
+        this.menuItems = shallowRef(this.baseMenuItems.map((item, i) => ({
+            ...item,
+            icon: markRaw(item.icon),
+            order: (i + 1) * 100
+        })));
 
         const storedLayoutPref = typeof window !== 'undefined' ? localStorage.getItem('cloudtak-menu-layout') : null;
         this.preferredLayout = ref<'list' | 'tiles'>(storedLayoutPref === 'tiles' ? 'tiles' : 'list');
+
+        this.items = this.buildItems();
+        this.filteredItems = this.buildFilteredItems();
     }
 
     async init() {
@@ -94,7 +127,7 @@ export default class MenuManager {
         });
     }
 
-    get baseMenuItems(): MenuItemConfig[] {
+    private get baseMenuItems(): MenuItemConfig[] {
         return [
             {
                 key: 'features',
@@ -119,6 +152,7 @@ export default class MenuManager {
                 tooltip: 'Contacts',
                 description: 'Manage and search for contacts',
                 icon: IconUsers,
+                badge: () => countBadge(this.onlineContactsCount.value),
             },
             {
                 key: 'basemaps',
@@ -167,6 +201,7 @@ export default class MenuManager {
                 tooltip: 'Chats',
                 description: 'Open chat threads and history',
                 icon: IconMessage,
+                badge: () => countBadge(this.unreadChatsCount.value),
             },
             {
                 key: 'routes',
@@ -242,11 +277,17 @@ export default class MenuManager {
         ];
     }
 
-    get items(): ComputedRef<MenuItemConfig[]> {
+    private buildItems(): ComputedRef<MenuItem[]> {
         return computed(() => {
             const native = isNativePlatform();
 
-            let combined = [...this.baseMenuItems, ...this.pluginMenuItems.value].filter((item) => {
+            const position = (item: MenuItemConfig) => item.order ?? Number.POSITIVE_INFINITY;
+
+            let combined = [...this.menuItems.value].sort((a, b) => {
+                const pa = position(a);
+                const pb = position(b);
+                return pa === pb ? 0 : pa - pb;
+            }).filter((item) => {
                 if (item.routeExternal && native) return false;
                 if (item.requiresSystemAdmin && !this.isSystemAdmin.value) return false;
                 if (item.requiresAgencyAdmin && !(this.isAgencyAdmin.value || this.isSystemAdmin.value)) return false;
@@ -272,25 +313,11 @@ export default class MenuManager {
                 combined = combined.map(item => ({ ...item, visibility: 'full' }));
             }
 
-            return combined.map((item) => {
-                if (item.key === 'chats' && this.unreadChatsCount?.value > 0) {
-                    return {
-                        ...item,
-                        badge: this.unreadChatsCount.value > 99 ? '99+' : String(this.unreadChatsCount.value)
-                    }
-                }
-                if (item.key === 'contacts' && this.onlineContactsCount?.value > 0) {
-                    return {
-                        ...item,
-                        badge: this.onlineContactsCount.value > 99 ? '99+' : String(this.onlineContactsCount.value)
-                    }
-                }
-                return item;
-            });
+            return combined.map((item) => ({ ...item, badge: resolveBadge(item.badge) }));
         });
     }
 
-    get filteredItems(): ComputedRef<MenuItemConfig[]> {
+    private buildFilteredItems(): ComputedRef<MenuItem[]> {
         return computed(() => {
             const term = this.filter.value.trim().toLowerCase();
             if (!term) return this.items.value;
@@ -318,14 +345,18 @@ export default class MenuManager {
     }
 
     addMenuItem(item: MenuItemConfig) {
-        this.pluginMenuItems.value.push({
-            ...item,
-            icon: markRaw(item.icon)
-        });
+        const next = { ...item, icon: markRaw(item.icon) };
+        const index = this.menuItems.value.findIndex(i => i.key === item.key);
+
+        if (index === -1) {
+            this.menuItems.value = [...this.menuItems.value, next];
+        } else {
+            this.menuItems.value = this.menuItems.value.with(index, next);
+        }
     }
 
     removeMenuItem(key: string) {
-        this.pluginMenuItems.value = this.pluginMenuItems.value.filter(i => i.key !== key);
+        this.menuItems.value = this.menuItems.value.filter(i => i.key !== key);
     }
 
     async setOrder(keys: string[]) {

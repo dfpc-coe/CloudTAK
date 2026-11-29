@@ -5,7 +5,7 @@ import type { Router, RouteRecordRaw } from 'vue-router';
 import type { Pinia } from 'pinia';
 import { useMapStore } from './src/stores/map.ts';
 import { useFloatStore } from './src/stores/float.ts';
-import type { MenuItemConfig } from './src/stores/modules/menu.ts';
+import type { MenuItemConfig, MenuBadge, MenuItem } from './src/stores/modules/menu.ts';
 import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
@@ -19,7 +19,7 @@ import { std, stdurl } from './src/std.ts';
 
 const FloatingGeneric = defineAsyncComponent(() => import('./src/components/CloudTAK/util/FloatingGeneric.vue'));
 
-export type { MenuItemConfig };
+export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
 export type { DBFeature };
 export type { DBFeatureHistory };
@@ -129,11 +129,15 @@ export class PluginAPI {
         const mapStore = useMapStore(this.pinia);
         return {
             /**
-             * Add a new item to the main menu
+             * Add a new item to the main menu, replacing any item with the same key
              * @param item The menu item configuration
              */
             add: (item: MenuItemConfig) => {
-                if (!item.routeExternal && !this.router.hasRoute(item.route)) {
+                const routed = item.routeExternal || (item.route.startsWith('/')
+                    ? this.router.resolve(item.route).matched.length > 0
+                    : this.router.hasRoute(item.route));
+
+                if (!routed) {
                     console.warn(`Failed to add menu item, route '${item.route}' not found`);
                     return;
                 }
