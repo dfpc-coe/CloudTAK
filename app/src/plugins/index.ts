@@ -1,5 +1,4 @@
-import type { PluginAPI } from '../../plugin.ts';
-import type { CorePlugin } from './types.ts';
+import type { CorePlugin, CorePluginAPI } from './types.ts';
 import features from './features/index.ts';
 import overlays from './overlays/index.ts';
 import contacts from './contacts/index.ts';
@@ -17,8 +16,8 @@ import cotDebugger from './debugger/index.ts';
 import server from './server/index.ts';
 import history from './history/index.ts';
 import settings from './settings/index.ts';
+import map from './map/index.ts';
 
-/** In default Main Menu order */
 export const corePlugins: CorePlugin[] = [
     features,
     overlays,
@@ -37,16 +36,11 @@ export const corePlugins: CorePlugin[] = [
     server,
     history,
     settings,
+    map,
 ];
 
-export function installCorePlugins(api: Pick<PluginAPI, 'menu' | 'routes'>): void {
+export function installCorePlugins(api: CorePluginAPI): void {
     for (const plugin of corePlugins) {
-        for (const route of plugin.routes || []) {
-            api.routes.add(route, 'home-menu');
-        }
+        plugin.install(api);
     }
-
-    corePlugins.forEach((plugin, i) => {
-        api.menu.add({ order: (i + 1) * 100, ...plugin.menu });
-    });
 }

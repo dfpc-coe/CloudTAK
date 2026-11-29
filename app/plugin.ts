@@ -7,6 +7,7 @@ import { useMapStore } from './src/stores/map.ts';
 import { useFloatStore } from './src/stores/float.ts';
 import type { MenuItemConfig, MenuBadge, MenuItem } from './src/stores/modules/menu.ts';
 import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
+import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
@@ -22,6 +23,7 @@ const FloatingGeneric = defineAsyncComponent(() => import('./src/components/Clou
 
 export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
+export type { ControlConfig, ControlBadge };
 export type { DBFeature };
 export type { DBFeatureHistory };
 export type { FeatureHistory_ListOptions };
@@ -159,6 +161,32 @@ export class PluginAPI {
                 } catch (err) {
                     // Ignore error if menu is not loaded
                 }
+            }
+        }
+    }
+
+    /**
+     * Manage the control column on the left of the map. Controls sharing a
+     * `group` are drawn in one panel: `map` joins CloudTAK's own controls,
+     * any other key is a separate panel and controls without a group share
+     * the `plugins` panel
+     */
+    get controls() {
+        const mapStore = useMapStore(this.pinia);
+        return {
+            /**
+             * Add a control to the map, replacing any control with the same key
+             * @param control The control configuration
+             */
+            add: (control: ControlConfig) => {
+                mapStore.controls.addControl(control);
+            },
+            /**
+             * Remove a control from the map
+             * @param key The key of the control to remove
+             */
+            remove: (key: string) => {
+                mapStore.controls.removeControl(key);
             }
         }
     }
