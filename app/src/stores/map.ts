@@ -233,6 +233,7 @@ export const useMapStore = defineStore('cloudtak', {
         return {
             workerStarted: false,
             _destroying: undefined,
+            _menu: markRaw(new MenuManager()),
             _bottomBar: markRaw(new BottomBarManager()),
             timer: null,
             backgrounded: false,
@@ -1599,7 +1600,6 @@ export const useMapStore = defineStore('cloudtak', {
                 syncIcons: () => this.worker.sync.syncIcons(),
                 syncIconset: (uid) => this.worker.sync.syncIconset(uid)
             }));
-            this._menu = markRaw(new MenuManager(this));
             this.loadingStage = 'Building menus…';
             await (this._menu as MenuManager).init();
             this._bottomBar = this._bottomBar || markRaw(new BottomBarManager());

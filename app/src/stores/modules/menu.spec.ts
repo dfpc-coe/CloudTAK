@@ -8,10 +8,33 @@ vi.mock('../../utils/capacitor.ts', () => ({
 }));
 
 vi.mock('../../base/profile.ts', () => ({ default: { get: vi.fn() } }));
-vi.mock('../../base/contact.ts', () => ({ default: {} }));
-vi.mock('../../base/chatroom.ts', () => ({ default: {} }));
+const counts = vi.hoisted(() => ({
+    chats: [] as Array<(count: number) => void>,
+    contacts: [] as Array<(count: number) => void>
+}));
 
-import MenuManager from './menu.ts';
+vi.mock('../../base/contact.ts', () => ({
+    default: { liveCount: () => ({ subscribe: (fn: (count: number) => void) => counts.contacts.push(fn) }) }
+}));
+vi.mock('../../base/chatroom.ts', () => ({
+    default: { liveUnreadCount: () => ({ subscribe: (fn: (count: number) => void) => counts.chats.push(fn) }) }
+}));
+
+import Manager from './menu.ts';
+import { installCorePlugins } from '../../plugins/index.ts';
+
+class MenuManager extends Manager {
+    constructor() {
+        super();
+
+        installCorePlugins({
+            menu: {
+                add: (item) => this.addMenuItem(item),
+                remove: (key) => this.removeMenuItem(key)
+            }
+        });
+    }
+}
 
 describe('MenuManager.items', () => {
     beforeEach(() => {
@@ -19,14 +42,14 @@ describe('MenuManager.items', () => {
     });
 
     it('includes external routes on the web', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         menu.isSystemAdmin.value = true;
 
         expect(menu.items.value.map((i) => i.key)).toContain('server');
     });
 
     it('lists a single features entry and ignores a stale devices preference', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         menu.preferenceOrder.value = [
             { key: 'devices', visibility: 'full' },
             { key: 'features', visibility: 'full' },
@@ -41,7 +64,7 @@ describe('MenuManager.items', () => {
     it('hides external routes on native platforms', () => {
         isNativePlatform.mockReturnValue(true);
 
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         menu.isSystemAdmin.value = true;
         menu.addMenuItem({
             key: 'plugin-external',
@@ -68,7 +91,7 @@ describe('MenuManager.items', () => {
     });
 
     it('appends items without an order after the built-in items', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         menu.addMenuItem(plugin('first'));
         menu.addMenuItem(plugin('second'));
 
@@ -77,7 +100,7 @@ describe('MenuManager.items', () => {
     });
 
     it('places an ordered item among the built-in items', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         menu.addMenuItem(plugin('early', { order: 150 }));
 
         const keys = menu.items.value.map((i) => i.key);
@@ -85,7 +108,7 @@ describe('MenuManager.items', () => {
     });
 
     it('keeps a saved order ahead of the default order', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         menu.preferenceOrder.value = [{ key: 'settings', visibility: 'full' }];
         menu.addMenuItem(plugin('early', { order: 150 }));
 
@@ -94,7 +117,7 @@ describe('MenuManager.items', () => {
     });
 
     it('replaces an item added twice and removes it by key', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         menu.addMenuItem(plugin('dup', { label: 'One' }));
         menu.addMenuItem(plugin('dup', { label: 'Two' }));
 
@@ -106,7 +129,7 @@ describe('MenuManager.items', () => {
     });
 
     it('resolves string, ref and getter badges', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         const count = ref<string | undefined>('1');
         let calls = 0;
 
@@ -127,14 +150,14 @@ describe('MenuManager.items', () => {
     });
 
     it('follows the chat and contact counts', () => {
-        const menu = new MenuManager({});
+        const menu = new MenuManager();
         const badge = (key: string) => menu.items.value.find((i) => i.key === key)?.badge;
 
         expect(badge('chats')).toBeUndefined();
         expect(badge('contacts')).toBeUndefined();
 
-        menu.unreadChatsCount.value = 3;
-        menu.onlineContactsCount.value = 120;
+        counts.chats.forEach((fn) => fn(3));
+        counts.contacts.forEach((fn) => fn(120));
 
         expect(badge('chats')).toBe('3');
         expect(badge('contacts')).toBe('99+');

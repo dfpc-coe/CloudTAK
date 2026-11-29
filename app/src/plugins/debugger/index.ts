@@ -1,0 +1,15 @@
+import { IconBug } from '@tabler/icons-vue';
+import type { CorePlugin } from '../types.ts';
+
+export default {
+    menu: {
+        key: 'debugger',
+        label: 'COT Debugger',
+        route: '/menu/debugger',
+        tooltip: 'Debugger (Admin)',
+        description: 'Inspect and debug COT traffic',
+        icon: IconBug,
+        badge: 'A',
+        requiresSystemAdmin: true,
+    }
+} satisfies CorePlugin;
