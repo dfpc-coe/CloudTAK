@@ -6,50 +6,47 @@ vi.mock('./settings/MenuSettings.vue', () => ({ default: {} }));
 vi.mock('../stores/map.ts', () => ({ useMapStore: () => ({}) }));
 vi.mock('../stores/app.ts', () => ({ useAppStore: () => ({}) }));
 
-import { corePlugins, installCorePlugins } from './index.ts';
+import { installCorePlugins } from './index.ts';
 import type { MenuItemConfig } from '../stores/modules/menu.ts';
+import type { ControlConfig } from '../stores/modules/controls.ts';
 import router, { hasPath } from '../router.ts';
 
-const menus = corePlugins.flatMap((plugin): MenuItemConfig[] => plugin.menu ? [plugin.menu] : []);
-const controls = corePlugins.flatMap((plugin) => plugin.controls || []);
+const menus: MenuItemConfig[] = [];
+const controls: ControlConfig[] = [];
+
+installCorePlugins({
+    routes: { add: () => undefined },
+    menu: { add: (item) => menus.push(item), remove: () => undefined },
+    controls: { add: (control) => controls.push(control), remove: () => undefined }
+});
+
+menus.sort((a, b) => a.order! - b.order!);
 
 describe('corePlugins', () => {
-    it('have unique keys', () => {
-        const keys = menus.map((menu) => menu.key);
-        expect(new Set(keys).size).toBe(keys.length);
-
-        const controlKeys = controls.map((control) => control.key);
-        expect(new Set(controlKeys).size).toBe(controlKeys.length);
+    it('have unique keys and positions', () => {
+        for (const items of [menus, controls]) {
+            expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
+            expect(new Set(items.map((item) => item.order)).size).toBe(items.length);
+            expect(items.every((item) => typeof item.order === 'number')).toBe(true);
+        }
     });
 
     it('register the map controls in display order in the map group', () => {
-        const added: Array<{ key: string, group?: string, order?: number }> = [];
-
-        installCorePlugins({
-            routes: { add: () => undefined },
-            menu: { add: () => undefined, remove: () => undefined },
-            controls: { add: (control) => added.push(control), remove: () => undefined }
-        });
-
-        expect(added.map((control) => control.key)).toEqual([
+        expect(controls.map((control) => control.key)).toEqual([
             'search', 'compass', 'pitch', 'zoom-in', 'zoom-out', 'terrain', 'lock'
         ]);
-        expect(added.map((control) => control.order)).toEqual([100, 200, 300, 400, 500, 600, 700]);
-        expect(added.every((control) => control.group === 'map')).toBe(true);
+        expect(controls.map((control) => control.order)).toEqual([100, 200, 300, 400, 500, 600, 700]);
+        expect(controls.every((control) => control.group === 'map')).toBe(true);
     });
 
     it('register the route each menu item points at', () => {
-        const added: string[] = [];
-
         expect(hasPath(router, '/menu/features')).toBe(false);
 
         installCorePlugins({
             routes: { add: (route, parent) => router.addRoute(parent!, route) },
-            menu: { add: (item) => added.push(item.key), remove: () => undefined },
+            menu: { add: () => undefined, remove: () => undefined },
             controls: { add: () => undefined, remove: () => undefined }
         });
-
-        expect(added).toEqual(menus.map((menu) => menu.key));
 
         for (const menu of menus) {
             if (menu.routeExternal) continue;
