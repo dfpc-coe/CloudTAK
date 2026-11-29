@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.5.1 - 2026-11-29
+
 - :tada: Add a `controls` Plugin API for adding buttons, in shared or separate groups, to the map control column - CloudTAK's own controls now use it
 
 ### v14.5.0 - 2026-11-29
