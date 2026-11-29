@@ -24,6 +24,11 @@
 
 ### Pending Release
 
+### v14.5.0 - 2026-11-29
+
+- :rocket: Expand the Menu API to allow all options that native menu options use
+- :tada: Add support for automatically converting ESRI Style documents to MapLibre Styles
+
 ### v14.4.2 - 2026-11-27
 
 - :rocket: Don't default to compass on when the app first launches
