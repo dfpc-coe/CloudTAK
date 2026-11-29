@@ -37,14 +37,22 @@ export type MenuItem = Omit<MenuItemConfig, 'badge'> & { badge?: string };
  * The source is subscribed to the first time the badge is displayed
  */
 export function countBadge(source: () => {
-    subscribe(next: (count: number) => void): unknown
+    subscribe(observer: { next: (count: number) => void, error: (err: unknown) => void }): unknown
 }): () => string | undefined {
-    let count: Ref<number> | undefined;
+    const count = ref(0);
+    let subscribed = false;
 
     return () => {
-        if (!count) {
-            const current = count = ref(0);
-            source().subscribe((value) => { current.value = value; });
+        if (!subscribed) {
+            subscribed = true;
+
+            source().subscribe({
+                next: (value) => { count.value = value; },
+                error: (err) => {
+                    console.error('Menu badge count failed', err);
+                    subscribed = false;
+                }
+            });
         }
 
         if (count.value <= 0) return undefined;
@@ -66,6 +74,7 @@ export default class MenuManager {
     isSystemAdmin: Ref<boolean>;
     isAgencyAdmin: Ref<boolean>;
     menuItems: ShallowRef<MenuItemConfig[]>;
+    private sealed = new Map<string, MenuItemConfig>();
     preferenceOrder: Ref<Profile['menu_order']>;
     items: ComputedRef<MenuItem[]>;
     filteredItems: ComputedRef<MenuItem[]>;
@@ -85,6 +94,8 @@ export default class MenuManager {
     }
 
     async init() {
+        this.filter.value = '';
+
         const isSystemAdmin = await ProfileConfig.get('system_admin');
         this.isSystemAdmin.value = isSystemAdmin?.value ?? false;
 
@@ -173,11 +184,29 @@ export default class MenuManager {
         if (index === -1) {
             this.menuItems.value = [...this.menuItems.value, next];
         } else {
-            this.menuItems.value = this.menuItems.value.with(index, next);
+            const order = next.order ?? this.menuItems.value[index].order;
+            this.menuItems.value = this.menuItems.value.with(index, { ...next, order });
+        }
+    }
+
+    /**
+     * Make the items added so far permanent: removing one restores it
+     * should a later item have replaced it, and otherwise does nothing
+     */
+    seal() {
+        for (const item of this.menuItems.value) {
+            this.sealed.set(item.key, item);
         }
     }
 
     removeMenuItem(key: string) {
+        const sealed = this.sealed.get(key);
+
+        if (sealed) {
+            this.menuItems.value = this.menuItems.value.map(i => i.key === key ? sealed : i);
+            return;
+        }
+
         this.menuItems.value = this.menuItems.value.filter(i => i.key !== key);
     }
 

@@ -15,10 +15,10 @@ const counts = vi.hoisted(() => ({
 }));
 
 vi.mock('../../base/contact.ts', () => ({
-    default: { liveCount: () => ({ subscribe: (fn: (count: number) => void) => counts.contacts.push(fn) }) }
+    default: { liveCount: () => ({ subscribe: (observer: { next: (count: number) => void }) => counts.contacts.push(observer.next) }) }
 }));
 vi.mock('../../base/chatroom.ts', () => ({
-    default: { liveUnreadCount: () => ({ subscribe: (fn: (count: number) => void) => counts.chats.push(fn) }) }
+    default: { liveUnreadCount: () => ({ subscribe: (observer: { next: (count: number) => void }) => counts.chats.push(observer.next) }) }
 }));
 
 import Manager from './menu.ts';
@@ -163,5 +163,24 @@ describe('MenuManager.items', () => {
 
         expect(badge('chats')).toBe('3');
         expect(badge('contacts')).toBe('99+');
+    });
+
+    it('keeps sealed items when a plugin reuses and then removes their key', () => {
+        const menu = new MenuManager();
+        menu.seal();
+
+        const keys = menu.items.value.map((i) => i.key);
+        const label = () => menu.items.value.find((i) => i.key === 'history')?.label;
+
+        menu.removeMenuItem('settings');
+        expect(menu.items.value.map((i) => i.key)).toEqual(keys);
+
+        menu.addMenuItem(plugin('history', { label: 'Plugin History' }));
+        expect(label()).toBe('Plugin History');
+        expect(menu.items.value.map((i) => i.key)).toEqual(keys);
+
+        menu.removeMenuItem('history');
+        expect(label()).toBe('History');
+        expect(menu.items.value.map((i) => i.key)).toEqual(keys);
     });
 });

@@ -105,6 +105,7 @@ const api = new PluginAPI(app, router, pinia);
 
 // Before the router starts its first navigation so that a deep link resolves
 installCorePlugins(api);
+useMapStore(pinia).menu.seal();
 
 app.use(router);
 
