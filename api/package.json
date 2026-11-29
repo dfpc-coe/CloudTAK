@@ -44,7 +44,7 @@
         "@datadog/pprof": "^5.16.0",
         "@fastify/busboy": "^3.2.0",
         "@iwpnd/tile38-ts": "^2.4.5",
-        "@maplibre/maplibre-gl-style-spec": "^26.0.0",
+        "@maplibre/maplibre-gl-style-spec": "^27.0.0",
         "@openaddresses/batch-error": "^2.13.1",
         "@openaddresses/batch-generic": "^25.0.0",
         "@openaddresses/batch-schema": "^10.28.0",

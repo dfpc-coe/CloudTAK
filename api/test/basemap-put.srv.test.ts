@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import Flight from './flight.js';
+import { BasemapProtocol } from '../stateless/lib/interface-basemap.js';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 
 const flight = new Flight();
@@ -377,7 +378,18 @@ test('PUT: api/basemap - import ArcGIS MapServer layer', async () => {
         assert.equal(res.status, 200);
         assert.ok(Array.isArray(res.body.tiles) && res.body.tiles.length > 0, 'Expected tiles array');
         assert.ok(typeof res.body.name === 'string' && res.body.name.length > 0, 'Expected a non-empty name');
-        assert.ok(['raster', 'vector'].includes(res.body.type), `Unexpected type: ${res.body.type}`);
+        assert.equal(res.body.type, 'vector');
+        assert.deepEqual(res.body.style.layers, [{
+            id: 'esri-layer',
+            source: 'esri',
+            'source-layer': 'out',
+            type: 'line',
+            paint: {
+                'line-color': 'rgba(255,0,0,1)',
+                'line-width': 0.53,
+                'line-opacity': 1,
+            },
+        }]);
     } catch (err) {
         assert.ifError(err);
     }
@@ -403,6 +415,17 @@ test('PUT: api/basemap - import ArcGIS FeatureServer layer', async () => {
         assert.ok(typeof res.body.name === 'string' && res.body.name.length > 0, 'Expected a non-empty name');
         assert.equal(res.body.type, 'vector');
         assert.equal(res.body.format, 'mvt');
+
+        assert.equal(res.body.style.version, 8);
+        assert.deepEqual(res.body.style.sources, { esri: { type: 'vector' } });
+        assert.ok(res.body.style.layers.length > 0, 'Expected style layers');
+
+        for (const layer of res.body.style.layers) {
+            assert.equal(layer.source, 'esri');
+            assert.equal(layer['source-layer'], 'out');
+        }
+
+        BasemapProtocol.isValidStyle('vector', res.body.style.layers);
     } catch (err) {
         assert.ifError(err);
     }

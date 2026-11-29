@@ -88,6 +88,9 @@ let lastSelf: { lat: number; lng: number } | null = null;
 let locationPendingTimer: ReturnType<typeof setTimeout> | null = null;
 let cameraFollower: CameraFollower | null = null;
 
+// Outside the store's state: $reset() must not drop registered menu items
+const menuManager = new MenuManager();
+
 function waitForAtlasWorkerReady(worker: Worker): Promise<void> {
     return new Promise((resolve, reject) => {
         const controller = new AbortController();
@@ -122,7 +125,6 @@ export const useMapStore = defineStore('cloudtak', {
         _map?: mapgl.Map;
         _draw?: DrawTool;
         _icons?: IconManager;
-        _menu?: unknown;
         _bottomBar?: unknown;
         _history?: unknown;
 
@@ -315,8 +317,7 @@ export const useMapStore = defineStore('cloudtak', {
             return this._icons as IconManager;
         },
         menu: function(): MenuManager {
-            if (!this._menu) throw new Error('Menu Manager has not yet initialized');
-            return this._menu as MenuManager;
+            return menuManager;
         },
         bottomBar: function(): BottomBarManager {
             if (!this._bottomBar) throw new Error('BottomBar Manager has not yet initialized');
@@ -1599,9 +1600,8 @@ export const useMapStore = defineStore('cloudtak', {
                 syncIcons: () => this.worker.sync.syncIcons(),
                 syncIconset: (uid) => this.worker.sync.syncIconset(uid)
             }));
-            this._menu = markRaw(new MenuManager(this));
             this.loadingStage = 'Building menus…';
-            await (this._menu as MenuManager).init();
+            await menuManager.init();
             this._bottomBar = this._bottomBar || markRaw(new BottomBarManager());
 
             // If we missed the initial location update make sure it gets synced

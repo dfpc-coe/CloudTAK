@@ -410,7 +410,7 @@ import { cutOverlayFeature } from './util/featureCut.ts';
 import { isIOSPlatform, isNativePlatform, addAppLifecycleListeners } from '../../utils/capacitor.ts';
 import { TimeoutError } from '../../utils/async.ts';
 import { copyFeatureToClipboard, readFeatureFromClipboard } from '../../stores/device/clipboard.ts';
-import MissionInviteModal from './Menu/Mission/MissionInviteModal.vue';
+import MissionInviteModal from '../../plugins/missions/MissionInviteModal.vue';
 
 const mapStore = useMapStore();
 const deviceStore = useDeviceStore();

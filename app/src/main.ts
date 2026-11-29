@@ -4,6 +4,7 @@ import type { PluginStatic } from '../plugin.ts'
 import router from './router.ts'
 import { createPinia } from 'pinia'
 import { useMapStore } from './stores/map.ts';
+import { installCorePlugins } from './plugins/index.ts';
 import { initPluginLoader, installPlugin, setPluginsEnabled, autoloadPlugins, reconcilePlugins } from './plugin-loader.ts';
 import { isNativePlatform, supportsServiceWorker } from './utils/capacitor.ts';
 import { initServiceWorker } from './utils/service-worker.ts';
@@ -98,8 +99,15 @@ const pinia = createPinia()
 
 app.config.errorHandler = vueErrorHandler;
 
-app.use(router);
 app.use(pinia);
+
+const api = new PluginAPI(app, router, pinia);
+
+// Before the router starts its first navigation so that a deep link resolves
+installCorePlugins(api);
+useMapStore(pinia).menu.seal();
+
+app.use(router);
 
 const plugins: Record<string, {
     default: PluginStatic
@@ -107,7 +115,7 @@ const plugins: Record<string, {
     eager: true
 });
 
-initPluginLoader(app, new PluginAPI(app, router, pinia));
+initPluginLoader(app, api);
 
 for (const path in plugins) {
     await installPlugin(path, plugins[path].default);

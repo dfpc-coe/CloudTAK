@@ -86,10 +86,10 @@
 <script setup lang='ts'>
 import StandardItem from './StandardItem.vue';
 import { TablerBadge } from '@tak-ps/vue-tabler';
-import { BasemapTypeConfig } from '../Menu/Basemaps/types.ts';
-import { isSlopeURL } from '../Menu/Basemaps/slope.ts';
-import { isCompositeURL } from '../Menu/Basemaps/composite.ts';
-import type { BasemapSourceType } from '../Menu/Basemaps/types.ts';
+import { BasemapTypeConfig } from '../../../plugins/basemaps/types.ts';
+import { isSlopeURL } from '../../../plugins/basemaps/slope.ts';
+import { isCompositeURL } from '../../../plugins/basemaps/composite.ts';
+import type { BasemapSourceType } from '../../../plugins/basemaps/types.ts';
 import type { Basemap } from '../../../types.ts';
 import { computed } from 'vue';
 import { IconGridDots, IconMap, IconMountain, IconVector, IconServer, IconClock } from '@tabler/icons-vue';

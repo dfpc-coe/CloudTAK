@@ -16,7 +16,7 @@ import Schema from '@openaddresses/batch-schema';
 import { validateTemplate, renderTemplate } from '../../common/style.js';
 import { Geometry, BBox } from 'geojson';
 import { Static, Type } from '@sinclair/typebox';
-import { StandardResponse, BasemapResponse, BasemapArgs, TileJSON, MultiGeoJSONFeature, MultiGeoJSONFeatureCollection } from '../../common/types.js';
+import { StandardResponse, BasemapResponse, BasemapArgs, BasemapStyle, TileJSON, MultiGeoJSONFeature, MultiGeoJSONFeatureCollection } from '../../common/types.js';
 import { BasemapCollection, type BasemapListRow } from '../../common/models/Basemap.js';
 import { Basemap as BasemapParser, Feature } from '@tak-ps/node-cot';
 import { Basemap } from '../../common/schema.js';
@@ -45,7 +45,12 @@ const AugmentedBasemapWithChildrenResponse = Type.Composite([
     }),
 ]);
 
-const OptionalTileJSON = Type.Partial(TileJSON);
+const OptionalTileJSON = Type.Composite([
+    Type.Partial(TileJSON),
+    Type.Object({
+        style: Type.Optional(BasemapStyle),
+    }),
+]);
 
 const BasemapImportAuth = Type.Object({
     username: Type.Optional(Type.String()),
@@ -174,7 +179,14 @@ async function importBasemapURL(
 
         const base = await EsriBase.from(url, esriAuth);
         const layer = new EsriProxyLayer(base);
-        return await layer.tilejson();
+        const tilejson = await layer.tilejson();
+
+        if (tilejson.type !== Basemap_Type.VECTOR) return tilejson;
+
+        return {
+            ...tilejson,
+            style: await layer.style(),
+        };
     }
 
     const tjres = await fetch(url);
