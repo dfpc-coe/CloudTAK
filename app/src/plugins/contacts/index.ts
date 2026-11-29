@@ -16,6 +16,6 @@ export default {
     routes: [{
         path: 'contacts',
         name: 'home-menu-contacts',
-        component: () => import('../../components/CloudTAK/Menu/MenuContacts.vue')
+        component: () => import('./MenuContacts.vue')
     }]
 } satisfies CorePlugin;

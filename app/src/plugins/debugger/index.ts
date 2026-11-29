@@ -15,6 +15,6 @@ export default {
     routes: [{
         path: 'debugger',
         name: 'home-menu-debugger',
-        component: () => import('../../components/CloudTAK/Menu/Debugger.vue')
+        component: () => import('./Debugger.vue')
     }]
 } satisfies CorePlugin;

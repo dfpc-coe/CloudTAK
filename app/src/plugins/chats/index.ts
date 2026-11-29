@@ -16,10 +16,10 @@ export default {
     routes: [{
         path: 'chats',
         name: 'home-menu-chats',
-        component: () => import('../../components/CloudTAK/Menu/MenuChats.vue')
+        component: () => import('./MenuChats.vue')
     },{
         path: 'chats/:chatroom',
         name: 'home-menu-chat',
-        component: () => import('../../components/CloudTAK/Menu/MenuChat.vue')
+        component: () => import('./MenuChat.vue')
     }]
 } satisfies CorePlugin;

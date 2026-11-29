@@ -13,23 +13,23 @@ export default {
     routes: [{
         path: 'features',
         name: 'home-menu-features',
-        component: () => import('../../components/CloudTAK/Menu/MenuFeatures.vue')
+        component: () => import('./MenuFeatures.vue')
     },{
         path: 'features/events',
         name: 'home-menu-features-events',
-        component: () => import('../../components/CloudTAK/Menu/MenuFeaturesEvents.vue')
+        component: () => import('./MenuFeaturesEvents.vue')
     },{
         path: 'features/devices',
         name: 'home-menu-features-devices',
-        component: () => import('../../components/CloudTAK/Menu/MenuFeaturesDevices.vue')
+        component: () => import('./MenuFeaturesDevices.vue')
     },{
         path: 'features/deleted',
         name: 'home-menu-features-deleted',
-        component: () => import('../../components/CloudTAK/Menu/MenuFeaturesDeleted.vue')
+        component: () => import('./MenuFeaturesDeleted.vue')
     },{
         path: 'feature',
         name: 'home-menu-feature',
-        component: () => import('../../components/CloudTAK/Menu/MenuFeatView.vue')
+        component: () => import('./MenuFeatView.vue')
     },{
         path: 'devices',
         redirect: { name: 'home-menu-features-devices' }

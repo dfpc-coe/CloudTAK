@@ -13,10 +13,10 @@ export default {
     routes: [{
         path: 'packages',
         name: 'home-menu-packages',
-        component: () => import('../../components/CloudTAK/Menu/MenuPackages.vue')
+        component: () => import('./MenuPackages.vue')
     },{
         path: 'packages/:package',
         name: 'home-menu-package',
-        component: () => import('../../components/CloudTAK/Menu/MenuPackage.vue')
+        component: () => import('./MenuPackage.vue')
     }]
 } satisfies CorePlugin;

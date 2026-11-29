@@ -13,15 +13,15 @@ export default {
     routes: [{
         path: 'missions',
         name: 'home-menu-missions',
-        component: () => import('../../components/CloudTAK/Menu/MenuMissions.vue')
+        component: () => import('./MenuMissions.vue')
     },{
         path: 'missions/new',
         name: 'home-menu-missions-new',
-        component: () => import('../../components/CloudTAK/Menu/MenuMissionNew.vue')
+        component: () => import('./MenuMissionNew.vue')
     },{
         path: 'missions/:mission',
         name: 'home-menu-mission',
-        component: () => import('../../components/CloudTAK/Menu/MenuMission.vue'),
+        component: () => import('./MenuMission.vue'),
         children: [{
             path: '',
             name: 'home-menu-mission-default',
@@ -31,31 +31,31 @@ export default {
         },{
             path: 'info',
             name: 'home-menu-mission-info',
-            component: () => import('../../components/CloudTAK/Menu/Mission/MissionInfo.vue')
+            component: () => import('./MissionInfo.vue')
         },{
             path: 'users',
             name: 'home-menu-mission-users',
-            component: () => import('../../components/CloudTAK/Menu/Mission/MissionUsers.vue')
+            component: () => import('./MissionUsers.vue')
         },{
             path: 'layers',
             name: 'home-menu-mission-layers',
-            component: () => import('../../components/CloudTAK/Menu/Mission/MissionLayers.vue')
+            component: () => import('./MissionLayers.vue')
         },{
             path: 'contents',
             name: 'home-menu-mission-contents',
-            component: () => import('../../components/CloudTAK/Menu/Mission/MissionContents.vue')
+            component: () => import('./MissionContents.vue')
         },{
             path: 'changes',
             name: 'home-menu-mission-changes',
-            component: () => import('../../components/CloudTAK/Menu/Mission/MissionChanges.vue')
+            component: () => import('./MissionChanges.vue')
         },{
             path: 'logs',
             name: 'home-menu-mission-logs',
-            component: () => import('../../components/CloudTAK/Menu/Mission/MissionLogs.vue')
+            component: () => import('./MissionLogs.vue')
         },{
             path: 'chats',
             name: 'home-menu-mission-chats',
-            component: () => import('../../components/CloudTAK/Menu/Mission/MissionChats.vue')
+            component: () => import('./MissionChats.vue')
         }]
     }]
 } satisfies CorePlugin;

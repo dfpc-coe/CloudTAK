@@ -13,6 +13,6 @@ export default {
     routes: [{
         path: 'history',
         name: 'home-menu-history',
-        component: () => import('../../components/CloudTAK/Menu/MenuHistory.vue')
+        component: () => import('./MenuHistory.vue')
     }]
 } satisfies CorePlugin;

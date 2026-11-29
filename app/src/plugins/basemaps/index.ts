@@ -13,6 +13,6 @@ export default {
     routes: [{
         path: 'basemaps',
         name: 'home-menu-basemaps',
-        component: () => import('../../components/CloudTAK/Menu/MenuBasemaps.vue')
+        component: () => import('./MenuBasemaps.vue')
     }]
 } satisfies CorePlugin;

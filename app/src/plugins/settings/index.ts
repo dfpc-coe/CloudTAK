@@ -1,4 +1,4 @@
-import MenuSettings from '../../components/CloudTAK/Menu/MenuSettings.vue';
+import MenuSettings from './MenuSettings.vue';
 import { IconSettings } from '@tabler/icons-vue';
 import type { CorePlugin } from '../types.ts';
 
@@ -18,38 +18,38 @@ export default {
     },{
         path: 'settings/tokens',
         name: 'home-menu-settings-tokens',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsTokens.vue')
+        component: () => import('./MenuSettingsTokens.vue')
     },{
         path: 'settings/passkeys',
         name: 'home-menu-settings-passkeys',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsPasskeys.vue')
+        component: () => import('./MenuSettingsPasskeys.vue')
     },{
         path: 'settings/sessions',
         name: 'home-menu-settings-sessions',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsSessions.vue')
+        component: () => import('./MenuSettingsSessions.vue')
     },{
         path: 'settings/notifications',
         name: 'home-menu-settings-notifications',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsNotifications.vue')
+        component: () => import('./MenuSettingsNotifications.vue')
     },{
         path: 'settings/paging',
         name: 'home-menu-settings-paging',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsPaging.vue')
+        component: () => import('./MenuSettingsPaging.vue')
     },{
         path: 'settings/callsign',
         name: 'home-menu-settings-callsign',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsCallsign.vue')
+        component: () => import('./MenuSettingsCallsign.vue')
     },{
         path: 'settings/display',
         name: 'home-menu-settings-display',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsDisplay.vue')
+        component: () => import('./MenuSettingsDisplay.vue')
     },{
         path: 'settings/plugins',
         name: 'home-menu-settings-plugins',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsPlugins.vue')
+        component: () => import('./MenuSettingsPlugins.vue')
     },{
         path: 'settings/permissions',
         name: 'home-menu-settings-permissions',
-        component: () => import('../../components/CloudTAK/Menu/MenuSettingsPermissions.vue')
+        component: () => import('./MenuSettingsPermissions.vue')
     }]
 } satisfies CorePlugin;

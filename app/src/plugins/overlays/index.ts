@@ -13,10 +13,10 @@ export default {
     routes: [{
         path: 'overlays',
         name: 'home-menu-overlays',
-        component: () => import('../../components/CloudTAK/Menu/MenuOverlays.vue')
+        component: () => import('./MenuOverlays.vue')
     },{
         path: 'datas',
         name: 'home-menu-datas',
-        component: () => import('../../components/CloudTAK/Menu/MenuOverlayExplorer.vue')
+        component: () => import('./MenuOverlayExplorer.vue')
     }]
 } satisfies CorePlugin;

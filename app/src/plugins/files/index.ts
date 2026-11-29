@@ -13,14 +13,14 @@ export default {
     routes: [{
         path: 'files',
         name: 'home-menu-files',
-        component: () => import('../../components/CloudTAK/Menu/MenuFiles.vue')
+        component: () => import('./MenuFiles.vue')
     },{
         path: 'imports',
         name: 'home-menu-imports',
-        component: () => import('../../components/CloudTAK/Menu/MenuImports.vue')
+        component: () => import('./MenuImports.vue')
     },{
         path: 'imports/:import',
         name: 'home-menu-import',
-        component: () => import('../../components/CloudTAK/Menu/MenuImport.vue')
+        component: () => import('./MenuImport.vue')
     }]
 } satisfies CorePlugin;

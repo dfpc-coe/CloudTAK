@@ -13,14 +13,14 @@ export default {
     routes: [{
         path: 'iconsets',
         name: 'home-menu-iconsets',
-        component: () => import('../../components/CloudTAK/Menu/MenuIconsets.vue')
+        component: () => import('./MenuIconsets.vue')
     },{
         path: 'iconset/:iconset',
         name: 'home-menu-iconset',
-        component: () => import('../../components/CloudTAK/Menu/MenuIconset.vue')
+        component: () => import('./MenuIconset.vue')
     },{
         path: 'iconset/:iconset/:icon',
         name: 'home-menu-iconset-icon',
-        component: () => import('../../components/CloudTAK/Menu/MenuIcon.vue')
+        component: () => import('./MenuIcon.vue')
     }]
 } satisfies CorePlugin;

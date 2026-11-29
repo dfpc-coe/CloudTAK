@@ -15,6 +15,6 @@ export default {
     routes: [{
         path: 'connections',
         name: 'home-menu-connections',
-        component: () => import('../../components/CloudTAK/Menu/MenuConnections.vue')
+        component: () => import('./MenuConnections.vue')
     }]
 } satisfies CorePlugin;

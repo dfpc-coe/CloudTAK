@@ -117,7 +117,7 @@ import { server } from '../../../../src/std.ts';
 import type { VideoLease, VideoLeaseList } from '../../../../src/types.ts';
 import TableHeader from '../../util/TableHeader.vue';
 import TableFooter from '../../util/TableFooter.vue';
-import VideoLeaseModal from '../../CloudTAK/Menu/Videos/VideoLeaseModal.vue';
+import VideoLeaseModal from '../../../plugins/videos/VideoLeaseModal.vue';
 import {
     TablerBadge,
     TablerNone,

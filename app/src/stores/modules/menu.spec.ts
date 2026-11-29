@@ -7,7 +7,7 @@ vi.mock('../../utils/capacitor.ts', () => ({
     isNativePlatform: () => isNativePlatform()
 }));
 
-vi.mock('../../components/CloudTAK/Menu/MenuSettings.vue', () => ({ default: {} }));
+vi.mock('../../plugins/settings/MenuSettings.vue', () => ({ default: {} }));
 vi.mock('../../base/profile.ts', () => ({ default: { get: vi.fn() } }));
 const counts = vi.hoisted(() => ({
     chats: [] as Array<(count: number) => void>,

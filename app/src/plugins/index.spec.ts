@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../base/contact.ts', () => ({ default: {} }));
 vi.mock('../base/chatroom.ts', () => ({ default: {} }));
-vi.mock('../components/CloudTAK/Menu/MenuSettings.vue', () => ({ default: {} }));
+vi.mock('./settings/MenuSettings.vue', () => ({ default: {} }));
 
 import { corePlugins, installCorePlugins } from './index.ts';
 import router, { hasPath } from '../router.ts';

@@ -13,6 +13,6 @@ export default {
     routes: [{
         path: 'channels',
         name: 'home-menu-channels',
-        component: () => import('../../components/CloudTAK/Menu/MenuChannels.vue')
+        component: () => import('./MenuChannels.vue')
     }]
 } satisfies CorePlugin;

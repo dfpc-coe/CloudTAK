@@ -13,10 +13,10 @@ export default {
     routes: [{
         path: 'videos',
         name: 'home-menu-videos',
-        component: () => import('../../components/CloudTAK/Menu/MenuVideos.vue')
+        component: () => import('./MenuVideos.vue')
     },{
         path: 'videos/remote/:connectionid',
         name: 'home-menu-videos-remote-new',
-        component: () => import('../../components/CloudTAK/Menu/MenuVideosRemote.vue')
+        component: () => import('./MenuVideosRemote.vue')
     }]
 } satisfies CorePlugin;
