@@ -4,7 +4,7 @@
     >
         <div class='d-flex align-items-center px-3 py-2 gap-2'>
             <IconMapPin
-                v-if='mapStore.navigation.mode === "point"'
+                v-if='navigation.mode === "point"'
                 :size='28'
                 stroke='1.5'
                 class='flex-shrink-0'
@@ -23,7 +23,7 @@
                 <div class='d-flex align-items-center gap-2'>
                     <span
                         class='fw-bold text-truncate'
-                        v-text='mapStore.navigation.callsign || (mapStore.navigation.mode === "point" ? "Destination" : "Route")'
+                        v-text='navigation.callsign || (navigation.mode === "point" ? "Destination" : "Route")'
                     />
                 </div>
                 <div class='small text-secondary'>
@@ -69,7 +69,7 @@
 
             <div class='d-flex align-items-center gap-1 flex-shrink-0'>
                 <TablerIconButton
-                    :title='mapStore.navigation.mode === "point" ? "Zoom to Destination" : "Zoom to Route"'
+                    :title='navigation.mode === "point" ? "Zoom to Destination" : "Zoom to Route"'
                     @click='zoomToRoute'
                 >
                     <IconZoomPan
@@ -78,9 +78,9 @@
                     />
                 </TablerIconButton>
                 <TablerIconButton
-                    v-if='mapStore.navigation.mode !== "point"'
+                    v-if='navigation.mode !== "point"'
                     title='Reverse Direction'
-                    @click='mapStore.reverseNavigation()'
+                    @click='navigation.reverse()'
                 >
                     <IconArrowsExchange
                         :size='24'
@@ -89,7 +89,7 @@
                 </TablerIconButton>
                 <TablerIconButton
                     title='End Navigation'
-                    @click='mapStore.stopNavigation()'
+                    @click='navigation.stop()'
                 >
                     <IconX
                         :size='24'
@@ -113,9 +113,11 @@ import {
 } from '@tabler/icons-vue';
 import { TablerIconButton } from '@tak-ps/vue-tabler';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from './navigation.ts';
 import ProfileConfig from '../../base/profile.ts';
 
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 
 const units = ref({
     display_speed: 'mi/h',
@@ -134,7 +136,7 @@ onMounted(async () => {
     }
 });
 
-const state = computed(() => mapStore.navigation.state);
+const state = computed(() => navigation.state);
 
 function formatDistance(km: number): string {
     const unit = units.value.display_distance;
@@ -190,12 +192,12 @@ const etaDisplay = computed(() => {
 
 async function zoomToRoute() {
     try {
-        if (mapStore.navigation.cotId) {
-            const cot = await mapStore.worker.db.get(mapStore.navigation.cotId);
+        if (navigation.cotId) {
+            const cot = await mapStore.worker.db.get(navigation.cotId);
             if (cot) await cot.flyTo();
-        } else if (mapStore.navigation.destination) {
+        } else if (navigation.destination) {
             mapStore.map.flyTo({
-                center: mapStore.navigation.destination as LngLatLike,
+                center: navigation.destination as LngLatLike,
                 zoom: 14
             });
         }

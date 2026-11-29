@@ -23,10 +23,7 @@ import { useAppStore } from './app.ts';
 import * as Comlink from 'comlink';
 import AtlasWorker from '../workers/atlas.ts?worker&url';
 import COT from '../base/cot.ts';
-import KV from '../base/kv.ts';
 import GeolocateControl from '../lib/geolocate/main.ts';
-import RoutingControl from '../lib/routing/main.ts';
-import type { NavigationState, NavigationDirection, NavigationMode } from '../lib/routing/main.ts';
 import { syncPushToken } from '../base/push.ts';
 import { normalizePointType } from '../utils/point-type.ts';
 import { WorkerMessageType, LocationState } from '../utils/events.ts';
@@ -56,7 +53,6 @@ import { serializeWorkerBootConfig } from '../utils/worker-boot.ts';
 import type { ProfileOverlay, Feature } from '../types.ts';
 import type { LngLat, LngLatLike, Point, MapMouseEvent, MapGeoJSONFeature, GeoJSONSource, LayerSpecification, PropertyValueSpecification } from 'maplibre-gl';
 import type { Position } from '@capacitor/geolocation';
-import type { Position as GeoJSONPosition } from 'geojson';
 
 // Kept outside Pinia state: Vue's reactive set trap recurses forever on a Comlink proxy
 let atlasRawWorker: Worker | undefined;
@@ -163,15 +159,6 @@ export const useMapStore = defineStore('cloudtak', {
         gpsAltitude: number | null;
         gpsHeading: number | null;
         deviceHeading: number | null;
-        navigation: {
-            active: boolean;
-            cotId: string | null;
-            callsign: string | null;
-            direction: NavigationDirection;
-            mode: NavigationMode;
-            destination: GeoJSONPosition | null;
-            state: NavigationState | null;
-        };
         distanceUnit: string;
         elevationUnit: string;
         speedUnit: string;
@@ -250,15 +237,6 @@ export const useMapStore = defineStore('cloudtak', {
             gpsAltitude: null,
             gpsHeading: null,
             deviceHeading: null,
-            navigation: {
-                active: false,
-                cotId: null,
-                callsign: null,
-                direction: 'forward',
-                mode: 'route',
-                destination: null,
-                state: null
-            },
             hasSnapping: false,
             channel: markRaw(new BroadcastChannel("cloudtak")),
             zoom: 'conditional',
@@ -408,7 +386,6 @@ export const useMapStore = defineStore('cloudtak', {
                 // Drive the puck from the fix itself rather than waiting on the
                 // worker to echo Profile_Location_Source back over the channel
                 this.syncGeolocateControl();
-                this.syncRoutingControl();
 
                 // Battery state rides along with each location broadcast so the
                 // self CoT can report it to the TAK Server
@@ -559,118 +536,6 @@ export const useMapStore = defineStore('cloudtak', {
             } else {
                 map.easeTo({ center: next, duration: SELF_FOLLOW_EASE_MS });
             }
-        },
-        routingControl: function(): RoutingControl | undefined {
-            if (!this._map) return undefined;
-            return (this._map as mapgl.Map & { _routingControl?: RoutingControl })._routingControl;
-        },
-        syncRoutingControl: function() {
-            if (!this.navigation.active) return;
-
-            const control = this.routingControl();
-            if (!control) return;
-
-            if (this.location === LocationState.Disabled || !this.gpsCoordinates) {
-                control.setLocation(null);
-            } else {
-                control.setLocation(this.gpsCoordinates);
-            }
-        },
-        startNavigation: async function(cotId: string) {
-            const control = this.routingControl();
-            if (!control) return;
-
-            const cot = await this.worker.db.get(cotId, { mission: true });
-            if (!cot) throw new Error('Unable to load feature for navigation');
-
-            const feature = cot.as_feature();
-
-            if (feature.geometry.type === 'Point') {
-                control.setDestination(feature.geometry.coordinates);
-            } else if (cot.is_route) {
-                control.setRoute({
-                    type: 'Feature',
-                    properties: {},
-                    geometry: feature.geometry as import('geojson').LineString
-                });
-            } else {
-                throw new Error('Navigation is only supported for Point and Route (b-m-r LineString) features');
-            }
-
-            this.commitNavigation(control, cotId, feature.properties.callsign);
-        },
-        // Navigate straight-line to an arbitrary coordinate that is not backed
-        // by a CoT (Overlay/Basemap features, Query Mode coordinates)
-        navigateTo: function(destination: GeoJSONPosition, callsign?: string) {
-            const control = this.routingControl();
-            if (!control) return;
-
-            control.setDestination(destination);
-
-            this.commitNavigation(control, null, callsign);
-        },
-        commitNavigation: function(control: RoutingControl, cotId: string | null, callsign?: string) {
-            this.navigation.active = true;
-            this.navigation.cotId = cotId;
-            this.navigation.mode = control.getMode() || 'route';
-            this.navigation.destination = control.getDestination();
-            this.navigation.callsign = callsign
-                || (this.navigation.mode === 'point' ? 'Destination' : 'Route');
-            this.navigation.direction = control.getDirection();
-
-            if (cotId) {
-                KV.update('routing::cotId', cotId)
-                    .catch((err) => console.warn('Failed to persist navigation cotId', err));
-            } else {
-                KV.delete('routing::cotId')
-                    .catch((err) => console.warn('Failed to remove persisted navigation cotId', err));
-            }
-            KV.update('routing::callsign', this.navigation.callsign)
-                .catch((err) => console.warn('Failed to persist navigation callsign', err));
-
-            this.syncRoutingControl();
-        },
-        // Rehydrate navigation persisted in the KV store (routing:: keys) so
-        // an active route survives a page refresh
-        restoreNavigation: async function() {
-            const control = this.routingControl();
-            if (!control || this.navigation.active) return;
-
-            if (!await control.restore()) return;
-
-            this.navigation.active = true;
-            this.navigation.cotId = (await KV.value('routing::cotId')) || null;
-            this.navigation.mode = control.getMode() || 'route';
-            this.navigation.destination = control.getDestination();
-            this.navigation.callsign = (await KV.value('routing::callsign'))
-                || (this.navigation.mode === 'point' ? 'Destination' : 'Route');
-            this.navigation.direction = control.getDirection();
-
-            this.syncRoutingControl();
-        },
-        stopNavigation: function() {
-            const control = this.routingControl();
-            if (control) control.clear();
-
-            this.navigation.active = false;
-            this.navigation.cotId = null;
-            this.navigation.callsign = null;
-            this.navigation.direction = 'forward';
-            this.navigation.mode = 'route';
-            this.navigation.destination = null;
-            this.navigation.state = null;
-
-            KV.delete('routing::cotId')
-                .catch((err) => console.warn('Failed to remove persisted navigation cotId', err));
-            KV.delete('routing::callsign')
-                .catch((err) => console.warn('Failed to remove persisted navigation callsign', err));
-        },
-        reverseNavigation: function() {
-            const control = this.routingControl();
-            if (!control || !this.navigation.active || this.navigation.mode === 'point') return;
-
-            control.reverse();
-            this.navigation.direction = control.getDirection();
         },
         openSelfFeature: async function() {
             try {
@@ -1362,7 +1227,6 @@ export const useMapStore = defineStore('cloudtak', {
                         this.locationAccuracy = undefined;
                     }
                     this.syncGeolocateControl();
-                    this.syncRoutingControl();
                 } else if (msg.type === WorkerMessageType.Profile_Location_Coordinates) {
                     this.setLocationPending(false);
                     this.locationAccuracy = msg.body.accuracy;
@@ -1379,7 +1243,6 @@ export const useMapStore = defineStore('cloudtak', {
                         this.location = LocationState.Live;
                     }
                     this.syncGeolocateControl();
-                    this.syncRoutingControl();
                 } else if (msg.type === WorkerMessageType.Profile_Callsign) {
                     this.callsign = msg.body.callsign;
                 } else if (msg.type === WorkerMessageType.Profile_Display_Zoom) {
@@ -1575,16 +1438,6 @@ export const useMapStore = defineStore('cloudtak', {
             map.addControl(geolocateControl, 'top-right');
             (map as mapgl.Map & { _geolocateControl?: GeolocateControl })._geolocateControl = geolocateControl;
 
-            // Route-navigation control. Renders guidance along an active TAK Route;
-            // position is fed via syncRoutingControl().
-            const routingControl = new RoutingControl({
-                onUpdate: (state) => {
-                    this.navigation.state = state;
-                }
-            });
-            map.addControl(routingControl);
-            (map as mapgl.Map & { _routingControl?: RoutingControl })._routingControl = routingControl;
-
             map.once('load', async () => {
                 this.isMapLoaded = true;
                 map.setGlobalStateProperty('theme', useAppStore().resolvedTheme);
@@ -1633,7 +1486,6 @@ export const useMapStore = defineStore('cloudtak', {
                 };
             }
             this.syncGeolocateControl();
-            await this.restoreNavigation();
 
             await this.worker.profile.load();
 
