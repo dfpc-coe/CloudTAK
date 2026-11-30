@@ -1,6 +1,5 @@
 import DataTransform from './transform.ts';
 import { isZipFile } from './sniff.ts';
-import { rimraf } from 'rimraf';
 import { randomUUID } from 'node:crypto';
 import { Upload } from '@aws-sdk/lib-storage';
 import { EventEmitter } from 'node:events';
@@ -70,13 +69,13 @@ export default class Worker extends EventEmitter {
                 await this.processFile(local);
             }
 
-            if (local) await rimraf(local.tmpdir);
+            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
 
             this.emit('success');
         } catch (err) {
             console.error(`import: ${this.msg.job.id} Error: `, err);
 
-            if (local) await rimraf(local.tmpdir);
+            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
 
             this.emit('error', err);
         }
