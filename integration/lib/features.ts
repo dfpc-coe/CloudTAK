@@ -7,6 +7,7 @@ export type ProfileFeature = {
     properties: {
         callsign: string;
         type: string;
+        remarks?: string;
         archived?: boolean;
         attachments?: string[];
         bearing?: number;

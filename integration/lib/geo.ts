@@ -49,3 +49,9 @@ export const outerRing = (geometry: Shape): LngLat[] =>
 // How far each vertex of a buffer outline sits from the source shape
 export const bufferDistancesKm = (source: Shape, buffer: Shape): number[] =>
     outerRing(buffer).map((vertex) => distanceToGeometryKm(vertex, source));
+
+// Empty high desert in Nevada: one spot per test, picked from the DT number in the title
+export const emptySpot = (title: string): LngLat => {
+    const n = Number(/^DT-(\d+)/.exec(title)?.[1]) % 25;
+    return [-117.0, 39.4 + n * 0.02];
+};

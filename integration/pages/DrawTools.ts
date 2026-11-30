@@ -1,3 +1,4 @@
+import type { Buffer } from 'node:buffer';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { MapPage } from './MapPage.ts';
 
@@ -81,6 +82,15 @@ export class DrawTools {
     readonly takePhoto: Locator;
     readonly quickFileInput: Locator;
     readonly quickError: Locator;
+
+    // GeoJSON Import pane
+    readonly geojsonPane: Locator;
+    readonly geojsonFile: Locator;
+    readonly geojsonFyi: Locator;
+    readonly geojsonError: Locator;
+    readonly geojsonRows: Locator;
+    readonly geojsonLoading: Locator;
+    readonly createFeatures: Locator;
 
     static readonly TOOLS = [
         'Coordinate Input',
@@ -189,6 +199,14 @@ export class DrawTools {
         this.takePhoto = this.quickPane.getByRole('button', { name: 'Take Photo' });
         this.quickFileInput = this.quickPane.locator('input[type="file"]');
         this.quickError = this.quickPane.getByText('An Error Occurred');
+
+        this.geojsonPane = this.pane('GeoJSON Import');
+        this.geojsonFile = this.geojsonPane.locator('input[type="file"]');
+        this.geojsonFyi = this.geojsonPane.getByText('Large GeoJSON files should be uploaded via the Imports menu');
+        this.geojsonError = this.geojsonPane.getByText('An Error Occurred');
+        this.geojsonRows = this.geojsonPane.locator('.feature-row');
+        this.geojsonLoading = this.geojsonPane.getByText('Loading...');
+        this.createFeatures = this.geojsonPane.getByRole('button', { name: 'Create Features' });
     }
 
     // A floating tool pane, matched by its header title
@@ -377,6 +395,11 @@ export class DrawTools {
         circle: [[0.22, 0.25], [0.32, 0.22]],
         sector: [[0.22, 0.25], [0.32, 0.22], [0.30, 0.42]],
     };
+
+    // Hand the import pane a file built in the test
+    async chooseGeoJSON(file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+        await this.geojsonFile.setInputFiles(file);
+    }
 
     async openMenu(): Promise<void> {
         await this.page.getByTitle('Geometry Editing').click();

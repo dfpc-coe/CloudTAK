@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@playwright/test';
 import { test, expect } from '../lib/fixtures.ts';
-import { bufferDistancesKm, haversineKm, outerRing, type LngLat } from '../lib/geo.ts';
+import { bufferDistancesKm, emptySpot, haversineKm, outerRing, type LngLat } from '../lib/geo.ts';
 import {
     type ProfileFeature,
     apiListProfileFeatures,
@@ -18,11 +18,8 @@ import type { MapPage } from '../pages/MapPage.ts';
 const PREFIX = 'QA-TEST-SH';
 const ZOOM = 14;
 
-// Every test draws in its own empty spot of the Nevada desert, so a click never meets real data
-const viewOf = (info: TestInfo): LngLat => {
-    const n = Number(/^DT-(\d+)/.exec(info.title)?.[1]) % 25;
-    return [-117.0, 39.4 + n * 0.02];
-};
+// Every test draws in its own empty spot, so a click never meets real data
+const viewOf = (info: TestInfo): LngLat => emptySpot(info.title);
 
 const tagOf = (info: TestInfo): string => `${PREFIX}-${/^DT-(\d+)/.exec(info.title)?.[1] ?? 'X'}`;
 
