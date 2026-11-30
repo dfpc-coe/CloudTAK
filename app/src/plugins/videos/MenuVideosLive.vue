@@ -75,6 +75,13 @@
                     >{{ status }}</span>
                 </div>
 
+                <div
+                    v-if='livestreamStore.active && livestreamStore.state !== "live" && livestreamStore.error'
+                    class='text-yellow small'
+                >
+                    Retrying: {{ livestreamStore.error }}
+                </div>
+
                 <button
                     v-if='!livestreamStore.active'
                     class='btn btn-primary w-100'

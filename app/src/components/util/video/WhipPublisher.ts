@@ -151,6 +151,8 @@ export default class WhipPublisher {
             this.start();
         }, this.conf.retryPause ?? WhipPublisher.DEFAULT_RETRY_PAUSE);
 
+        console.warn(`WHIP publish failed: ${err}`);
+
         if (this.conf.onError !== undefined) {
             this.conf.onError(err);
         }
@@ -176,7 +178,9 @@ export default class WhipPublisher {
 
         this.connectTimeout = window.setTimeout(() => {
             this.connectTimeout = null;
-            this.handleError('connection timeout');
+            this.handleError(this.sessionUrl === null
+                ? 'media server did not answer in time'
+                : `media connection timed out (ice ${this.pc?.iceConnectionState ?? 'unknown'})`);
         }, timeout);
     }
 
@@ -199,7 +203,9 @@ export default class WhipPublisher {
         return fetch(this.conf.url, {
             method: 'OPTIONS',
             headers: this.authHeader(),
-        }).then((res) => WhepReader.linkToIceServers(res.headers.get('Link')));
+        }).then((res) => WhepReader.linkToIceServers(res.headers.get('Link')), (err) => {
+            throw new Error(`media server unreachable (${err instanceof Error ? err.message : String(err)})`);
+        });
     }
 
     private setupPeerConnection(iceServers: RTCIceServer[]): Promise<string> {
@@ -282,7 +288,7 @@ export default class WhipPublisher {
                         throw new Error(e.error || 'bad request');
                     });
                 default:
-                    throw new Error(`bad status code ${res.status}`);
+                    throw new Error(`media server refused the stream (${res.status})`);
             }
 
             this.sessionUrl = new URL(res.headers.get('location') ?? '', this.conf.url).toString();
@@ -346,7 +352,7 @@ export default class WhipPublisher {
             this.clearConnectTimeout();
             this.setState('live');
         } else if (this.pc.connectionState === 'failed' || this.pc.connectionState === 'closed') {
-            this.handleError('peer connection closed');
+            this.handleError(`media connection ${this.pc.connectionState} (ice ${this.pc.iceConnectionState})`);
         }
     }
 }
