@@ -31,10 +31,8 @@ export default class ImageServerBasemap extends BasemapProtocol {
 
     protected async _buffer(
         z: number, x: number, y: number,
-        opts: ResolvedTileOpts,
+        _opts: ResolvedTileOpts,
     ): Promise<TileBuffer | null> {
-        void opts;
-
         try {
             const url = ImageServerBasemap.esriRasterTileURL(this.basemap.url, z, x, y);
 
