@@ -940,10 +940,12 @@ export const ProfileOverlay = pgTable('profile_overlays', {
     styles: jsonb().$type<Array<unknown>>().notNull().default([]),
     mode: text().notNull(),
     mode_id: text(), // Used for Data not for Profile
+    parent: integer().references((): AnyPgColumn => ProfileOverlay.id, { onDelete: 'cascade' }),
     url: text().notNull(),
     args: jsonb().$type<Record<string, string | string[]>>().notNull().default({}),
 }, t => ({
     unq: unique().on(t.username, t.url),
+    parent_idx: index('profile_overlays_parent_idx').on(t.parent),
 }));
 
 export const Plugin = pgTable('plugin', {

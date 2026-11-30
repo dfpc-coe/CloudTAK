@@ -745,4 +745,96 @@ test('PATCH: api/profile/overlay/order', async () => {
     }
 });
 
+test('POST/PATCH: api/profile/overlay - parent', async () => {
+    let stub: Sinon.SinonStub | undefined;
+
+    const post = async (body: Record<string, unknown>) => await flight.fetch('/api/profile/overlay', {
+        method: 'POST',
+        auth: { bearer: flight.token.admin },
+        body,
+    }, false);
+
+    const patch = async (id: number, body: Record<string, unknown>) => await flight.fetch(`/api/profile/overlay/${id}`, {
+        method: 'PATCH',
+        auth: { bearer: flight.token.admin },
+        body,
+    }, false);
+
+    try {
+        const parent = await post({ name: 'Parent', mode: 'profile', url: '/profile/admin@example.com/parent.pmtiles' });
+        assert.equal(parent.status, 200, JSON.stringify(parent.body));
+        assert.equal(parent.body.parent, null);
+
+        const child = await post({ name: 'Child', mode: 'profile', url: '/profile/admin@example.com/child.pmtiles', parent: parent.body.id });
+        assert.equal(child.status, 200, JSON.stringify(child.body));
+        assert.equal(child.body.parent, parent.body.id);
+
+        const other = await post({ name: 'Other', mode: 'profile', url: '/profile/admin@example.com/other.pmtiles' });
+        assert.equal(other.status, 200, JSON.stringify(other.body));
+
+        assert.equal((await patch(parent.body.id, { parent: parent.body.id })).status, 400, 'self parent');
+        assert.equal((await patch(other.body.id, { parent: child.body.id })).status, 400, 'parent is a child');
+        assert.equal((await patch(parent.body.id, { parent: other.body.id })).status, 400, 'overlay has children');
+        assert.equal((await patch(other.body.id, { parent: 999999 })).status, 404, 'missing parent');
+
+        const basemap = await post({ name: 'Parent Basemap', mode: 'basemap', mode_id: '1', url: '/api/basemap/1/tiles', parent: parent.body.id });
+        assert.equal(basemap.status, 400, 'basemap cannot be a child');
+
+        const attached = await patch(other.body.id, { parent: parent.body.id });
+        assert.equal(attached.status, 200, JSON.stringify(attached.body));
+        assert.equal(attached.body.parent, parent.body.id);
+
+        const renamed = await patch(other.body.id, { name: 'Other Renamed' });
+        assert.equal(renamed.body.parent, parent.body.id, 'parent is kept when omitted');
+
+        const detached = await patch(other.body.id, { parent: null });
+        assert.equal(detached.status, 200, JSON.stringify(detached.body));
+        assert.equal(detached.body.parent, null);
+
+        stub = Sinon.stub(S3Client.prototype, 'send').callsFake((command) => {
+            if (command instanceof HeadObjectCommand) {
+                if (String(command.input.Key).endsWith('/parent.pmtiles')) {
+                    return Promise.reject(Object.assign(new Error('Not Found'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+                }
+                return Promise.resolve({});
+            }
+            throw new Error(`Unexpected S3 command: ${command.constructor.name}`);
+        });
+
+        const list = await flight.fetch('/api/profile/overlay', {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        stub.restore();
+        stub = undefined;
+
+        assert.deepEqual(list.body.items.map((o: { id: number }) => o.id), [other.body.id]);
+        assert.deepEqual(
+            list.body.removed.map((o: { id: number }) => o.id).sort((a: number, b: number) => a - b),
+            [parent.body.id, child.body.id],
+            'children are removed with a pruned parent',
+        );
+
+        const second = await post({ name: 'Parent 2', mode: 'profile', url: '/profile/admin@example.com/parent2.pmtiles' });
+        await patch(other.body.id, { parent: second.body.id });
+
+        const del = await flight.fetch(`/api/profile/overlay?id=${second.body.id}`, {
+            method: 'DELETE',
+            auth: { bearer: flight.token.admin },
+        }, false);
+        assert.equal(del.status, 200);
+
+        const gone = await flight.fetch(`/api/profile/overlay/${other.body.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, false);
+        assert.equal(gone.status, 404, 'children are deleted with their parent');
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        if (stub) stub.restore();
+    }
+});
+
 flight.landing();

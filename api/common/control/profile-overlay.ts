@@ -26,6 +26,7 @@ export type ProfileOverlayPatch = {
     visible?: boolean;
     url?: string;
     mode_id?: string;
+    parent?: number | null;
     styles?: Array<unknown>;
     args?: Record<string, string | string[]>;
 };
@@ -54,6 +55,7 @@ export const DUPLICATE_CONSTRAINT = 'duplicate key value violates unique constra
  * - Only `mission` overlays can be `active`, and at most one is active at a time
  * - `profile` mode urls are persisted as pathnames
  * - Mission overlays own a TAK Server subscription which is created & torn down with the overlay
+ * - An overlay may have a `parent` overlay, one level deep; children are deleted with their parent
  */
 export default class ProfileOverlayControl {
     config: Config;
@@ -176,6 +178,35 @@ export default class ProfileOverlayControl {
             `);
     }
 
+    async children(username: string, id: number): Promise<Array<ProfileOverlayRow>> {
+        const list = await this.config.models.ProfileOverlay.list({
+            limit: Number.MAX_SAFE_INTEGER,
+            where: sql`
+                username = ${username}
+                AND parent = ${id}
+            `,
+        });
+
+        return list.items;
+    }
+
+    private async ensureParent(username: string, mode: string, parent: number, id?: number): Promise<void> {
+        if (mode === 'basemap' || mode === 'mission') {
+            throw new Err(400, null, `Overlays with mode "${mode}" cannot have a parent`);
+        }
+
+        if (parent === id) throw new Err(400, null, 'Overlay cannot be its own parent');
+
+        const row = await this.from(username, parent);
+
+        if (row.mode === 'basemap') throw new Err(400, null, 'A basemap overlay cannot be a parent');
+        if (row.parent !== null) throw new Err(400, null, 'Parent overlay is itself a child - overlays nest a single level');
+
+        if (id !== undefined && (await this.children(username, id)).length) {
+            throw new Err(400, null, 'Overlay has children - overlays nest a single level');
+        }
+    }
+
     private async resolveType(body: { mode: string; mode_id?: string; type?: string }): Promise<string | undefined> {
         if (body.type) return body.type;
         if ((body.mode === 'basemap' || body.mode === 'overlay') && body.mode_id) {
@@ -197,6 +228,7 @@ export default class ProfileOverlayControl {
 
         await this.ensureSingleBasemap(username, mode, existing?.id);
         if (input.active) await this.activate(username, mode, existing?.id);
+        if (typeof patch.parent === 'number') await this.ensureParent(username, mode, patch.parent, existing?.id);
 
         patch.type = await this.resolveType({ mode, mode_id: patch.mode_id, type: patch.type });
 
@@ -249,6 +281,7 @@ export default class ProfileOverlayControl {
 
         if (input.url) input.url = ProfileOverlayControl.normalizeUrl(overlay.mode, input.url);
         if (input.active) await this.activate(username, overlay.mode, overlay.id);
+        if (typeof input.parent === 'number') await this.ensureParent(username, overlay.mode, input.parent, overlay.id);
         if (overlay.mode === 'basemap') input.pos = -1;
 
         if (
@@ -373,8 +406,10 @@ export default class ProfileOverlayControl {
         const kept: Array<ResolvedOverlay> = [];
         const removed: Array<ProfileOverlayRow> = [];
 
+        const missing = new Set(overlays.filter((_, i) => !results[i]).map(overlay => overlay.id));
+
         results.forEach((result, i) => {
-            if (result) kept.push(result);
+            if (result && !(result.overlay.parent !== null && missing.has(result.overlay.parent))) kept.push(result);
             else removed.push(overlays[i]);
         });
 

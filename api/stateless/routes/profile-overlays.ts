@@ -277,6 +277,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             visible: Type.Optional(Type.Boolean()),
             url: Type.Optional(Type.String()),
             mode_id: Type.Optional(Type.String()),
+            parent: Type.Optional(Type.Union([Type.Null(), Type.Integer()], {
+                description: 'Overlay this overlay is nested under. Overlays nest a single level and children are deleted with their parent',
+            })),
             styles: Type.Optional(Type.Array(Type.Unknown())),
             args: Type.Optional(BasemapArgs),
         }),
@@ -326,6 +329,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             visible: Type.Optional(Type.Boolean()),
             mode: Type.String(),
             mode_id: Type.Optional(Type.String()),
+            parent: Type.Optional(Type.Union([Type.Null(), Type.Integer()], {
+                description: 'Overlay this overlay is nested under. Overlays nest a single level and children are deleted with their parent',
+            })),
             styles: Type.Optional(Type.Array(Type.Unknown())),
             args: Type.Optional(BasemapArgs),
             token: Type.Optional(Type.String()),
@@ -379,9 +385,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const overlay = await overlayControl.delete(user.email, parseInt(String(req.query.id)));
+            const id = parseInt(String(req.query.id));
+            const children = await overlayControl.children(user.email, id);
+            const overlay = await overlayControl.delete(user.email, id);
 
-            ConnectionEvents.user(config, user, ConnectionEventDataType.OVERLAY, ConnectionEventAction.DELETE, overlay.id);
+            for (const removed of [...children, overlay]) {
+                ConnectionEvents.user(config, user, ConnectionEventDataType.OVERLAY, ConnectionEventAction.DELETE, removed.id);
+            }
 
             res.json({
                 status: 200,
