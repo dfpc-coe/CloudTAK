@@ -467,6 +467,17 @@ export const useMapStore = defineStore('cloudtak', {
                 this.setOrientationMode(true);
             }
         },
+        // followSelf() only releases the follow on the next fix - this also catches a pan since the last one
+        selfSticky: function(): boolean {
+            if (!this.selfFollow) return false;
+            if (!this._map || !lastSelf) return true;
+
+            const map = this.map;
+            const container = map.getContainer();
+            const radius = Math.min(container.clientWidth, container.clientHeight) * SELF_FOLLOW_RADIUS;
+
+            return map.project(lastSelf).dist(map.project(map.getCenter())) <= radius;
+        },
         selfCameraBlocked: function(): boolean {
             return this.locked.length > 0
                 || this.manualLocationMode
@@ -530,8 +541,15 @@ export const useMapStore = defineStore('cloudtak', {
                 return;
             }
 
+            const point = map.project(next);
+            const offscreen = point.x < 0 || point.y < 0
+                || point.x > container.clientWidth || point.y > container.clientHeight;
+
+            if (offscreen) {
+                cameraFollower?.setCenter(null);
+                map.jumpTo({ center: next });
             // The compass rotation and an ease cannot share the camera
-            if (this.userOrientationMode && this.deviceHeading !== null && cameraFollower) {
+            } else if (this.userOrientationMode && this.deviceHeading !== null && cameraFollower) {
                 cameraFollower.setCenter(next);
             } else {
                 map.easeTo({ center: next, duration: SELF_FOLLOW_EASE_MS });
@@ -597,6 +615,8 @@ export const useMapStore = defineStore('cloudtak', {
             if (this.backgrounded) return;
             this.backgrounded = true;
 
+            if (!this.selfSticky()) this.releaseSelfFollow();
+
             if (this.timer) {
                 window.clearInterval(this.timer);
                 this.timer = null;
@@ -618,7 +638,8 @@ export const useMapStore = defineStore('cloudtak', {
             this.backgrounded = false;
 
             if (this.isMapLoadedFully) {
-                this.locateSelf();
+                // A view the user moved off the puck is left where they put it
+                if (this.selfFollow) this.locateSelf();
 
                 if (
                     useDeviceStore().geolocation.canStartWatch()
