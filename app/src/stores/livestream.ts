@@ -109,13 +109,6 @@ export const useLivestreamStore = defineStore('livestream', () => {
 
             lease.value = created.data;
 
-            // Older servers return the lease as it was before its credentials were issued
-            const secured = await server.GET('/api/video/lease/{:lease}', {
-                params: { path: { ':lease': created.data.id } }
-            });
-            if (secured.error) throw new Error(secured.error.message);
-            lease.value = secured.data;
-
             const metadata = await server.GET('/api/video/lease/{:lease}/metadata', {
                 params: { path: { ':lease': created.data.id } }
             });
@@ -126,13 +119,13 @@ export const useLivestreamStore = defineStore('livestream', () => {
 
             const whip = splitCredentials(populateProtocolUrl(protocols.webrtc.url, {
                 mode: 'publish',
-                username: secured.data.stream_user,
-                password: secured.data.stream_pass,
+                username: created.data.stream_user,
+                password: created.data.stream_pass,
             }));
 
             url.value = shareUrl(protocols, {
-                username: secured.data.read_user,
-                password: secured.data.read_pass,
+                username: created.data.read_user,
+                password: created.data.read_pass,
             });
 
             if (state.value !== 'starting' || !stream.value) return;
