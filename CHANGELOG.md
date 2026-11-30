@@ -24,6 +24,20 @@
 
 ### Pending Release
 
+### v14.6.0 - 2026-11-30
+
+- :tada: Support child/parent relationships on profile overlays in the API & Database
+- :tada: Allow a user to create a personal live stream to quickly get a video feed populating on the map from an EUD
+- :rocket: Tweak Fav/Star UX for icon selection - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2092 
+- :tada: A live stream is attached to the user's own position report, so anyone who can see the user on the map can open their camera, and is withdrawn when the stream stops
+- :tada: A red `LIVE` map control is shown for as long as the device is streaming and returns to the stream menu
+- :rocket: `POST /api/video/lease` returns the stream & read credentials issued for a `secure` lease instead of the lease as it was before they were generated
+- :rocket: Live stream failures report why the media server could not be reached, refused the stream or timed out instead of a generic connection error
+- :rocket: The iOS & Android apps request microphone access for live stream audio
+- :rocket: The icon picker marks favorite icons with a star in place of a per-icon toggle button
+- :rocket: The Events task uses Node's built in `fs.glob` & `fs.rm` in place of `glob` & `rimraf`, and the Retention task is built with `tsc` in place of `tsup`
+- :arrow_up: Update `@openaddresses/batch-schema` to `10.32.0`
+
 ### v14.5.2 - 2026-11-30
 
 - :rocket: If the user is in sticky mode, IE location following, when the user leaves the app, jump back to an updated user location when the user returns. If the user is not in sticky mode, IE they panned to a custom location, jump back to the custom location when the user returns.
