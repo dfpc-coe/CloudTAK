@@ -88,7 +88,7 @@ async function click(control: Control): Promise<void> {
 /*
  * Drops the left controls below the navigation banner once it wraps to its own
  * row on small screens - `.cloudtak-navigating` itself is styled in style.scss
- * because it is rendered by `Navigating.vue`.
+ * because it is rendered by `plugins/routes/Navigating.vue`.
  */
 @media (max-width: 767.98px) {
     .cloudtak-left-controls--nav {

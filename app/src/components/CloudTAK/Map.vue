@@ -110,7 +110,7 @@
                 :menu-shown='!noMenuShown'
             />
             <div
-                v-if='mapStore.navigation.active'
+                v-if='navigation.active'
                 class='position-absolute start-50 translate-middle-x'
                 style='z-index: 2; top: var(--status-bar-height, 0px);'
             >
@@ -118,7 +118,7 @@
             </div>
             <MapControls
                 v-if='mode === "Default"'
-                :class='{ "cloudtak-left-controls--nav": mapStore.navigation.active }'
+                :class='{ "cloudtak-left-controls--nav": navigation.active }'
             />
 
             <TablerModal
@@ -229,7 +229,7 @@ import GPSPanel from './GPSPanel/GPSPanel.vue';
 import PluginPane from './PluginPane.vue';
 import MapControls from './MapControls.vue';
 import {useRoute, useRouter } from 'vue-router';
-import Navigating from './Navigating.vue';
+import Navigating from '../../plugins/routes/Navigating.vue';
 import TopBar from './TopBar.vue';
 import DrawOverlay from './util/DrawOverlay.vue';
 import WarnChannels from './util/WarnChannels.vue';
@@ -263,6 +263,7 @@ import MapLoading from './MapLoading.vue';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import RadialMenu from './RadialMenu/RadialMenu.vue';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import { useAppStore } from '../../stores/app.ts';
 import { DrawToolMode } from '../../stores/modules/draw.ts';
@@ -277,6 +278,7 @@ import { copyFeatureToClipboard, readFeatureFromClipboard } from '../../stores/d
 import MissionInviteModal from '../../plugins/missions/MissionInviteModal.vue';
 
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 const deviceStore = useDeviceStore();
 const appStore = useAppStore();
 const floatStore = useFloatStore();

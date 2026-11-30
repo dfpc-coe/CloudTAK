@@ -180,6 +180,7 @@
 <script setup lang='ts'>
 import { ref, computed, watch, onMounted } from 'vue';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../routes/navigation.ts';
 import type { LngLatLike, MapGeoJSONFeature } from 'maplibre-gl';
 import type { Feature } from 'geojson';
 import pointOnFeature from '@turf/point-on-feature';
@@ -210,6 +211,7 @@ import {
 } from '@tabler/icons-vue';
 
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 
 const props = defineProps<{
     feat?: Feature | MapGeoJSONFeature
@@ -316,9 +318,9 @@ async function cutFeature() {
 }
 
 const isNavigating = computed(() => {
-    const dest = mapStore.navigation.destination;
-    return mapStore.navigation.active
-        && !mapStore.navigation.cotId
+    const dest = navigation.destination;
+    return navigation.active
+        && !navigation.cotId
         && !!dest
         && dest[0] === center.value[0]
         && dest[1] === center.value[1];
@@ -326,9 +328,9 @@ const isNavigating = computed(() => {
 
 function toggleNavigation() {
     if (isNavigating.value) {
-        mapStore.stopNavigation();
+        navigation.stop();
     } else if (feature.value) {
-        mapStore.navigateTo(center.value, featureTitle.value);
+        navigation.to(center.value, featureTitle.value);
     }
 }
 

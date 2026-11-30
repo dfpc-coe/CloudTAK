@@ -646,6 +646,7 @@ import {
 import Subscriptions from './util/Subscriptions.vue';
 import { server } from '../../std.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useFloatStore } from '../../stores/float.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import ProfileConfig from '../../base/profile.ts';
@@ -656,6 +657,7 @@ import { useRouteTab } from '../../utils/route-tab.ts';
 import { setCircleRadius } from '../../base/cot/ellipse.ts';
 
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 
 const floatStore = useFloatStore();
 
@@ -714,18 +716,18 @@ const offlineEntity = ref<CoreEntityRef | undefined>(undefined);
 const retrying = ref(false);
 
 const isNavigating = computed(() => {
-    return mapStore.navigation.active
+    return navigation.active
         && !!cot.value
-        && mapStore.navigation.cotId === cot.value.id;
+        && navigation.cotId === cot.value.id;
 });
 
 async function toggleNavigation() {
     if (!cot.value) return;
 
     if (isNavigating.value) {
-        mapStore.stopNavigation();
+        navigation.stop();
     } else {
-        await mapStore.startNavigation(cot.value.id);
+        await navigation.start(cot.value.id);
     }
 }
 
