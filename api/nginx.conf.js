@@ -8,8 +8,9 @@ const url = new URL(process.env.API_URL);
 
 const csp = {
     'default-src': [`'self'`],
+    'script-src': [`'self'`, 'blob:'],
     'img-src': [`'self'`, 'data:', 'blob:'],
-    'media-src': [`'self'`, 'blob:'],
+    'media-src': [`'self'`, 'data:', 'blob:'],
     'font-src': [`'self'`, 'data:'],
     'worker-src': [`'self'`, 'blob:'],
     'style-src-elem': [`'self'`, `'unsafe-inline'`],
@@ -54,7 +55,7 @@ if (url.hostname === 'localhost') {
         if (cspstr.endsWith(';')) cspstr += ' ';
         cspstr += `${key} ${value.join(' ')}`
 
-        if (['img-src', 'media-src', 'connect-src', 'default-src'].includes(key)) {
+        if (['img-src', 'media-src', 'connect-src', 'default-src', 'script-src'].includes(key)) {
             if (isIP) {
                 cspstr += ` ${url.hostname}:*`;
             } else if (isSub) {
@@ -196,9 +197,20 @@ http {
                 return 302 /$1;
             }
 
-             alias /home/etl/app/dist/;
-             try_files $uri $uri.html $uri/ /index.html;
-         }
+            add_header 'X-Content-Type-Options' 'nosniff' always;
+            add_header 'X-Frame-Options' 'DENY' always;
+            add_header 'Referrer-Policy' 'strict-origin-when-cross-origin' always;
+            add_header 'Permissions-Policy' 'fullscreen=(self), geolocation=(self), clipboard-read=(self), clipboard-write=(self)' always;
+            ${cspstr}
+            ${sts}
+
+            add_header 'Cache-Control' 'no-store, no-cache, must-revalidate' always;
+            add_header 'Expires' 0 always;
+            add_header 'Pragma' 'no-cache' always;
+
+            alias /home/etl/app/dist/;
+            try_files $uri $uri.html $uri/ /index.html;
+        }
 
         location /icons/ {
             alias /home/etl/api/icons/;

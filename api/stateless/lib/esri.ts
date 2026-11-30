@@ -1,15 +1,16 @@
 import Err from '@openaddresses/batch-error';
 import EsriDump from 'esri-dump';
 import { Static, Type } from '@sinclair/typebox';
-import { TileJSON } from '../../common/types.js';
+import { BasemapStyle, TileJSON } from '../../common/types.js';
 import { Basemap_Format, Basemap_Type, Basemap_Scheme } from '../../common/enums.js';
-import { fetch } from '@tak-ps/node-safeurl';
+import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
 import { ESRILayerList } from './esri/types.js';
 import {
     DefaultLayerPoints,
     DefaultLayerLines,
     DefaultLayerPolys,
 } from './esri/layer.js';
+import { stringify } from '../../common/stringify.js';
 
 type EsriErrorResponse = { message: string; details?: unknown };
 
@@ -196,29 +197,33 @@ export class EsriBase {
         };
 
         try {
-            const url = new URL(this.base);
-            try {
-                return await fetchCurrentVersion(url);
-            } catch (err) {
-                // Some ArcGIS Server deployments expose version metadata at /rest/services
-                // even when /rest itself cannot be used for version detection.
-                if (this.type === EsriType.SERVER && url.pathname.endsWith('/rest')) {
-                    const fallback = new URL(url);
-                    fallback.pathname = `${fallback.pathname}/services`;
+            const candidates: URL[] = [];
 
-                    try {
-                        return await fetchCurrentVersion(fallback);
-                    } catch {
-                        throw err;
-                    }
+            // ArcGIS Server reports its version at /rest/info & /rest/services, rarely at /rest
+            if (this.type === EsriType.SERVER && this.base.pathname.endsWith('/rest')) {
+                for (const postfix of ['info', 'services']) {
+                    const url = new URL(this.base);
+                    url.pathname = `${url.pathname}/${postfix}`;
+                    candidates.push(url);
                 }
-
-                throw err;
             }
+
+            candidates.push(new URL(this.base));
+
+            let first: unknown;
+            for (const url of candidates) {
+                try {
+                    return await fetchCurrentVersion(url);
+                } catch (err) {
+                    first ??= err;
+                }
+            }
+
+            throw first;
         } catch (err) {
             if (err instanceof Error && err.name === 'PublicError') throw err;
             if (err instanceof Error) {
-                if (err.cause) err.message = `${err.message}: ${err.cause}`;
+                if (err.cause) err.message = `${err.message}: ${stringify(err.cause)}`;
                 throw new Err(400, err, String(err));
             } else {
                 throw new Err(400, new Error(String(err)), String(err));
@@ -361,7 +366,7 @@ class EsriProxyPortal {
         if (isEsriError(json)) throw new Err(400, null, 'ESRI Server Error: ' + json.error.message);
 
         return json as {
-            servers: any[];
+            servers: unknown[];
         };
     }
 
@@ -492,11 +497,33 @@ class EsriProxyLayer {
         }
     }
 
-    async tilejson(): Promise<Static<typeof TileJSON>> {
+    async #dump(): Promise<EsriDump> {
         const url = `${this.esri.base}${this.esri.postfix}`;
-        const esri = new EsriDump(url, {
+
+        // esri-dump fetches with the global fetch, so guard the URL here
+        const { safe, reason } = await isSafeUrl(url);
+        if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
+
+        return new EsriDump(url, {
             headers: this.esri.standardHeaderObject(),
         });
+    }
+
+    /**
+     * MapLibre Style generated from the layer's ESRI drawingInfo
+     */
+    async style(): Promise<Static<typeof BasemapStyle>> {
+        const esri = await this.#dump();
+
+        return await esri.stylejson({
+            fontstack: () => ['Open Sans Bold'],
+        });
+    }
+
+    async tilejson(): Promise<Static<typeof TileJSON>> {
+        const url = `${this.esri.base}${this.esri.postfix}`;
+
+        const esri = await this.#dump();
         const json = await esri.tilejson();
 
         // esri-dump defaults to 'vector' for MapServer layers that lack both
@@ -537,8 +564,8 @@ class EsriProxyLayer {
             throw new Err(400, null, 'Can only sample a FeatureServer or MapServer');
         }
 
-        const count: any = await this.#sampleFeatures(where, true);
-        const features: any = await this.#sampleFeatures(where, false);
+        const count = await this.#sampleFeatures(where, true) as { count: number };
+        const features = await this.#sampleFeatures(where, false);
 
         return {
             count: count.count,

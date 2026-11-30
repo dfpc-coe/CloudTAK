@@ -4,42 +4,16 @@
             v-if='mapStore.draw.mode === DrawToolMode.POINT'
             class='card cloudtak-panel user-select-none'
         >
-            <div class='card-header'>
-                <template v-if='!appStore.isMobileDetected'>
-                    <CoordinateType
-                        v-model='mapStore.draw.point.type'
-                    />
-                </template>
-                <template v-else>
-                    <IconPoint
-                        :size='24'
-                        stroke='1'
-                    /><span class='mx-2'>Draw Point</span>
-                </template>
+            <div class='card-header point-header'>
+                <IconPoint
+                    :size='24'
+                    stroke='1'
+                /><span class='mx-2'>Draw Point</span>
 
                 <div class='ms-auto btn-list'>
                     <TablerIconButton
-                        v-if='appStore.isMobileDetected'
-                        :title='opened ? "Close Settings" : "Open Settings"'
-                        @click='opened = !opened'
-                    >
-                        <span class='d-flex align-items-center'>
-                            <span>More</span>
-                            <IconChevronDown
-                                v-if='opened'
-                                :size='24'
-                                stroke='1'
-                            />
-                            <IconChevronUp
-                                v-else
-                                :size='24'
-                                stroke='1'
-                            />
-                        </span>
-                    </TablerIconButton>
-                    <TablerIconButton
-                        title='Finish Drawing'
-                        :disabled='!mapStore.draw.canFinish'
+                        :title='mapStore.draw.point.drop === "multiple" ? "Done Dropping Points" : "Finish Drawing"'
+                        :disabled='mapStore.draw.point.drop !== "multiple" && !mapStore.draw.canFinish'
                         @click='mapStore.draw.finish()'
                     >
                         <IconCheck
@@ -58,13 +32,25 @@
                     </TablerIconButton>
                 </div>
             </div>
-            <div
-                v-if='appStore.isMobileDetected && opened'
-                class='card-body'
-            >
+            <div class='card-body point-options d-flex align-items-stretch gap-2'>
                 <CoordinateType
                     v-model='mapStore.draw.point.type'
                 />
+                <IconSelect
+                    v-model='mapStore.draw.point.icon'
+                    :compact='true'
+                />
+                <TablerIconButton
+                    :title='mapStore.draw.point.drop === "multiple" ? "Dropping Multiple Points" : "Drop Multiple Points"'
+                    :bordered='true'
+                    :active='mapStore.draw.point.drop === "multiple"'
+                    @click='mapStore.draw.point.drop = mapStore.draw.point.drop === "multiple" ? "single" : "multiple"'
+                >
+                    <IconMapPins
+                        :size='24'
+                        stroke='1'
+                    />
+                </TablerIconButton>
             </div>
         </div>
         <div
@@ -379,6 +365,7 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import GenericBottomPane from '../GenericBottomPane.vue';
 import CoordinateType from '../util/CoordinateType.vue';
+import IconSelect from '../util/IconSelectOffline.vue';
 import { DrawToolMode } from '../../../stores/modules/draw.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import { useAppStore } from '../../../stores/app.ts';
@@ -400,6 +387,7 @@ import {
     IconVector,
     IconPolygon,
     IconCheck,
+    IconMapPins,
 } from '@tabler/icons-vue';
 
 const mapStore = useMapStore();
@@ -423,3 +411,29 @@ watch(() => mapStore.draw.mode, async () => {
     }
 });
 </script>
+
+<style scoped>
+.point-header,
+.point-options {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.point-options :deep(.btn-group) {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+@media (max-width: 600px) {
+    .point-header,
+    .point-options {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+
+    .point-options :deep(.btn-group .btn) {
+        padding-left: 0.375rem;
+        padding-right: 0.375rem;
+    }
+}
+</style>

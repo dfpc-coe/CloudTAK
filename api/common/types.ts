@@ -3,9 +3,9 @@ import { Type, Static } from '@sinclair/typebox';
 import * as schemas from './schema.js';
 import { TAKGroup, TAKRole } from '@tak-ps/node-tak/lib/api/types';
 import { Profile_Coordinate, Profile_Projection, Profile_Menu_Visibility, Profile_Zoom, Profile_Style, Profile_Stale, Profile_Distance, Profile_Elevation, Profile_Area, Profile_Speed, Profile_Text, Profile_Radiation_Dose, Profile_Wake_Lock } from './enums.js';
-import { VideoLease_SourceType, CoreEntityBoardColumn_Type, CoreEntityEffect_Status, LayerMapping_Destination } from './enums.js';
+import { VideoLease_SourceType, CoreEventBoardColumn_Type, CoreEventEffect_Status, CoreEntityTimeline_Type, LayerMapping_Destination } from './enums.js';
 import { Capabilities, InvocationType } from '@tak-ps/etl';
-import { CoreEntitySchema, CoreDeviceSchema, CoreEntityLinkSchema, CoreEntityStyleSchema, withoutHints } from './core-schema.js';
+import { CoreEventSchema, CoreDeviceSchema, CoreEntityLinkSchema, CoreEntityStyleSchema, withoutHints } from './core-schema.js';
 import { AugmentedData } from './models/Data.js';
 import { AugmentedLayer, AugmentedLayerIncoming, AugmentedLayerOutgoing } from './models/Layer.js';
 import { Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type, BasemapTerrain_Encoding } from './enums.js';
@@ -122,7 +122,19 @@ export const TileJSON = Type.Object({
     type: Type.String(),
     format: Type.Optional(Type.String()),
     vector_layers: Type.Optional(Type.Array(TileJSON_VectorLayer)),
+    legend: Type.Optional(Type.Array(Type.Object({
+        label: Type.String(),
+        color: Type.String({ description: 'CSS color of the legend swatch' }),
+    }), { description: 'Raster legend entries - a CloudTAK extension to TileJSON' })),
 });
+
+export const BasemapStyle = Type.Object({
+    version: Type.Literal(8),
+    name: Type.Optional(Type.String()),
+    metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    sources: Type.Record(Type.String(), Type.Unknown()),
+    layers: Type.Array(Type.Unknown()),
+}, { description: 'MapLibre Style document' });
 
 export const LayerError = Type.Object({
     error: Type.String(),
@@ -151,7 +163,7 @@ export const PaletteFeatureResponse = createSelectSchema(schemas.PaletteFeature,
 export const CoreEntityLink = withoutHints(CoreEntityLinkSchema);
 export const CoreEntityStyle = withoutHints(CoreEntityStyleSchema);
 
-export const CoreEntityMission = Type.Object({
+export const CoreEventMission = Type.Object({
     name: Type.String({ description: 'Name of the TAK Server Mission' }),
     guid: Type.String({ format: 'uuid', description: 'GUID of the TAK Server Mission' }),
 }, {
@@ -159,30 +171,47 @@ export const CoreEntityMission = Type.Object({
 });
 
 /** Enough of a Column to render its name & badge styling inline */
-export const CoreEntityBoardColumnSummary = Type.Object({
+export const CoreEventBoardColumnSummary = Type.Object({
     id: Type.String(),
     name: Type.String(),
     color: Type.String({ description: 'Hex colour the Column is rendered with - ie: #ff0000' }),
-    type: Type.Enum(CoreEntityBoardColumn_Type),
+    type: Type.Enum(CoreEventBoardColumn_Type),
     position: Type.Integer(),
 });
 
 /** A Board of one of the Event's Channels & where the Event sits on it */
-export const CoreEntityBoardSummary = Type.Object({
+export const CoreEventBoardSummary = Type.Object({
     id: Type.String(),
     name: Type.String(),
     channel: Type.Integer({ description: 'TAK Server Channel bitpos the Board belongs to' }),
     column: Type.Union([Type.Null(), Type.String()], {
         description: 'Column of the Board the Event is placed in - null when the Event has not been nominated to this Board',
     }),
-    columns: Type.Array(CoreEntityBoardColumnSummary, { description: 'Columns of the Board' }),
+    columns: Type.Array(CoreEventBoardColumnSummary, { description: 'Columns of the Board' }),
 });
 
-export const CoreEntityResponse = Type.Composite([
-    Type.Required(Type.Omit(withoutHints(CoreEntitySchema), ['ended'])),
+/** A single ID of a record in an external system - merged into the record's external_ids */
+export const CoreEntityExternalId = Type.Object({
+    system: Type.String({
+        minLength: 1,
+        pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]*$',
+        description: 'External system the ID belongs to - ie: active911, caltopo, cad',
+    }),
+    value: Type.String({
+        description: 'ID of the record in the external system - an empty value removes the system from the record',
+    }),
+});
+
+export const CoreEntityExternalIds = Type.Record(Type.String(), Type.String(), {
+    description: 'IDs of the record in external systems keyed by system - ie: { "active911": "1234", "caltopo": "B42325" }',
+});
+
+export const CoreEventResponse = Type.Composite([
+    Type.Required(Type.Omit(withoutHints(CoreEventSchema), ['ended', 'external_id'])),
     Type.Object({
         id: Type.String(),
-        missions: Type.Array(CoreEntityMission, { description: 'TAK Server Missions associated with the Event' }),
+        external_ids: CoreEntityExternalIds,
+        missions: Type.Array(CoreEventMission, { description: 'TAK Server Missions associated with the Event' }),
         created: Type.String(),
         updated: Type.String(),
         ended: Type.Union([Type.Null(), Type.String()], { description: 'Time at which the Event ends - a future time keeps the Event active until then' }),
@@ -190,13 +219,13 @@ export const CoreEntityResponse = Type.Composite([
         connection: Type.Union([Type.Null(), Type.Integer()], { description: 'Connection that created the Event if created by a Connection or Layer token' }),
         metadata: Type.Record(Type.String(), Type.Unknown(), { description: 'User defined key/value Event metadata' }),
         geometry: GeoJSONFeatureGeometryPoint,
-        boards: Type.Array(CoreEntityBoardSummary, {
+        boards: Type.Array(CoreEventBoardSummary, {
             description: 'Boards of every Channel the Event is shared with, along with the Column the Event is placed in on each',
         }),
     }),
 ]);
 
-export const CoreEntityBoardResponse = Type.Object({
+export const CoreEventBoardResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),
     updated: Type.String(),
@@ -205,7 +234,7 @@ export const CoreEntityBoardResponse = Type.Object({
     description: Type.String(),
 });
 
-export const CoreEntityBoardColumnResponse = Type.Object({
+export const CoreEventBoardColumnResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),
     updated: Type.String(),
@@ -213,18 +242,18 @@ export const CoreEntityBoardColumnResponse = Type.Object({
     name: Type.String(),
     description: Type.String(),
     color: Type.String({ description: 'Hex colour the Column is rendered with - ie: #ff0000' }),
-    type: Type.Enum(CoreEntityBoardColumn_Type, { description: 'Columns of type nominated are created automatically and cannot be removed' }),
+    type: Type.Enum(CoreEventBoardColumn_Type, { description: 'Columns of type nominated are created automatically and cannot be removed' }),
     position: Type.Integer({ description: 'Horizontal position of the Column relative to the other Columns of the Board' }),
 });
 
-export const CoreEntityBoardEventResponse = Type.Object({
+export const CoreEventBoardEventResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),
     updated: Type.String(),
     board: Type.String({ description: 'Board the Event is placed on' }),
     column: Type.String({ description: 'Column of the Board the Event is placed in' }),
     position: Type.Integer({ description: 'Vertical position of the Event within the Column' }),
-    event: CoreEntityResponse,
+    event: CoreEventResponse,
 });
 
 export const CoreFormResponse = Type.Object({
@@ -249,7 +278,7 @@ export const CoreFormResponseResponse = Type.Object({
 });
 
 /** A Response linked to a Core Event, with the Form it was submitted against embedded */
-export const CoreEntityFormResponse = Type.Object({
+export const CoreEventFormResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),
     updated: Type.String(),
@@ -268,20 +297,25 @@ export const CoreFormColumnResponse = Type.Object({
 });
 
 export const CoreDeviceResponse = Type.Composite([
-    Type.Required(Type.Omit(withoutHints(CoreDeviceSchema), ['battery', 'event_external_id'])),
+    Type.Required(Type.Omit(withoutHints(CoreDeviceSchema), ['battery', 'external_id'])),
     Type.Object({
         id: Type.String(),
+        external_ids: CoreEntityExternalIds,
         created: Type.String(),
         updated: Type.String(),
         username: Type.Union([Type.Null(), Type.String()]),
         connection: Type.Union([Type.Null(), Type.Integer()], { description: 'Connection that created the Device if created by a Connection or Layer token' }),
-        event: Type.Union([Type.Null(), Type.String()], { description: 'Core Event the Device is currently assigned to' }),
+        editable: Type.Boolean({ description: 'Can users other than the creator edit the Device' }),
         battery: Type.Union([Type.Null(), withoutHints(CoreDeviceSchema).properties.battery]),
+        stale: Type.Union([Type.Null(), Type.Integer()], { description: 'Seconds after its last update the Device stops being broadcast to TAK clients - null never expires' }),
         metadata: Type.Record(Type.String(), Type.Unknown(), { description: 'User defined key/value Device metadata' }),
+        links: Type.Array(CoreEntityLink, { description: 'Named URLs associated with the Device' }),
+        style: Type.Object(CoreEntityStyle.properties, { description: 'Point styling for the Device' }),
+        geometry: Type.Union([Type.Null(), GeoJSONFeatureGeometryPoint], { description: 'Last known location of the Device' }),
     }),
 ]);
 
-export const CoreEntityAssignmentResponse = Type.Object({
+export const CoreEventAssignmentResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),
     updated: Type.String(),
@@ -292,7 +326,55 @@ export const CoreEntityAssignmentResponse = Type.Object({
     remarks: Type.String(),
 });
 
-export const CoreEntityEffectResponse = Type.Object({
+export const CoreEntityTimelineResponse = Type.Object({
+    id: Type.String(),
+    created: Type.String(),
+    updated: Type.String(),
+    occurred: Type.String({ description: 'When the entry happened at its source' }),
+    entity: Type.String({ description: 'Core Event or Device the entry belongs to' }),
+    type: Type.Enum(CoreEntityTimeline_Type),
+    username: Type.Union([Type.Null(), Type.String()], { description: 'Username of the author if they have a Profile' }),
+    layer: Type.Union([Type.Null(), Type.Object({
+        id: Type.Integer(),
+        name: Type.String(),
+    })], { description: 'Layer that wrote the entry if written by a Layer token' }),
+    author: Type.String({ description: 'Display name of the author - a dispatcher, a unit, an ETL' }),
+    body: Type.String(),
+    metadata: Type.Record(Type.String(), Type.Unknown(), { description: 'Type specific payload - ie: unit & status' }),
+    external_id: Type.Union([Type.Null(), Type.String()], { description: 'ID of the entry in the source system' }),
+});
+
+export const CoreEntityTimelineCounts = Type.Object(
+    Object.fromEntries(Object.values(CoreEntityTimeline_Type).map(type => [type, Type.Integer()])),
+    { description: 'Number of entries of each type matching the filter, regardless of the type query' },
+);
+
+export const CoreEntityTimelineInput = Type.Object({
+    type: Type.Enum(CoreEntityTimeline_Type, { default: CoreEntityTimeline_Type.COMMENT }),
+    occurred: Type.Optional(Type.String({ format: 'date-time', description: 'When the entry happened at its source - defaults to now' })),
+    author: Type.String({ default: '', description: 'Display name of the author - defaults to the requesting user' }),
+    body: Type.String({ default: '' }),
+    metadata: Type.Record(Type.String(), Type.Unknown(), { default: {}, description: 'Type specific payload - ie: unit & status' }),
+    external_id: Type.Optional(Type.Unsafe<string | null>({
+        type: ['string', 'null'],
+        minLength: 1,
+        description: 'ID of the entry in the source system - unique per Entity',
+    })),
+});
+
+export const CoreEntityTimelinePatch = Type.Object({
+    type: Type.Optional(Type.Enum(CoreEntityTimeline_Type)),
+    occurred: Type.Optional(Type.String({ format: 'date-time' })),
+    author: Type.Optional(Type.String()),
+    body: Type.Optional(Type.String()),
+    metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    external_id: Type.Optional(Type.Unsafe<string | null>({
+        type: ['string', 'null'],
+        minLength: 1,
+    })),
+});
+
+export const CoreEventEffectResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),
     updated: Type.String(),
@@ -301,7 +383,7 @@ export const CoreEntityEffectResponse = Type.Object({
     event: Type.String({ description: 'Core Event the Device is acting on' }),
     device: Type.String({ description: 'Core Device acting on the Event' }),
     action: Type.String({ description: 'What the Device is doing - ie: navigate to, loiter' }),
-    status: Type.Enum(CoreEntityEffect_Status),
+    status: Type.Enum(CoreEventEffect_Status),
     metadata: Type.Record(Type.String(), Type.Unknown(), { description: 'Action specific parameters - ie: loiter radius' }),
 });
 
@@ -322,13 +404,11 @@ export const CoreSchemaResponse = Type.Object({
     description: 'JSON Schema of a Server supported record type',
 });
 
-/** A single named Output schema of a Task - tasks exposing a single unnamed schema are mapped to the `default` id */
+/** A single named Output schema of a Task */
 export const NamedSchema = Type.Object({
     id: Type.String(),
     schema: Type.Record(Type.String(), Type.Unknown()),
 });
-
-export const DEFAULT_SCHEMA_ID = 'default';
 
 const TaskCapabilitiesSchema = Type.Object({
     input: Type.Unknown(),
@@ -403,6 +483,26 @@ export const IconsetResponse = Type.Object({
     skip_resize: Type.Boolean(),
 });
 
+export const CertificateResponse = Type.Object({
+    subject: Type.String(),
+    validFrom: Type.String(),
+    validTo: Type.String(),
+    channels: Type.Boolean({
+        description: 'The certificate carries the TAK Server channels Extended Key Usage - without it TAK Server ignores the client\'s channel (group) selection',
+    }),
+    known: Type.Optional(Type.Boolean({
+        description: 'The TAK Server has a record of this certificate - only populated where the server was consulted',
+    })),
+    revoked: Type.Optional(Type.Boolean({
+        description: 'The TAK Server has revoked this certificate - only populated where the server was consulted',
+    })),
+    revocationDate: Type.Optional(Type.String({
+        description: 'When the TAK Server revoked this certificate',
+    })),
+}, {
+    description: 'Public metadata of an X509 certificate - clients derive expiry state from validTo',
+});
+
 export const ServerResponse = Type.Object({
     id: Type.Integer(),
     status: Type.String(),
@@ -420,28 +520,7 @@ export const ServerResponse = Type.Object({
     api: Type.String(),
     webtak: Type.String(),
     auth: Type.Boolean({ description: 'Once an admin certificate is configured it is not retrivable. This boolean refers to if a certificate is currently loaded' }),
-    certificate: Type.Optional(Type.Object({
-        subject: Type.String(),
-        validFrom: Type.String(),
-        validTo: Type.String(),
-    })),
-});
-
-export const CertificateResponse = Type.Object({
-    subject: Type.String(),
-    validFrom: Type.String(),
-    validTo: Type.String(),
-    known: Type.Optional(Type.Boolean({
-        description: 'The TAK Server has a record of this certificate - only populated where the server was consulted',
-    })),
-    revoked: Type.Optional(Type.Boolean({
-        description: 'The TAK Server has revoked this certificate - only populated where the server was consulted',
-    })),
-    revocationDate: Type.Optional(Type.String({
-        description: 'When the TAK Server revoked this certificate',
-    })),
-}, {
-    description: 'Public metadata of an X509 certificate - clients derive expiry state from validTo',
+    certificate: Type.Optional(CertificateResponse),
 });
 
 export const ProfileListResponse = Type.Object({
@@ -500,9 +579,20 @@ export const Profile = Type.Object({
     display_radiation_dose: Type.Enum(Profile_Radiation_Dose),
     display_wakelock: Type.Enum(Profile_Wake_Lock),
 
+    notification_contact: Type.Boolean(),
+    notification_import: Type.Boolean(),
+    notification_alert: Type.Boolean(),
+    notification_medical: Type.Boolean(),
+    notification_mission: Type.Boolean(),
+    notification_chat: Type.Boolean(),
+
     geometry_point_type: Type.Optional(Type.String()),
     geometry_point_color: Type.Optional(Type.String()),
     geometry_point_icon: Type.Optional(Type.String()),
+
+    icon_favorites: Type.Array(Type.String({
+        description: 'Icon reference in the form <iconset uid>:<icon path>',
+    }), { maxItems: 500 }),
 });
 
 export const ProfilePatchBody = Type.Partial(Profile);
@@ -544,6 +634,22 @@ export const VideoLeaseResponse = createSelectSchema(schemas.VideoLease, {
     source_type: Type.Enum(VideoLease_SourceType),
 });
 
+export const PluginResponse = createSelectSchema(schemas.Plugin, {
+    api_version: Type.Integer(),
+    version: Type.Union([Type.Null(), Type.String()]),
+    sha256: Type.Union([Type.Null(), Type.String()]),
+    size: Type.Union([Type.Null(), Type.Integer()]),
+    username: Type.Union([Type.Null(), Type.String()]),
+    logo: Type.Union([Type.Null(), Type.String()]),
+});
+
+/** Query params appended to tile and TileJSON requests, e.g. slope classes as repeatable `layer` values */
+export const BasemapArgs = Type.Record(
+    Type.String({ minLength: 1 }),
+    Type.Union([Type.String(), Type.Array(Type.String())]),
+    { description: 'Query params the client appends to every tile request. A string is a single value, an array is a repeated param' },
+);
+
 export const ProfileOverlayResponse = createSelectSchema(schemas.ProfileOverlay, {
     id: Type.Integer(),
     pos: Type.Integer(),
@@ -552,6 +658,7 @@ export const ProfileOverlayResponse = createSelectSchema(schemas.ProfileOverlay,
     opacity: Type.Number(),
     visible: Type.Boolean(),
     styles: Type.Array(Type.Unknown()),
+    args: BasemapArgs,
 });
 
 export const ProfileInterestResponse = createSelectSchema(schemas.ProfileInterest, {
@@ -577,6 +684,25 @@ export const ProfileVideoPosition = Type.Object({
     w: Type.Integer({ minimum: 1, maximum: 12, description: 'Width in grid columns' }),
     h: Type.Integer({ minimum: 1, description: 'Height in grid rows' }),
 });
+
+export const ChatMember = Type.Object({
+    uid: Type.String(),
+    callsign: Type.String(),
+});
+
+export type ChatMember = Static<typeof ChatMember>;
+
+/** State a Chatroom carries for the system it is bridged to - for TAK the GeoChat group tree */
+export type ChatroomExternalMetadata = {
+    parent?: string;
+    hierarchy?: Feature.ChatHierarchyNode;
+};
+
+export const ChatMessageMetadata = Type.Object({
+    location: Type.Optional(Type.Array(Type.Number(), { minItems: 2, maxItems: 3 })),
+});
+
+export type ChatMessageMetadata = Static<typeof ChatMessageMetadata>;
 
 export const ProfileVideoResponse = createSelectSchema(schemas.ProfileVideo, {
     lease: Type.Integer(),
@@ -748,6 +874,10 @@ export const BasemapResponse = Type.Object({
     frequency: Type.Union([Type.Null(), Type.Integer()]),
     scheme: Type.Enum(Basemap_Scheme),
     overlay: Type.Boolean(),
+    tilejson: Type.Optional(Type.Union([Type.Null(), Type.String()], {
+        description: 'Upstream TileJSON URL used to resolve metadata for hosted basemaps',
+    })),
+    args: BasemapArgs,
 
     // Terrain
     encoding: Type.Optional(Type.Enum(BasemapTerrain_Encoding)),
@@ -784,12 +914,12 @@ export const FullConfig = Type.Object({
     'notification::push::firebase::private_key': Type.String({ description: 'Firebase service account private key' }),
     'search::agol::enabled': Type.Boolean({ description: 'Enable ArcGIS Online Search Provider' }),
     'search::agol::auth_method': Type.String({ description: 'AGOL Search Auth Type', enum: ['oauth2', 'legacy'] }),
-    'search::agol::token': Type.String({ description: 'AGOL Search Legacy Token' }),
+    'search::agol::token': Type.String({ description: 'AGOL Search API Key' }),
     'search::agol::client_id': Type.String({ description: 'AGOL Search OAuth2 Client ID' }),
     'search::agol::client_secret': Type.String({ description: 'AGOL Search OAuth2 Client Secret' }),
     'routing::agol::enabled': Type.Boolean({ description: 'Enable ArcGIS Online Routing Provider' }),
     'routing::agol::auth_method': Type.String({ description: 'AGOL Routing Auth Type', enum: ['oauth2', 'legacy'] }),
-    'routing::agol::token': Type.String({ description: 'AGOL Routing Legacy Token' }),
+    'routing::agol::token': Type.String({ description: 'AGOL Routing API Key' }),
     'routing::agol::client_id': Type.String({ description: 'AGOL Routing OAuth2 Client ID' }),
     'routing::agol::client_secret': Type.String({ description: 'AGOL Routing OAuth2 Client Secret' }),
     'osm::enabled': Type.Boolean({ description: 'Enable OpenStreetMap (Photon) Search Provider' }),

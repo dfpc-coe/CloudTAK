@@ -4,9 +4,9 @@ import jsonata from 'jsonata';
 import Err from '@openaddresses/batch-error';
 import type { Feature } from '@tak-ps/node-cot';
 import handlebars from './handlebars.js';
-import type { CoreEntity, CoreEntityEvent, CoreDevice, LayerMapping } from './schema.js';
+import type { CoreEntity, CoreEntityEvent, CoreEntityDevice, LayerMapping } from './schema.js';
 import { LayerMapping_Destination } from './enums.js';
-import { CoreEntitySchema, CoreDeviceSchema } from './core-schema.js';
+import { CoreEventSchema, CoreDeviceSchema } from './core-schema.js';
 
 /** A submitted Feature - the geometry is optional as CoreEntity & CoreDevice Maps do not require one */
 export type MappingFeature = Omit<Static<typeof Feature.InputFeature>, 'geometry'> & {
@@ -16,16 +16,19 @@ export type MappingFeature = Omit<Static<typeof Feature.InputFeature>, 'geometry
 export type MappingRow = Pick<InferSelectModel<typeof LayerMapping>, 'destination' | 'query' | 'mapping'>;
 
 type EventColumns = InferInsertModel<typeof CoreEntity> & InferInsertModel<typeof CoreEntityEvent>;
-type DeviceColumns = InferInsertModel<typeof CoreDevice>;
+type DeviceColumns = InferInsertModel<typeof CoreEntity> & InferInsertModel<typeof CoreEntityDevice>;
 
-export type MappedEvent = Partial<Pick<EventColumns, Extract<keyof typeof CoreEntitySchema.properties, keyof EventColumns>>> & {
+export type MappedExternalId = { system?: string; value?: string };
+
+export type MappedEvent = Partial<Pick<EventColumns, Extract<keyof typeof CoreEventSchema.properties, keyof EventColumns>>> & {
     channels?: number[];
     active?: boolean;
+    external_id?: MappedExternalId;
 };
 
 export type MappedDevice = Partial<Pick<DeviceColumns, Extract<keyof typeof CoreDeviceSchema.properties, keyof DeviceColumns>>> & {
     channels?: number[];
-    event_external_id?: string;
+    external_id?: MappedExternalId;
 };
 
 /**
@@ -151,7 +154,7 @@ export const MAP_FIELDS: Record<LayerMapping_Destination, MapField[]> = {
             prop('fill-opacity', 'number'),
         ]),
     ],
-    [LayerMapping_Destination.COREENTITY]: schemaFields(CoreEntitySchema),
+    [LayerMapping_Destination.COREEVENT]: schemaFields(CoreEventSchema),
     [LayerMapping_Destination.COREDEVICE]: schemaFields(CoreDeviceSchema),
 };
 
@@ -239,18 +242,18 @@ const KINDS: Record<MapFieldKind, {
     render: (raw: unknown, ctx: Render) => unknown;
 }> = {
     template: {
-        validate: (value, field, name) => assertTemplate(value, `Invalid ${name} Template: ${value}`),
+        validate: (value, field, name) => assertTemplate(value, `Invalid ${name} Template: ${String(value)}`),
         render: (raw, { compile }) => typeof raw === 'string' ? compile(raw) : undefined,
     },
     number: {
         validate: (value, field, name) => {
             if (isNumeric(value)) {
-                if (field.min !== undefined && Number(value) < field.min) throw invalid(null, `Invalid ${name}: ${value} - Less than ${field.min}`);
-                if (field.max !== undefined && Number(value) > field.max) throw invalid(null, `Invalid ${name}: ${value} - Greater than ${field.max}`);
+                if (field.min !== undefined && Number(value) < field.min) throw invalid(null, `Invalid ${name}: ${String(value)} - Less than ${field.min}`);
+                if (field.max !== undefined && Number(value) > field.max) throw invalid(null, `Invalid ${name}: ${String(value)} - Greater than ${field.max}`);
             } else if (typeof value === 'string') {
-                assertTemplate(value, `Invalid ${name} Template: ${value}`);
+                assertTemplate(value, `Invalid ${name} Template: ${String(value)}`);
             } else {
-                throw invalid(null, `Invalid ${name}: ${value} - Expected a number`);
+                throw invalid(null, `Invalid ${name}: ${String(value)} - Expected a number`);
             }
         },
         render: (raw, { field, compile }) => {
@@ -273,7 +276,7 @@ const KINDS: Record<MapFieldKind, {
     },
     expiry: {
         validate: (value, field, name) => {
-            if (!isNumeric(value)) assertTemplate(value, `Invalid ${name} Template: ${value}`);
+            if (!isNumeric(value)) assertTemplate(value, `Invalid ${name} Template: ${String(value)}`);
         },
         render: (raw, ctx) => {
             const seconds = renderNumber(raw, ctx.compile);
@@ -283,7 +286,7 @@ const KINDS: Record<MapFieldKind, {
         },
     },
     timestamp: {
-        validate: (value, field, name) => assertTemplate(value, `Invalid ${name} Template: ${value}`),
+        validate: (value, field, name) => assertTemplate(value, `Invalid ${name} Template: ${String(value)}`),
         render: (raw, { compile }) => {
             if (typeof raw !== 'string') return undefined;
 
@@ -296,9 +299,9 @@ const KINDS: Record<MapFieldKind, {
     boolean: {
         validate: (value, field, name) => {
             if (isTemplate(value)) {
-                assertTemplate(value, `Invalid ${name} Template: ${value}`);
+                assertTemplate(value, `Invalid ${name} Template: ${String(value)}`);
             } else if (typeof value !== 'boolean' && value !== 'true' && value !== 'false') {
-                throw invalid(null, `Invalid ${name}: ${value} - Expected a boolean`);
+                throw invalid(null, `Invalid ${name}: ${String(value)} - Expected a boolean`);
             }
         },
         render: (raw, { compile }) => {
@@ -312,9 +315,9 @@ const KINDS: Record<MapFieldKind, {
     enum: {
         validate: (value, field, name) => {
             if (isTemplate(value)) {
-                assertTemplate(value, `Invalid ${name} Template: ${value}`);
+                assertTemplate(value, `Invalid ${name} Template: ${String(value)}`);
             } else if (typeof value !== 'string' || !field.options?.includes(value)) {
-                throw invalid(null, `Invalid ${name}: ${value} - Expected one of ${field.options?.join(', ')}`);
+                throw invalid(null, `Invalid ${name}: ${String(value)} - Expected one of ${field.options?.join(', ')}`);
             }
         },
         render: (raw, { field, compile }) => {
@@ -441,8 +444,10 @@ export default class Mapping {
      * created but left alone when the record already exists
      */
     static createOnly(row: MappingRow): Set<string> {
+        const map = row.mapping;
+
         return new Set(MAP_FIELDS[row.destination]
-            .filter(field => entry(row.mapping, field).update === false)
+            .filter(field => entry(map, field).update === false)
             .map(field => field.target));
     }
 
@@ -461,11 +466,13 @@ export default class Mapping {
             ? feature as unknown as Record<string, unknown>
             : {};
 
+        const map = row.mapping;
+
         try {
             for (const field of MAP_FIELDS[row.destination]) {
                 if (field.geometry && feature.geometry?.type !== field.geometry) continue;
 
-                const raw = entry(row.mapping, field).value;
+                const raw = entry(map, field).value;
                 if (isEmpty(raw)) continue;
 
                 const value = KINDS[field.kind].render(raw, { field, feature, target, compile });

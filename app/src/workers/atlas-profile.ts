@@ -1,7 +1,7 @@
 import type Atlas from './atlas.ts';
-import { std } from '../std.ts';
+import { server, bearer } from '../std.ts';
 import { WorkerMessageType, LocationState } from '../utils/events.ts'
-import type { Feature, GroupChannel, Server, Profile, Profile_Update, FeaturePropertyCreator } from '../types.ts';
+import type { Feature, GroupChannel, Server, Profile_Update, FeaturePropertyCreator } from '../types.ts';
 import ProfileConfig from '../base/profile.ts';
 import ServerManager from '../base/server.ts';
 import GroupManager from '../base/group.ts';
@@ -250,15 +250,16 @@ export default class AtlasProfile {
         }
 
         this.timerSelf = setInterval(async () => {
-            // Always send CoT - use GPS coordinates if available, manual location if set, otherwise default to 0,0
-            if (this.location.accuracy) {
-                await this.CoT(this.location.coordinates, this.location.accuracy, this.location.altitude);
-            } else if (this.profile_loc && this.profile_loc.value) {
-                await this.CoT();
-            } else {
-                // Send 0,0 location when no valid location is available
-                await this.CoT([0, 0]);
+            // Falls back to the manual location, then to 0,0 as TAK Server
+            // needs an SA to register the connection
+            if (this.atlas.broadcastStandby) {
+                // Keep reporting so the server can promote this session, the
+                // local self marker comes from the broadcaster's relayed position
+                this.sendStandbyFix();
+                return;
             }
+
+            await this.CoT(...this.selfArgs());
 
             const me = await this.atlas.db.get(this.uid());
 
@@ -276,6 +277,19 @@ export default class AtlasProfile {
                 this.atlas.conn.sendCOT(feat)
             }
         }, (this.profile_loc_freq && this.profile_loc_freq.value) ? Number(this.profile_loc_freq.value) : 5000);
+    }
+
+    private selfArgs(): [number[]?, number?, (number | null)?] {
+        return this.location.accuracy
+            ? [this.location.coordinates, this.location.accuracy, this.location.altitude]
+            : [];
+    }
+
+    /** Report this session's position without touching the local self marker */
+    sendStandbyFix(): void {
+        const feat = this.selfFeature(...this.selfArgs());
+        feat.properties.archived = false;
+        this.atlas.conn.sendCOT(feat);
     }
 
     async loadServer(): Promise<Server> {
@@ -443,11 +457,12 @@ export default class AtlasProfile {
             freqChanged = true;
         }
 
-        const profile = await std('/api/profile', {
-            method: 'PATCH',
-            token: this.atlas.token,
+        const { data: profile, error } = await server.PATCH('/api/profile', {
+            headers: bearer(this.atlas.token),
             body
-        }) as Profile;
+        });
+
+        if (error) throw new Error(error.message);
 
         await ProfileConfig.saveAll(profile);
 
@@ -521,6 +536,10 @@ export default class AtlasProfile {
     }
 
     async CoT(coords?: number[], accuracy?: number, altitude?: number | null): Promise<void> {
+        await this.atlas.db.add(this.selfFeature(coords, accuracy, altitude));
+    }
+
+    selfFeature(coords?: number[], accuracy?: number, altitude?: number | null): Feature {
         if (!this.server) throw new Error('Profile must be loaded before CoT is called');
 
         let coordinates: number[] | null = coords || null;
@@ -584,6 +603,6 @@ export default class AtlasProfile {
             geometry: { type: 'Point', coordinates: [...coordinates, hae] }
         }
 
-        await this.atlas.db.add(feat);
+        return feat;
     }
 }

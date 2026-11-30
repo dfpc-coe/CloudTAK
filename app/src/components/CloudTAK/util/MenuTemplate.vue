@@ -1,12 +1,19 @@
 <template>
     <TablerModal
         v-if='isModal'
+        v-model:height='sheetHeight'
         size='xl'
+        swipeable
+        :min-height='SHEET_MIN_HEIGHT'
+        @close='router.push("/")'
     >
         <div
             class='main-menu-modal-frame w-100 px-0 d-flex flex-column overflow-hidden'
         >
-            <div class='modal-header d-flex align-items-center py-2 px-2 flex-shrink-0'>
+            <div
+                class='modal-header d-flex align-items-center py-2 px-2 flex-shrink-0'
+                data-modal-swipe
+            >
                 <TablerIconButton
                     v-if='backType === "back"'
                     title='Back'
@@ -30,10 +37,19 @@
                 </div>
                 <div
                     v-else
-                    class='modal-title flex-grow-1 text-break px-1'
+                    class='flex-grow-1 d-flex flex-column px-1'
                     style='min-width: 0'
-                    v-text='name'
-                />
+                >
+                    <div
+                        class='modal-title text-break'
+                        v-text='name'
+                    />
+                    <div
+                        v-if='subtitle'
+                        class='menu-subtitle small text-truncate'
+                        v-text='subtitle'
+                    />
+                </div>
 
                 <div class='btn-list align-items-center flex-nowrap'>
                     <slot name='buttons' />
@@ -120,9 +136,19 @@
                     </div>
                     <div
                         v-else
-                        class='strong user-select-none text-break px-2'
-                        v-text='name'
-                    />
+                        class='d-flex flex-column user-select-none px-2'
+                        style='min-width: 0'
+                    >
+                        <div
+                            class='strong text-break'
+                            v-text='name'
+                        />
+                        <div
+                            v-if='subtitle'
+                            class='menu-subtitle small text-truncate'
+                            v-text='subtitle'
+                        />
+                    </div>
                 </div>
                 <div class='col-auto btn-list align-items-center menu-header-buttons'>
                     <slot name='buttons' />
@@ -155,6 +181,15 @@
     </div>
 </template>
 
+<script lang='ts'>
+import { ref } from 'vue';
+
+const SHEET_MIN_HEIGHT = 0.5;
+
+// Shared by every menu so the height the user dragged to survives moving between menus
+const sheetHeight = ref(1);
+</script>
+
 <script setup lang='ts'>
 
 import {
@@ -178,6 +213,10 @@ const appStore = useAppStore();
 
 const props = defineProps({
     name: {
+        type: String,
+        default: ''
+    },
+    subtitle: {
         type: String,
         default: ''
     },
@@ -232,21 +271,28 @@ const backType = computed(() => {
     }
 });
 
+if (sheetHeight.value < SHEET_MIN_HEIGHT) sheetHeight.value = 1;
+
 const isModal = computed(() => props.standalone && appStore.isMobileDetected);
 </script>
 
 <style scoped>
+.menu-subtitle {
+    color: var(--tblr-secondary-color);
+}
+
 /* Matches a 32px TablerIconButton so the header stays the same height when the buttons slot is empty */
 .menu-header-buttons {
     min-height: 34px;
 }
 
 /* Mobile standalone menu is shown as a near-fullscreen modal with a single header.
- * The status bar inset is subtracted twice to keep the centered modal's top edge
- * clear of the transparent native status bar. */
+ * The status bar inset is subtracted twice to keep the modal's top edge clear of
+ * the transparent native status bar. --tblr-modal-sheet is the fraction of that
+ * height the user has dragged the modal to. */
 .main-menu-modal-frame {
-    height: calc(100dvh - 2rem - 2 * var(--status-bar-height, 0px));
-    max-height: calc(100dvh - 2rem - 2 * var(--status-bar-height, 0px));
+    height: calc((100dvh - 2rem - 2 * var(--status-bar-height, 0px)) * var(--tblr-modal-sheet, 1));
+    max-height: calc((100dvh - 2rem - 2 * var(--status-bar-height, 0px)) * var(--tblr-modal-sheet, 1));
 }
 
 /*

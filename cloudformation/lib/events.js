@@ -48,13 +48,6 @@ export default {
                             Resource: '*'
                         },{
                             Effect: 'Allow',
-                            Action: [
-                                'kms:Decrypt',
-                                'kms:GenerateDataKey'
-                            ],
-                            Resource: [cf.getAtt('KMS', 'Arn')]
-                        },{
-                            Effect: 'Allow',
                             Resource: [
                                 cf.join(['arn:', cf.partition, ':s3:::', cf.ref('AssetBucket'), '/*'])
                             ],
@@ -63,16 +56,6 @@ export default {
                                 's3:PutObject',
                                 's3:AbortMultipartUpload',
                                 's3:ListMultipartUploadParts'
-                            ]
-                        },{
-                            Effect: 'Allow',
-                            Action: [
-                                'secretsmanager:Describe*',
-                                'secretsmanager:Get*',
-                                'secretsmanager:List*'
-                            ],
-                            Resource: [
-                                cf.join(['arn:', cf.partition, ':secretsmanager:', cf.region, ':', cf.accountId, ':secret:', cf.stackName, '/*'])
                             ]
                         }]
                     }
@@ -101,11 +84,13 @@ export default {
                         ContainerPort: 5000
                     }],
                     Environment: [
-                        { Name: 'SigningSecret', Value: cf.sub('{{resolve:secretsmanager:${AWS::StackName}/api/secret:SecretString::AWSCURRENT}}') },
                         { Name: 'AWS_REGION', Value: cf.region },
                         { Name: 'StackName', Value: cf.stackName },
                         { Name: 'ASSET_BUCKET', Value: cf.ref('AssetBucket') },
                         { Name: 'API_URL', Value: cf.join(['https://map.', cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-hosted-zone-name']))]) }
+                    ],
+                    Secrets: [
+                        { Name: 'SigningSecret', ValueFrom: cf.ref('SigningSecret') }
                     ],
                     RestartPolicy: {
                         Enabled: true,

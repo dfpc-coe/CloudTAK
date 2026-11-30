@@ -1,23 +1,19 @@
-import { Static, Type } from '@sinclair/typebox';
+import { Type } from '@sinclair/typebox';
 import { StandardResponse } from '../../common/types.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
-import ProfileControl from '../lib/control/profile.js';
 import * as Default from '../lib/limits.js';
-import { MissionOptions } from '@tak-ps/node-tak/lib/api/mission';
 import { MissionLayer, MissionLayerType } from '@tak-ps/node-tak/lib/api/mission-layer';
 import {
     TAKItem,
     TAKList,
 } from '@tak-ps/node-tak/lib/api/types';
-import { authenticatedProfile } from '../../common/control/profile.js';
-import TAKServerControl from '../../common/control/takserver.js';
+import MissionControl from '../lib/control/mission.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
-    const takserver = new TAKServerControl(config);
-    const profileControl = new ProfileControl(config);
+    const missionControl = new MissionControl(config);
 
     await schema.get('/marti/missions/:guid/layer', {
         name: 'List Layers',
@@ -27,16 +23,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Helper API list mission layers',
         res: TAKList(MissionLayer),
+        security: Auth.security(['mission:read', 'mission-layer:read']),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req);
-
-            const auth = (await authenticatedProfile(config, user.email)).auth;
-            const api = await takserver.withAuth(auth);
-
-            const opts: Static<typeof MissionOptions> = req.headers['missionauthorization']
-                ? { token: String(req.headers['missionauthorization']) }
-                : await profileControl.subscription(user.email, req.params.guid);
+            const { api, opts } = await missionControl.scoped(req, req.params.guid);
 
             const list = await api.MissionLayer.list(
                 req.params.guid,
@@ -58,16 +48,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Helper API to get mission layer',
         res: TAKItem(MissionLayer),
+        security: Auth.security(['mission:read', 'mission-layer:read']),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req);
-
-            const auth = (await authenticatedProfile(config, user.email)).auth;
-            const api = await takserver.withAuth(auth);
-
-            const opts: Static<typeof MissionOptions> = req.headers['missionauthorization']
-                ? { token: String(req.headers['missionauthorization']) }
-                : await profileControl.subscription(user.email, req.params.guid);
+            const { api, opts } = await missionControl.scoped(req, req.params.guid);
 
             const layer = await api.MissionLayer.get(
                 req.params.guid,
@@ -96,22 +80,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Helper API to create mission layers',
         res: TAKItem(MissionLayer),
+        security: Auth.security(['mission:read', 'mission-layer:create']),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req);
-
-            const auth = (await authenticatedProfile(config, user.email)).auth;
-            const api = await takserver.withAuth(auth);
-
-            const opts: Static<typeof MissionOptions> = req.headers['missionauthorization']
-                ? { token: String(req.headers['missionauthorization']) }
-                : await profileControl.subscription(user.email, req.params.guid);
+            const { username, api, opts } = await missionControl.scoped(req, req.params.guid);
 
             const create = await api.MissionLayer.create(
                 req.params.guid,
                 {
                     ...req.body,
-                    creatorUid: user.email,
+                    creatorUid: username,
                 },
                 opts,
             );
@@ -134,23 +112,17 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Helper API to file existing Mission CoTs under a mission layer, moving them from any layer they are currently filed under',
         res: StandardResponse,
+        security: Auth.security(['mission:read', 'mission-layer:update']),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req);
-
-            const auth = (await authenticatedProfile(config, user.email)).auth;
-            const api = await takserver.withAuth(auth);
-
-            const opts: Static<typeof MissionOptions> = req.headers['missionauthorization']
-                ? { token: String(req.headers['missionauthorization']) }
-                : await profileControl.subscription(user.email, req.params.guid);
+            const { username, api, opts } = await missionControl.scoped(req, req.params.guid);
 
             await api.MissionLayer.attachUids(
                 req.params.guid,
                 req.params.uid,
                 {
                     uids: req.body.uids,
-                    creatorUid: user.email,
+                    creatorUid: username,
                 },
                 opts,
             );
@@ -174,22 +146,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Helper API to move a Mission CoT out of a mission layer and back to the mission root - the CoT remains part of the Mission',
         res: StandardResponse,
+        security: Auth.security(['mission:read', 'mission-layer:update']),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req);
-
-            const auth = (await authenticatedProfile(config, user.email)).auth;
-            const api = await takserver.withAuth(auth);
-
-            const opts: Static<typeof MissionOptions> = req.headers['missionauthorization']
-                ? { token: String(req.headers['missionauthorization']) }
-                : await profileControl.subscription(user.email, req.params.guid);
+            const { username, api, opts } = await missionControl.scoped(req, req.params.guid);
 
             await api.MissionLayer.setParent(
                 req.params.guid,
                 {
                     layerUids: [req.params.cotuid],
-                    creatorUid: user.email,
+                    creatorUid: username,
                 },
                 opts,
             );
@@ -215,24 +181,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Helper API to update mission layers',
         res: StandardResponse,
+        security: Auth.security(['mission:read', 'mission-layer:update']),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req);
-
-            const auth = (await authenticatedProfile(config, user.email)).auth;
-            const api = await takserver.withAuth(auth);
+            const { username, api, opts } = await missionControl.scoped(req, req.params.guid);
 
             if (req.body.name) {
-                const opts: Static<typeof MissionOptions> = req.headers['missionauthorization']
-                    ? { token: String(req.headers['missionauthorization']) }
-                    : await profileControl.subscription(user.email, req.params.guid);
-
                 await api.MissionLayer.rename(
                     req.params.guid,
                     req.params.uid,
                     {
                         name: req.body.name,
-                        creatorUid: user.email,
+                        creatorUid: username,
                     },
                     opts,
                 );
@@ -256,22 +216,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Helper API to delete mission layers',
         res: StandardResponse,
+        security: Auth.security(['mission:read', 'mission-layer:delete']),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req);
-
-            const auth = (await authenticatedProfile(config, user.email)).auth;
-            const api = await takserver.withAuth(auth);
-
-            const opts: Static<typeof MissionOptions> = req.headers['missionauthorization']
-                ? { token: String(req.headers['missionauthorization']) }
-                : await profileControl.subscription(user.email, req.params.guid);
+            const { username, api, opts } = await missionControl.scoped(req, req.params.guid);
 
             await api.MissionLayer.delete(
                 req.params.guid,
                 {
                     uid: [req.params.uid],
-                    creatorUid: user.email,
+                    creatorUid: username,
                 },
                 opts,
             );

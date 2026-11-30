@@ -13,7 +13,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     const profileControl = new ProfileControl(config);
 
     const submit = async (
-        req: Request<unknown, Static<typeof StandardResponse>, Static<typeof ProfileLocationBody>>,
+        req: Request<unknown, Static<typeof StandardResponse>, Static<typeof ProfileLocationBody>, unknown>,
         res: Response<Static<typeof StandardResponse>>,
     ) => {
         try {
@@ -27,6 +27,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 connection: user.email,
                 cots: [cot],
                 ensureProfile: true,
+                selfLocation: {
+                    session: user.session,
+                    source: req.body.longitude === 0 && req.body.latitude === 0 ? 'none' : 'gps',
+                    accuracy: req.body.accuracy,
+                },
             });
 
             res.json({

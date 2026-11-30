@@ -41,14 +41,16 @@
         <Coordinate
             v-if='coords'
             :model-value='coords'
-            class='py-2'
+            :truncate='6'
+            label-position='top'
+            class='mx-2 py-2'
         />
 
         <template v-if='coords && coords.length >= 2'>
             <div class='px-2 py-2'>
                 <button
                     class='btn btn-success w-100'
-                    @click='eventModal = true'
+                    @click='openCreateEvent'
                 >
                     Create Event
                 </button>
@@ -91,19 +93,13 @@
             />
         </template>
     </MenuTemplate>
-
-    <CreateCoreEntity
-        v-if='eventModal && coords && coords.length >= 2'
-        :coordinates='coords'
-        :location='reverse ? reverse.LongLabel : ""'
-        @close='eventModal = false'
-    />
 </template>
 
 <script setup lang='ts'>
 import { ref, watch, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
+import { useFloatStore } from '../../stores/float.ts';
 import type { SearchReverseReverse } from '../../types.ts';
 import {
     IconRefresh,
@@ -125,10 +121,10 @@ import CreateCoreEntity from './util/CreateCoreEntity.vue';
 
 const route = useRoute();
 const router = useRouter();
-const mapStore = useMapStore();
+const navigation = useNavigationStore();
+const floatStore = useFloatStore();
 
 const refreshKey = ref(0);
-const eventModal = ref(false);
 const reverse = ref<SearchReverseReverse['reverse']>(null);
 
 const coords = computed<number[] | undefined>(() => {
@@ -142,10 +138,29 @@ watch(coords, () => {
     refreshKey.value++;
 });
 
+function openCreateEvent(): void {
+    if (!coords.value || coords.value.length < 2) return;
+
+    const uid = 'create-event';
+    if (floatStore.panes.has(uid)) return;
+
+    floatStore.add({
+        uid,
+        name: 'Create Event',
+        component: CreateCoreEntity,
+        config: {
+            coordinates: coords.value,
+            location: reverse.value ? reverse.value.LongLabel : '',
+        },
+        height: 640,
+        width: 600,
+    });
+}
+
 const isNavigating = computed(() => {
-    const dest = mapStore.navigation.destination;
-    return mapStore.navigation.active
-        && !mapStore.navigation.cotId
+    const dest = navigation.destination;
+    return navigation.active
+        && !navigation.cotId
         && !!dest
         && !!coords.value
         && dest[0] === coords.value[0]
@@ -154,9 +169,9 @@ const isNavigating = computed(() => {
 
 function toggleNavigation() {
     if (isNavigating.value) {
-        mapStore.stopNavigation();
+        navigation.stop();
     } else if (coords.value && coords.value.length >= 2) {
-        mapStore.navigateTo(
+        navigation.to(
             [coords.value[0], coords.value[1]],
             reverse.value ? reverse.value.LongLabel : undefined
         );

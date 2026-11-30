@@ -1,74 +1,101 @@
-import { ref, computed, toRaw, markRaw } from 'vue';
-import type { Component, Ref, ComputedRef } from "vue";
-import {
-    IconBug,
-    IconMap,
-    IconFiles,
-    IconUsers,
-    IconVideo,
-    IconPhoto,
-    IconRoute,
-    IconMapPin,
-    IconMessage,
-    IconNetwork,
-    IconPackages,
-    IconSettings,
-    IconCloudPin,
-    IconServerCog,
-    IconBoxMultiple,
-    IconAffiliate,
-    IconHistory,
-} from '@tabler/icons-vue';
+import { ref, shallowRef, computed, toRaw, markRaw, isRef } from 'vue';
+import type { Component, Ref, ShallowRef, ComputedRef } from "vue";
 import ProfileConfig from '../../base/profile.ts';
-import ContactManager from '../../base/contact.ts';
-import Chatroom from '../../base/chatroom.ts';
 import type { Profile } from '../../types.ts';
+import { isNativePlatform } from '../../utils/capacitor.ts';
+
+/** Fixed text, or a ref or getter that is followed as its value changes */
+export type MenuBadge = string | Ref<string | undefined> | (() => string | undefined);
 
 export type MenuItemConfig = {
+    /** Unique key, adding an item with a key already in the menu replaces it */
     key: string;
     label: string;
+    /** A path starting with `/` or the name of a registered route */
     route: string;
     routeExternal?: boolean;
     tooltip: string;
     description?: string;
     icon: Component;
-    badge?: string;
+    badge?: MenuBadge;
+    /**
+     * Default position, lowest first. CloudTAK's own items use 100, 200, ...
+     * in display order; items without an order follow in the order they were added.
+     * An order the user has saved takes precedence
+     */
+    order?: number;
     visibility?: string;
     requiresSystemAdmin?: boolean;
     requiresAgencyAdmin?: boolean;
 };
 
+/** A menu item as displayed, with its badge resolved */
+export type MenuItem = Omit<MenuItemConfig, 'badge'> & { badge?: string };
+
+/**
+ * Badge following a live count, hidden at zero and capped at 99+.
+ * The source is subscribed to the first time the badge is displayed
+ */
+export function countBadge(source: () => {
+    subscribe(observer: { next: (count: number) => void, error: (err: unknown) => void }): unknown
+}): () => string | undefined {
+    const count = ref(0);
+    let subscribed = false;
+
+    return () => {
+        if (!subscribed) {
+            subscribed = true;
+
+            source().subscribe({
+                next: (value) => { count.value = value; },
+                error: (err) => {
+                    console.error('Menu badge count failed', err);
+                    subscribed = false;
+                }
+            });
+        }
+
+        if (count.value <= 0) return undefined;
+        return count.value > 99 ? '99+' : String(count.value);
+    };
+}
+
+function resolveBadge(badge?: MenuBadge): string | undefined {
+    const value = typeof badge === 'function' ? badge() : (isRef(badge) ? badge.value : badge);
+    return value || undefined;
+}
+
 /**
  * Manage Pluggable Menu
  */
 export default class MenuManager {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    mapStore: any;
     filter: Ref<string>;
     preferredLayout: Ref<'list' | 'tiles'>;
-    onlineContactsCount: Ref<number>;
-    unreadChatsCount: Ref<number>;
     isSystemAdmin: Ref<boolean>;
     isAgencyAdmin: Ref<boolean>;
-    pluginMenuItems: Ref<MenuItemConfig[]>;
+    menuItems: ShallowRef<MenuItemConfig[]>;
+    private sealed = new Map<string, MenuItemConfig>();
     preferenceOrder: Ref<Profile['menu_order']>;
+    items: ComputedRef<MenuItem[]>;
+    filteredItems: ComputedRef<MenuItem[]>;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    constructor(mapStore: any) {
-        this.mapStore = mapStore;
+    constructor() {
         this.filter = ref('');
-        this.onlineContactsCount = ref(0);
-        this.unreadChatsCount = ref(0);
         this.isSystemAdmin = ref(false);
         this.isAgencyAdmin = ref(false);
-        this.pluginMenuItems = ref([]);
         this.preferenceOrder = ref([]);
+        this.menuItems = shallowRef([]);
 
         const storedLayoutPref = typeof window !== 'undefined' ? localStorage.getItem('cloudtak-menu-layout') : null;
         this.preferredLayout = ref<'list' | 'tiles'>(storedLayoutPref === 'tiles' ? 'tiles' : 'list');
+
+        this.items = this.buildItems();
+        this.filteredItems = this.buildFilteredItems();
     }
 
     async init() {
+        this.filter.value = '';
+
         const isSystemAdmin = await ProfileConfig.get('system_admin');
         this.isSystemAdmin.value = isSystemAdmin?.value ?? false;
 
@@ -77,173 +104,24 @@ export default class MenuManager {
 
         try {
             const menuOrder = await ProfileConfig.get('menu_order');
-            if (menuOrder && menuOrder.value) {
-                this.preferenceOrder.value = menuOrder.value;
-            }
+            this.preferenceOrder.value = menuOrder?.value || [];
         } catch (e) {
             console.error('Failed to load menu order', e);
         }
-
-        ContactManager.liveCount().subscribe((count) => {
-            this.onlineContactsCount.value = count;
-        });
-
-        Chatroom.liveUnreadCount().subscribe((count) => {
-            this.unreadChatsCount.value = count;
-        });
     }
 
-    get baseMenuItems(): MenuItemConfig[] {
-        return [
-            {
-                key: 'features',
-                label: 'Your Features',
-                route: '/menu/features',
-                tooltip: 'Your Features',
-                description: 'Manage saved features',
-                icon: IconMapPin,
-            },
-            {
-                key: 'overlays',
-                label: 'Overlays',
-                route: '/menu/overlays',
-                tooltip: 'Overlays',
-                description: 'Toggle and configure data overlays',
-                icon: IconBoxMultiple,
-            },
-            {
-                key: 'contacts',
-                label: 'Contacts',
-                route: '/menu/contacts',
-                tooltip: 'Contacts',
-                description: 'Manage and search for contacts',
-                icon: IconUsers,
-            },
-            {
-                key: 'basemaps',
-                label: 'BaseMaps',
-                route: '/menu/basemaps',
-                tooltip: 'Basemaps',
-                description: 'Switch between available basemaps',
-                icon: IconMap,
-            },
-            {
-                key: 'missions',
-                label: 'Data Sync',
-                route: '/menu/missions',
-                tooltip: 'Data Sync',
-                description: 'Real-Time Datasets',
-                icon: IconCloudPin,
-            },
-            {
-                key: 'packages',
-                label: 'Data Package',
-                route: '/menu/packages',
-                tooltip: 'Data Packages',
-                description: 'Create and share Data Packages',
-                icon: IconPackages,
-            },
-            {
-                key: 'channels',
-                label: 'Channels',
-                route: '/menu/channels',
-                tooltip: 'Channels',
-                description: 'Join and manage Data Channels',
-                icon: IconAffiliate,
-            },
-            {
-                key: 'videos',
-                label: 'Videos',
-                route: '/menu/videos',
-                tooltip: 'Videos',
-                description: 'Access live and recorded video feeds',
-                icon: IconVideo,
-            },
-            {
-                key: 'chats',
-                label: 'Chats',
-                route: '/menu/chats',
-                tooltip: 'Chats',
-                description: 'Open chat threads and history',
-                icon: IconMessage,
-            },
-            {
-                key: 'routes',
-                label: 'Routes',
-                route: '/menu/routes',
-                tooltip: 'Routes',
-                description: 'Plan and manage route overlays',
-                icon: IconRoute,
-            },
-            {
-                key: 'files',
-                label: 'Files',
-                route: '/menu/files',
-                tooltip: 'Files',
-                description: 'Browse your uploaded and offline files',
-                icon: IconFiles,
-            },
-            {
-                key: 'iconsets',
-                label: 'Iconsets',
-                route: '/menu/iconsets',
-                tooltip: 'Iconsets',
-                description: 'Customize Icons',
-                icon: IconPhoto,
-            },
-            {
-                key: 'connections',
-                label: 'Connections',
-                route: '/menu/connections',
-                tooltip: 'Connections (Admin)',
-                description: 'Manage Integrations',
-                icon: IconNetwork,
-                badge: 'A',
-                requiresAgencyAdmin: true,
-            },
-            {
-                key: 'debugger',
-                label: 'COT Debugger',
-                route: '/menu/debugger',
-                tooltip: 'Debugger (Admin)',
-                description: 'Inspect and debug COT traffic',
-                icon: IconBug,
-                badge: 'A',
-                requiresSystemAdmin: true,
-            },
-            {
-                key: 'server',
-                label: 'Admin',
-                route: '/admin',
-                routeExternal: true,
-                tooltip: 'Admin',
-                description: 'Manage CloudTAK administration and server settings.',
-                icon: IconServerCog,
-                badge: 'A',
-                requiresSystemAdmin: true,
-            },
-            {
-                key: 'history',
-                label: 'History',
-                route: '/menu/history',
-                tooltip: 'History',
-                description: 'Breadcrumb trails and track history',
-                icon: IconHistory,
-            },
-            {
-                key: 'settings',
-                label: 'Settings',
-                route: '/menu/settings',
-                tooltip: 'Display Settings',
-                description: 'Adjust personal display preferences.',
-                icon: IconSettings,
-            },
-        ];
-    }
-
-    get items(): ComputedRef<MenuItemConfig[]> {
+    private buildItems(): ComputedRef<MenuItem[]> {
         return computed(() => {
-            let combined = [...this.baseMenuItems, ...this.pluginMenuItems.value].filter((item) => {
+            const native = isNativePlatform();
+
+            const position = (item: MenuItemConfig) => item.order ?? Number.POSITIVE_INFINITY;
+
+            let combined = [...this.menuItems.value].sort((a, b) => {
+                const pa = position(a);
+                const pb = position(b);
+                return pa === pb ? 0 : pa - pb;
+            }).filter((item) => {
+                if (item.routeExternal && native) return false;
                 if (item.requiresSystemAdmin && !this.isSystemAdmin.value) return false;
                 if (item.requiresAgencyAdmin && !(this.isAgencyAdmin.value || this.isSystemAdmin.value)) return false;
                 return true;
@@ -268,25 +146,11 @@ export default class MenuManager {
                 combined = combined.map(item => ({ ...item, visibility: 'full' }));
             }
 
-            return combined.map((item) => {
-                if (item.key === 'chats' && this.unreadChatsCount?.value > 0) {
-                    return {
-                        ...item,
-                        badge: this.unreadChatsCount.value > 99 ? '99+' : String(this.unreadChatsCount.value)
-                    }
-                }
-                if (item.key === 'contacts' && this.onlineContactsCount?.value > 0) {
-                    return {
-                        ...item,
-                        badge: this.onlineContactsCount.value > 99 ? '99+' : String(this.onlineContactsCount.value)
-                    }
-                }
-                return item;
-            });
+            return combined.map((item) => ({ ...item, badge: resolveBadge(item.badge) }));
         });
     }
 
-    get filteredItems(): ComputedRef<MenuItemConfig[]> {
+    private buildFilteredItems(): ComputedRef<MenuItem[]> {
         return computed(() => {
             const term = this.filter.value.trim().toLowerCase();
             if (!term) return this.items.value;
@@ -314,14 +178,36 @@ export default class MenuManager {
     }
 
     addMenuItem(item: MenuItemConfig) {
-        this.pluginMenuItems.value.push({
-            ...item,
-            icon: markRaw(item.icon)
-        });
+        const next = { ...item, icon: markRaw(item.icon) };
+        const index = this.menuItems.value.findIndex(i => i.key === item.key);
+
+        if (index === -1) {
+            this.menuItems.value = [...this.menuItems.value, next];
+        } else {
+            const order = next.order ?? this.menuItems.value[index].order;
+            this.menuItems.value = this.menuItems.value.with(index, { ...next, order });
+        }
+    }
+
+    /**
+     * Make the items added so far permanent: removing one restores it
+     * should a later item have replaced it, and otherwise does nothing
+     */
+    seal() {
+        for (const item of this.menuItems.value) {
+            this.sealed.set(item.key, item);
+        }
     }
 
     removeMenuItem(key: string) {
-        this.pluginMenuItems.value = this.pluginMenuItems.value.filter(i => i.key !== key);
+        const sealed = this.sealed.get(key);
+
+        if (sealed) {
+            this.menuItems.value = this.menuItems.value.map(i => i.key === key ? sealed : i);
+            return;
+        }
+
+        this.menuItems.value = this.menuItems.value.filter(i => i.key !== key);
     }
 
     async setOrder(keys: string[]) {

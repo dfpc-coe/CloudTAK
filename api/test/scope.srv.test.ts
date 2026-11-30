@@ -33,6 +33,29 @@ test('GET: api/scope', async () => {
 
         const device = res.body.items.find((item: { resource: string }) => item.resource === 'device');
         assert.deepEqual(device.scopes, ['device:*', 'device:create', 'device:read', 'device:update', 'device:delete']);
+
+        const attachment = res.body.items.find((item: { resource: string }) => item.resource === 'attachment');
+        assert.deepEqual(attachment, {
+            resource: 'attachment',
+            levels: ['create', 'read'],
+            scopes: ['attachment:*', 'attachment:create', 'attachment:read'],
+        });
+
+        const mission = res.body.items.find((item: { resource: string }) => item.resource === 'mission');
+        assert.deepEqual(mission, {
+            resource: 'mission',
+            levels: ['create', 'read', 'update', 'delete'],
+            scopes: ['mission:*', 'mission:create', 'mission:read', 'mission:update', 'mission:delete'],
+        });
+
+        const feature = res.body.items.find((item: { resource: string }) => item.resource === 'mission-feature');
+        assert.deepEqual(feature.scopes, ['mission-feature:*', 'mission-feature:create', 'mission-feature:read', 'mission-feature:delete']);
+
+        const file = res.body.items.find((item: { resource: string }) => item.resource === 'mission-file');
+        assert.deepEqual(file.scopes, ['mission-file:*', 'mission-file:create', 'mission-file:delete']);
+
+        const user = res.body.items.find((item: { resource: string }) => item.resource === 'mission-user');
+        assert.deepEqual(user.scopes, ['mission-user:*', 'mission-user:create', 'mission-user:read', 'mission-user:update', 'mission-user:delete']);
     } catch (err) {
         assert.ifError(err);
     }

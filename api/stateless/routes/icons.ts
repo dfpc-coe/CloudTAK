@@ -14,6 +14,7 @@ import { sql, eq } from 'drizzle-orm';
 import { StandardResponse, IconResponse, IconsetResponse } from '../../common/types.js';
 import { Icon, Iconset, ProfileFile, BasemapVector } from '../../common/schema.js';
 import ProfileOverlayControl from '../../common/control/profile-overlay.js';
+import IconsetControl from '../../common/control/iconset.js';
 import * as Default from '../lib/limits.js';
 
 export type SpriteRecord = {
@@ -26,8 +27,14 @@ export enum IconsetFormatEnum {
     ZIP = 'zip',
 }
 
+export enum IconsetExportEnum {
+    TAK = 'tak',
+    CLOUDTAK = 'cloudtak',
+}
+
 export default async function router(schema: Schema, config: ConfigStateless) {
     const overlayControl = new ProfileOverlayControl(config);
+    const iconsetControl = new IconsetControl(config);
     const DefaultSprite = {
         json: JSON.parse(String(await fs.readFile(new URL('../../icons/generator.json', import.meta.url)))),
         image: await fs.readFile(new URL('../../icons/generator.png', import.meta.url)),
@@ -187,20 +194,22 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         query: Type.Object({
             format: Type.Optional(Type.Enum(IconsetFormatEnum)),
+            variant: Type.Optional(Type.Enum(IconsetExportEnum, {
+                description: 'Zip contents: `tak` (default) converts every icon to PNG for TAK clients, `cloudtak` keeps the original files including SVGs',
+            })),
             download: Type.Optional(Type.Boolean()),
-            resize: Type.Optional(Type.Boolean({ description: 'Resize Images to 32x32px' })),
+            resize: Type.Optional(Type.Boolean({ description: 'Resize Images to 32x32px - ignored by the `cloudtak` variant' })),
             token: Type.Optional(Type.String()),
         }),
         res: IconsetResponse,
+        security: Auth.security({ token: true }),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req, { token: true });
+            const user = await Auth.as_user(config, req);
 
             const iconset = await config.models.Iconset.from(req.params.iconset);
 
-            if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            }
+            await iconsetControl.ensureReadPermission(iconset, user);
 
             if (req.query.download) {
                 res.setHeader('Content-Disposition', `attachment; filename="${iconset.name}.${req.query.format}"`);
@@ -213,7 +222,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 archive.pipe(res);
 
-                const xmljson: any = {
+                const xmljson: xmljs.ElementCompact = {
                     _declaration: {
                         _attributes: {
                             version: '1.0',
@@ -237,18 +246,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     },
                 };
 
+                const original = req.query.variant === IconsetExportEnum.CLOUDTAK;
+
                 for (const icon of (await config.models.Icon.list({
-                    limit: 1000,
+                    limit: Infinity,
                     where: sql`iconset = ${String(req.params.iconset)}`,
                 })).items) {
                     let buffer = Buffer.from(icon.data.split(',')[1], 'base64');
                     let ext = icon.format;
 
-                    if (req.query.resize) {
-                        buffer = Buffer.from(await sharp(buffer).resize(32).png().toBuffer());
-                        ext = '.png';
-                    } else if (ext !== '.png') {
-                        buffer = Buffer.from(await sharp(buffer).png().toBuffer());
+                    if (!original && (req.query.resize || ext !== '.png')) {
+                        const image = sharp(buffer);
+                        if (req.query.resize) image.resize(32);
+
+                        buffer = Buffer.from(await image.png().toBuffer());
                         ext = '.png';
                     }
 
@@ -264,7 +275,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 archive.append(Buffer.from(xml), { name: 'iconset.xml' });
 
-                archive.finalize();
+                await archive.finalize();
             } else {
                 res.json(iconset);
             }
@@ -441,9 +452,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (req.query.iconset) {
                 const iconset = await config.models.Iconset.from(req.query.iconset);
-                if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                    throw new Err(400, null, 'You don\'t have permission to access this resource');
-                }
+                await iconsetControl.ensureReadPermission(iconset, user);
             }
 
             const list = await config.models.Icon.list({
@@ -454,7 +463,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 where: sql`
                     icons.name ~* ${req.query.filter}
                     AND (${Param(req.query.iconset)}::TEXT IS NULL OR ${Param(req.query.iconset)}::TEXT = iconset)
-                    AND (username IS NULL OR username = ${user.email})
+                    AND (${Param(req.query.iconset)}::TEXT IS NOT NULL OR username IS NULL OR username = ${user.email})
                     AND ${scope}
                 `,
             });
@@ -479,9 +488,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const user = await Auth.as_user(config, req);
 
             const iconset = await config.models.Iconset.from(req.params.iconset);
-            if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            }
+            await iconsetControl.ensureReadPermission(iconset, user);
 
             if (isNaN(Number(req.params.icon))) {
                 const decoded = decodeURIComponent(String(req.params.icon)).replace(/^\/+/, '');
@@ -548,20 +555,31 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 AND id = ${req.params.icon}
             `);
 
+            let rename: { name: string; format: string; path: string } | undefined;
+            if (req.body.name) {
+                const parsed = path.posix.parse(req.body.name);
+                const ext = parsed.ext.toLowerCase();
+                const hasExt = Sprites.supportedExt(ext);
+                const format = hasExt ? ext : icon.format;
+                const leaf = hasExt ? parsed.name : parsed.base;
+                const name = parsed.dir ? `${parsed.dir}/${leaf}` : leaf;
+
+                rename = { name, format, path: `${icon.iconset}/${name}` };
+            }
+
             await Sprites.validate({
-                name: req.body.name,
+                name: rename ? `${rename.name}${rename.format}` : undefined,
                 data: req.body.data,
             });
-
-            if (req.body.name) {
-                await config.models.Icon.commit(icon.id, { path: `${icon.iconset}/${req.body.name}` });
-            }
 
             if (req.body.type2525b === '') {
                 req.body.type2525b = null;
             }
 
-            icon = await config.models.Icon.commit(icon.id, req.body);
+            icon = await config.models.Icon.commit(icon.id, {
+                ...req.body,
+                ...rename,
+            });
 
             await config.models.Iconset.commit(iconset.uid, {
                 updated: sql`Now()`,
@@ -629,17 +647,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             token: Type.Optional(Type.String()),
         }),
         res: Type.Unknown(),
+        security: Auth.security({ token: true }),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req, { token: true });
+            const user = await Auth.as_user(config, req);
 
             if (req.params.iconset === 'default') {
                 res.json(DefaultSprite.json);
             } else {
                 const iconset = await config.models.Iconset.from(req.params.iconset);
-                if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                    throw new Err(400, null, 'You don\'t have permission to access this resource');
-                }
+                await iconsetControl.ensureReadPermission(iconset, user);
 
                 if (iconset.spritesheet_json) {
                     res.json(iconset.spritesheet_json);
@@ -663,9 +680,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         query: Type.Object({
             token: Type.Optional(Type.String()),
         }),
+        security: Auth.security({ token: true }),
     }, async (req, res) => {
         try {
-            const user = await Auth.as_user(config, req, { token: true });
+            const user = await Auth.as_user(config, req);
 
             res.type('png');
 
@@ -673,9 +691,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 res.send(DefaultSprite.image);
             } else {
                 const iconset = await config.models.Iconset.from(req.params.iconset);
-                if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                    throw new Err(400, null, 'You don\'t have permission to access this resource');
-                }
+                await iconsetControl.ensureReadPermission(iconset, user);
 
                 if (iconset.spritesheet_data) {
                     res.send(Buffer.from(iconset.spritesheet_data, 'base64'));

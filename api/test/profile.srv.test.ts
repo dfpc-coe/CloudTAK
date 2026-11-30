@@ -36,6 +36,7 @@ test('GET: api/profile', async () => {
             tak_loc: null,
             tak_loc_freq: 2000,
             menu_order: [],
+            icon_favorites: [],
             display_stale: '10 Minutes',
             display_distance: 'mile',
             display_elevation: 'feet',
@@ -49,6 +50,12 @@ test('GET: api/profile', async () => {
             display_text: 'Medium',
             display_radiation_dose: 'sieverts',
             display_wakelock: 'Charging',
+            notification_contact: true,
+            notification_import: true,
+            notification_alert: true,
+            notification_medical: true,
+            notification_mission: true,
+            notification_chat: true,
             geometry_point_type: 'u-d-p',
             geometry_point_color: '#ff0000',
             geometry_point_icon: '',
@@ -92,6 +99,7 @@ test('PATCH: api/profile', async () => {
             tak_loc: null,
             tak_loc_freq: 2000,
             menu_order: [],
+            icon_favorites: [],
             display_stale: '10 Minutes',
             display_distance: 'mile',
             display_elevation: 'feet',
@@ -105,6 +113,12 @@ test('PATCH: api/profile', async () => {
             display_icon_rotation: true,
             display_radiation_dose: 'sieverts',
             display_wakelock: 'Charging',
+            notification_contact: true,
+            notification_import: true,
+            notification_alert: true,
+            notification_medical: true,
+            notification_mission: true,
+            notification_chat: true,
             geometry_point_type: 'u-d-p',
             geometry_point_color: '#ff0000',
             geometry_point_icon: '',
@@ -131,6 +145,37 @@ test('PATCH: api/profile - Phone', async () => {
 
         assert.equal(res.body.tak_phone, '5551234567');
         assert.equal(res.body.tak_callsign, 'Test Callsign');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/profile - Notification Types', async () => {
+    try {
+        const res = await flight.fetch('/api/profile', {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                notification_contact: false,
+            },
+        }, true);
+
+        assert.equal(res.body.notification_contact, false);
+        assert.equal(res.body.notification_chat, true);
+
+        const reset = await flight.fetch('/api/profile', {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                notification_contact: true,
+            },
+        }, true);
+
+        assert.equal(reset.body.notification_contact, true);
     } catch (err) {
         assert.ifError(err);
     }
@@ -195,6 +240,7 @@ test('GET: api/profile - New User / New Defaults', async () => {
             tak_loc: null,
             tak_loc_freq: 2000,
             menu_order: [],
+            icon_favorites: [],
             display_stale: 'Immediate',
             display_distance: 'meter',
             display_elevation: 'meter',
@@ -208,6 +254,12 @@ test('GET: api/profile - New User / New Defaults', async () => {
             display_icon_rotation: false,
             display_radiation_dose: 'rems',
             display_wakelock: 'Charging',
+            notification_contact: true,
+            notification_import: true,
+            notification_alert: true,
+            notification_medical: true,
+            notification_mission: true,
+            notification_chat: true,
             geometry_point_type: 'u-d-p',
             geometry_point_color: '#ff0000',
             geometry_point_icon: '',
@@ -215,6 +267,45 @@ test('GET: api/profile - New User / New Defaults', async () => {
             system_admin: false,
             agency_admin: [],
         });
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/profile - Icon Favorites', async () => {
+    try {
+        const res = await flight.fetch('/api/profile', {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.configtest,
+            },
+            body: {
+                icon_favorites: ['iconset-uid:folder/icon', 'other-uid:icon'],
+            },
+        }, true);
+
+        assert.deepEqual(res.body.icon_favorites, ['iconset-uid:folder/icon', 'other-uid:icon']);
+
+        const get = await flight.fetch('/api/profile', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.configtest,
+            },
+        }, true);
+
+        assert.deepEqual(get.body.icon_favorites, ['iconset-uid:folder/icon', 'other-uid:icon']);
+
+        const cleared = await flight.fetch('/api/profile', {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.configtest,
+            },
+            body: {
+                icon_favorites: [],
+            },
+        }, true);
+
+        assert.deepEqual(cleared.body.icon_favorites, []);
     } catch (err) {
         assert.ifError(err);
     }

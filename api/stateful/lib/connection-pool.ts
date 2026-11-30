@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ImportControl, { ImportSourceEnum } from '../../common/control/import.js';
 import type ConfigStateful from '../config.js';
-import { randomUUID } from 'node:crypto';
 import Modeler from '@openaddresses/batch-generic';
 import { Connection } from '../../common/schema.js';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,8 +10,9 @@ import TAK, { TAKAPI } from '@tak-ps/node-tak';
 import CoT, { CoTParser } from '@tak-ps/node-cot';
 import type ConnectionConfig from '../../common/connection-config.js';
 import { MachineConnConfig, ProfileConnConfig, AdminConnConfig, isCoreEntitySubmitter } from '../../common/connection-config.js';
-import { ProfileChatStatus, WebSocket_Event } from '../../common/enums.js';
-import TAKServerControl, { profileUid } from '../../common/control/takserver.js';
+import { ChatMessageStatus, WebSocket_Event } from '../../common/enums.js';
+import ChatControl from '../../common/control/chat.js';
+import TAKServerControl from '../../common/control/takserver.js';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')) as {
     version: string;
@@ -22,11 +22,11 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta
  * Chat Receipt CoTs reference an existing message via `chat.messageId` and
  * carry no remarks - they update the delivery status of the original message
  */
-const ChatReceiptTypes: Record<string, ProfileChatStatus> = {
-    'b-t-f-d': ProfileChatStatus.DELIVERED,
-    'b-t-f-r': ProfileChatStatus.READ,
-    'b-t-f-p': ProfileChatStatus.PENDING,
-    'b-t-f-s': ProfileChatStatus.FAILED,
+const ChatReceiptTypes: Record<string, ChatMessageStatus> = {
+    'b-t-f-d': ChatMessageStatus.DELIVERED,
+    'b-t-f-r': ChatMessageStatus.READ,
+    'b-t-f-p': ChatMessageStatus.PENDING,
+    'b-t-f-s': ChatMessageStatus.FAILED,
 };
 
 export class ConnectionClient {
@@ -46,6 +46,8 @@ export class ConnectionClient {
      */
     channels: Set<number>;
 
+    channelsLoaded: boolean;
+
     constructor(
         config: ConnectionConfig,
         tak: TAK,
@@ -59,6 +61,7 @@ export class ConnectionClient {
         this.retrying = false;
         this.secure = false;
         this.channels = new Set();
+        this.channelsLoaded = false;
 
         this.tak.setMaxListeners(64);
     }
@@ -81,8 +84,10 @@ export class ConnectionClient {
                 }
             }
             this.channels = active;
+            this.channelsLoaded = true;
             console.log(`ok - ${this.config.id} - ${this.config.name} - refreshed channels: [${[...active].join(', ')}]`);
         } catch (err) {
+            this.channelsLoaded = false;
             console.error(`not ok - ${this.config.id} - ${this.config.name} - failed to refresh channels: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
@@ -112,11 +117,20 @@ export class ConnectionClient {
 
     destroy(): void {
         if (isCoreEntitySubmitter(this.config)) {
-            this.config.stopEvents();
+            this.config.stopEntities();
         }
 
         this.tak.destroy();
     }
+}
+
+/** Mission chat lives in the Mission's CoT store, never in a profile's direct chats */
+function isMissionChat(feat: Awaited<ReturnType<typeof CoTParser.to_geojson>>): boolean {
+    if (!feat.properties.chat) return false;
+    if (feat.properties.chat.parent === 'DataSyncMissionsList') return true;
+
+    const dest = feat.properties.dest;
+    return (Array.isArray(dest) ? dest : dest ? [dest] : []).some((d) => !!d.mission);
 }
 
 /**
@@ -128,6 +142,7 @@ export const CONNECTION_LINGER_MS = 60000;
 export default class ConnectionPool extends Map<number | string, ConnectionClient> {
     config: ConfigStateful;
     importControl: ImportControl;
+    chat: ChatControl;
     closed: boolean;
     pending: Map<number | string, Promise<ConnectionClient>>;
 
@@ -151,24 +166,9 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         this.lingering = new Map();
         this.config = config;
         this.importControl = new ImportControl(config);
+        this.chat = new ChatControl(config);
 
-        this.pingInterval = setInterval(() => {
-            try {
-                for (const clients of this.config.wsClients.values()) {
-                    for (const client of clients) {
-                        client.ws.send(JSON.stringify({
-                            type: 'status',
-                            data: {
-                                version: pkg.version,
-                                time: new Date().toISOString(),
-                            },
-                        }));
-                    }
-                }
-            } catch (err) {
-                console.error('Failed to send ping: ', err);
-            }
-        }, 5000);
+        this.pingInterval = setInterval(() => this.sendStatus(), 5000);
 
         this.pingInterval.unref();
     }
@@ -260,6 +260,33 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         await Promise.all(conns);
     }
 
+    /** Send the status message to the WebSocket clients of one connection, or of all of them */
+    sendStatus(id?: number | string): void {
+        try {
+            const entries = id === undefined
+                ? this.config.wsClients.entries()
+                : [[String(id), this.config.wsClients.get(String(id)) || []] as const];
+
+            for (const [key, clients] of entries) {
+                for (const client of clients) {
+                    const broadcast = client.client?.config instanceof ProfileConnConfig
+                        ? this.config.locationArbiter.state(key, client.session)
+                        : undefined;
+                    client.ws.send(JSON.stringify({
+                        type: 'status',
+                        data: {
+                            version: pkg.version,
+                            time: new Date().toISOString(),
+                            broadcast,
+                        },
+                    }));
+                }
+            }
+        } catch (err) {
+            console.error('Failed to send status: ', err);
+        }
+    }
+
     status(id: number | string): 'live' | 'dead' | 'unknown' {
         const conn = this.get(id);
 
@@ -278,6 +305,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
     async cots(
         conn: ConnectionConfig,
         cots: CoT[],
+        opts: { excludeSession?: string } = {},
     ) {
         try {
             if (conn instanceof ProfileConnConfig) {
@@ -294,44 +322,25 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                         normalize2525: true,
                     });
 
-                    const receiptStatus: ProfileChatStatus | undefined = feat.properties && feat.properties.chat
+                    const receiptStatus: ChatMessageStatus | undefined = feat.properties && feat.properties.chat
                         ? ChatReceiptTypes[feat.properties.type]
                         : undefined;
 
-                    // Server-assigned created for the stored chat - relayed in place of the sender
-                    // device's CoT time so live ordering matches what clients get on refresh
-                    let storedCreated: string | undefined;
+                    const missionChat = isMissionChat(feat);
+
+                    const profileChat = conn instanceof ProfileConnConfig && !!feat.properties?.chat && (!!receiptStatus || !missionChat);
 
                     try {
-                        if (conn instanceof ProfileConnConfig && feat.properties && feat.properties.chat && receiptStatus) {
+                        if (conn instanceof ProfileConnConfig && feat.properties && feat.properties.chat && (receiptStatus || !missionChat)) {
+                            const source = cot.raw.event.detail?.remarks?._attributes?.source;
+
                             // Chat Receipts don't contain the original message so they
                             // must never be stored as a message themselves
-                            if (feat.properties.chat.messageId) {
-                                await this.config.models.ProfileChat.receipt(
-                                    String(conn.id),
-                                    feat.properties.chat.messageId,
-                                    receiptStatus,
-                                );
+                            if (receiptStatus) {
+                                await this.chat.receiptTAK(String(conn.id), feat, receiptStatus, source);
+                            } else {
+                                await this.chat.ingestTAK(String(conn.id), feat, source);
                             }
-                        } else if (conn instanceof ProfileConnConfig && feat.properties && feat.properties.chat) {
-                            const myUid = profileUid(conn.id);
-                            const senderUid = feat.properties.chat.chatgrp?._attributes?.uid0;
-                            const isOutgoing = senderUid === myUid;
-                            const chatroom = isOutgoing
-                                ? feat.properties.chat.chatroom
-                                : feat.properties.chat.senderCallsign;
-
-                            const stored = await this.config.models.ProfileChat.generate({
-                                username: String(conn.id),
-                                chatroom: chatroom,
-                                sender_callsign: feat.properties.chat.senderCallsign,
-                                sender_uid: feat.properties.chat.chatgrp._attributes.uid0,
-                                message_id: feat.properties.chat.messageId || randomUUID(),
-                                message: feat.properties.remarks || '',
-                            });
-
-                            // Normalize the pg timestamptz to ISO 8601 before it goes over the wire
-                            storedCreated = new Date(stored.created).toISOString();
                         } else if (conn instanceof ProfileConnConfig && feat.properties.fileshare) {
                             const file = new URL(feat.properties.fileshare.senderUrl);
 
@@ -352,37 +361,12 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
 
                     for (const client of (this.config.wsClients.get(String(conn.id)) || [])) {
                         if (!client.events.includes(WebSocket_Event.MAP)) continue;
+                        if (opts.excludeSession && client.session === opts.excludeSession) continue;
 
                         if (client.format == 'geojson') {
-                            if (feat.properties && feat.properties.chat && feat.properties.chat.parent === 'DataSyncMissionsList') {
-                                console.log(JSON.stringify(feat));
-                            }
-
-                            if (feat.properties && feat.properties.chat && receiptStatus) {
-                                client.ws.send(JSON.stringify({
-                                    type: 'chat:receipt',
-                                    connection: conn.id,
-                                    data: {
-                                        messageId: feat.properties.chat.messageId,
-                                        status: receiptStatus,
-                                        chatroom: feat.properties.chat.chatroom,
-                                    },
-                                }));
-                            } else if (feat.properties && feat.properties.chat && feat.properties.chat.parent !== 'DataSyncMissionsList') {
-                                client.ws.send(JSON.stringify({
-                                    type: 'chat',
-                                    connection: conn.id,
-                                    data: {
-                                        chatroom: feat.properties.chat.chatroom,
-                                        messageId: feat.properties.chat.messageId,
-                                        from: {
-                                            uid: feat.properties.chat.chatgrp?._attributes?.uid0,
-                                            callsign: feat.properties.chat.senderCallsign,
-                                        },
-                                        message: feat.properties.remarks,
-                                        time: storedCreated || feat.properties.time || new Date().toISOString(),
-                                    },
-                                }));
+                            if (profileChat) {
+                                // Chatrooms notify their own Members
+                                continue;
                             } else if (feat.properties.type.startsWith('t-x')) {
                                 client.ws.send(JSON.stringify({ type: 'task', connection: conn.id, data: feat }));
                             } else if (feat.properties.type.startsWith('b-f-t')) {
@@ -409,9 +393,14 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
     async add(connConfig: ConnectionConfig): Promise<ConnectionClient> {
         if (!connConfig.auth || !connConfig.auth.cert || !connConfig.auth.key) throw new Err(400, null, 'Connection must have auth.cert & auth.key');
 
-        // Return existing tracked connection immediately
-        if (this.has(connConfig.id)) {
-            return this.get(connConfig.id) as ConnectionClient;
+        const tracked = this.get(connConfig.id);
+        if (tracked) {
+            if (this.sameAuth(tracked.config, connConfig)) return tracked;
+
+            // A regenerated certificate must replace the socket - node-tak reconnects
+            // with the credentials it was constructed with
+            console.log(`ok - ${connConfig.id} - ${connConfig.name} - credentials changed, replacing connection`);
+            this.delete(connConfig.id);
         }
 
         // Ensure 2 concurrent adds for the same connection don't occur
@@ -464,7 +453,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         this.set(connConfig.id, connClient);
 
         if (!this.config.noconnections && isCoreEntitySubmitter(connConfig)) {
-            connConfig.startEvents(tak, api);
+            connConfig.startEntities(tak, api);
         }
 
         tak.on('cot', async (cot: CoT) => {
@@ -475,7 +464,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                 await connClient.refreshChannels();
             }
 
-            this.cots(connConfig, [cot]);
+            void this.cots(connConfig, [cot]);
         }).on('secureConnect', async () => {
             connClient.secure = true;
 
@@ -517,25 +506,25 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
             connClient.secure = false;
             console.error(`not ok - ${connConfig.id} - ${connConfig.name} @ close`);
             if (this.isTracked(connClient)) {
-                this.retry(connClient);
+                void this.retry(connClient);
             }
         }).on('end', async () => {
             connClient.secure = false;
             console.error(`not ok - ${connConfig.id} - ${connConfig.name} @ end`);
             if (this.isTracked(connClient)) {
-                this.retry(connClient);
+                void this.retry(connClient);
             }
         }).on('timeout', async () => {
             connClient.secure = false;
             console.error(`not ok - ${connConfig.id} - ${connConfig.name} @ timeout`);
             if (this.isTracked(connClient)) {
-                this.retry(connClient);
+                void this.retry(connClient);
             }
         }).on('error', async (err) => {
             connClient.secure = false;
             console.error(`not ok - ${connConfig.id} - ${connConfig.name} @ error:${err}`);
             if (this.isTracked(connClient)) {
-                this.retry(connClient);
+                void this.retry(connClient);
             }
         });
 
@@ -546,7 +535,11 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
      * Determine whether a connection is still managed by the pool.
      */
     private isTracked(connClient: ConnectionClient): boolean {
-        return this.has(connClient.config.id);
+        return this.get(connClient.config.id) === connClient;
+    }
+
+    private sameAuth(a: ConnectionConfig, b: ConnectionConfig): boolean {
+        return a.auth.cert === b.auth.cert && a.auth.key === b.auth.key;
     }
 
     async retry(connClient: ConnectionClient): Promise<void> {

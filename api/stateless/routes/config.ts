@@ -7,6 +7,8 @@ import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { FullConfig } from '../../common/types.js';
 import { FullConfigDefaults } from '../../common/defaults.js';
+import { vpcAddresses } from '../lib/aws/lambda.js';
+import process from 'node:process';
 
 export { FullConfigDefaults };
 
@@ -73,23 +75,24 @@ function serializeConfigValue<K extends keyof Static<typeof FullConfig>>(
     key: K,
     value: Static<typeof FullConfig>[K],
 ): string {
-    const schema = FullConfig.properties[key] as any;
+    const schema: { type?: string; anyOf?: Array<Record<string, unknown>> } = FullConfig.properties[key];
 
     if (schema.type === 'array' || schema.type === 'object') {
         return JSON.stringify(value);
     }
 
-    if (Array.isArray(schema.anyOf) && schema.anyOf.some((entry: any) => entry.type === 'array' || entry.type === 'object')) {
+    if (Array.isArray(schema.anyOf) && schema.anyOf.some(entry => entry.type === 'array' || entry.type === 'object')) {
         return JSON.stringify(value);
     }
 
-    return String(value);
+    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const profileControl = new ProfileControl(config);
 
     await schema.get('/config', {
+        security: Auth.security({ optional: true }),
         name: 'Get Config',
         group: 'Config',
         description: 'Get Config',
@@ -120,9 +123,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Update Config Key/Values',
         body: Type.Partial(FullConfig),
         res: Type.Partial(FullConfig),
+        security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req, { admin: true });
+            await Auth.as_user(config, req);
 
             const updatedKeys = Object.keys(req.body) as (keyof Static<typeof FullConfig>)[];
             const refreshGeofence = updatedKeys.some(key => GeofenceConfigKeys.has(key));
@@ -189,7 +193,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 };
             }))).forEach((k) => {
                 if (k.status === 'rejected') return;
-                return final[k.value.key as keyof Static<typeof FullConfig>] = k.value.value as any;
+                return final[k.value.key as keyof Static<typeof FullConfig>] = k.value.value as never;
             });
 
             if (refreshGeofence) {
@@ -218,6 +222,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     });
 
     await schema.get('/config/login', {
+        security: [],
         name: 'Login Config',
         group: 'Config',
         description: 'Return Login Config',
@@ -288,6 +293,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     });
 
     await schema.get('/config/tiles', {
+        security: [],
         name: 'Tile Config',
         group: 'Config',
         description: 'Return Tile Config',
@@ -304,38 +310,33 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
     });
 
-    await schema.get('/config/webhooks', {
-        name: 'Webhook Config',
+    await schema.get('/config/layer', {
+        name: 'Layer Config',
         group: 'Config',
-        description: 'Return the base URL that incoming Layer Webhooks are served from',
+        description: 'Deployment settings that apply to every Layer - webhook base URL, incoming email domain and VPC egress',
         res: Type.Object({
-            url: Type.String(),
+            webhooks: Type.Object({
+                url: Type.String({ description: 'Base URL that incoming Layer Webhooks are served from' }),
+            }),
+            email: Type.Object({
+                domain: Type.String({ description: 'Domain that incoming Layer Email is addressed to' }),
+            }),
+            vpc: Type.Object({
+                enabled: Type.Boolean({ description: 'Layers can be attached to the private VPC subnets' }),
+                addresses: Type.Array(Type.String(), { description: 'Static egress addresses used by VPC attached Layers' }),
+            }),
         }),
     }, async (req, res) => {
         try {
             await Auth.as_user(config, req);
 
             res.json({
-                url: config.WEBHOOKS_URL,
-            });
-        } catch (err) {
-            Err.respond(err, res);
-        }
-    });
-
-    await schema.get('/config/email', {
-        name: 'Email Config',
-        group: 'Config',
-        description: 'Return the domain that incoming Layer Email is addressed to',
-        res: Type.Object({
-            domain: Type.String(),
-        }),
-    }, async (req, res) => {
-        try {
-            await Auth.as_user(config, req);
-
-            res.json({
-                domain: config.MAIL_DOMAIN,
+                webhooks: { url: config.WEBHOOKS_URL },
+                email: { domain: config.MAIL_DOMAIN },
+                vpc: {
+                    enabled: !!(process.env.ETLSecurityGroup && process.env.SubnetPrivateA && process.env.SubnetPrivateB),
+                    addresses: vpcAddresses(),
+                },
             });
         } catch (err) {
             Err.respond(err, res);
