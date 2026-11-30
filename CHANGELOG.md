@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.5.2 - 2026-11-30
+
+- :rocket: If the user is in sticky mode, IE location following, when the user leaves the app, jump back to an updated user location when the user returns. If the user is not in sticky mode, IE they panned to a custom location, jump back to the custom location when the user returns.
+
 ### v14.5.1 - 2026-11-29
 
 - :tada: Add a `controls` Plugin API for adding buttons, in shared or separate groups, to the map control column - CloudTAK's own controls now use it
