@@ -55,10 +55,8 @@ export default class MapServerBasemap extends FeatureServerBasemap {
 
     protected async _buffer(
         z: number, x: number, y: number,
-        opts: ResolvedTileOpts,
+        _opts: ResolvedTileOpts,
     ): Promise<TileBuffer | null> {
-        void opts;
-
         if (this.basemap.type === 'vector') {
             throw new Err(400, null, 'Vector MapServer basemaps cannot be rendered as raster');
         }

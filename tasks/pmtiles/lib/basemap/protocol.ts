@@ -189,26 +189,17 @@ export class BasemapProtocol {
     }
 
     protected async _tile(
-        z: number, x: number, y: number,
-        res: Response,
-        opts: ResolvedTileOpts,
+        _z: number, _x: number, _y: number,
+        _res: Response,
+        _opts: ResolvedTileOpts,
     ): Promise<void> {
-        void z;
-        void x;
-        void y;
-        void res;
-        void opts;
         throw new Err(501, null, 'Protocol does not implement tile()');
     }
 
     protected async _buffer(
-        z: number, x: number, y: number,
-        opts: ResolvedTileOpts,
+        _z: number, _x: number, _y: number,
+        _opts: ResolvedTileOpts,
     ): Promise<TileBuffer | null> {
-        void z;
-        void x;
-        void y;
-        void opts;
         throw new Err(501, null, 'Protocol does not implement buffer()');
     }
 

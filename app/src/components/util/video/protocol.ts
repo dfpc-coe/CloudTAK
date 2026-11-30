@@ -72,3 +72,44 @@ export function whepUrl(webrtc: string): string {
     url.pathname = url.pathname.replace(/\/?$/, '/whep');
     return url.toString();
 }
+
+/**
+ * MediaMTX accepts WHIP publishers at `<webrtc path url>/whip`
+ */
+export function whipUrl(webrtc: string): string {
+    const url = new URL(webrtc);
+    url.pathname = url.pathname.replace(/\/?$/, '/whip');
+    return url.toString();
+}
+
+/**
+ * Fill the `{{username}}`, `{{password}}` and `{{mode}}` placeholders of a
+ * lease protocol URL as returned by the lease metadata route
+ */
+export function populateProtocolUrl(
+    template: string,
+    opts: {
+        mode: 'read' | 'publish';
+        username?: string | null;
+        password?: string | null;
+    },
+): string {
+    return template
+        .replace('{{mode}}', opts.mode)
+        .replace('{{username}}', encodeURIComponent(opts.username || ''))
+        .replace('{{password}}', encodeURIComponent(opts.password || ''));
+}
+
+/**
+ * URL advertised to other TAK clients for a lease, RTSP being the protocol
+ * ATAK, WinTAK and iTAK all play natively
+ */
+export function shareUrl(
+    protocols: VideoLeaseProtocols,
+    credentials: { username?: string | null; password?: string | null },
+): string | undefined {
+    const protocol = protocols.rtsp || protocols.hls || protocols.webrtc;
+    if (!protocol) return undefined;
+
+    return populateProtocolUrl(protocol.url, { mode: 'read', ...credentials });
+}

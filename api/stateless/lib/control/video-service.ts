@@ -519,7 +519,7 @@ export default class VideoServiceControl {
             throw new Err(400, null, 'Channel must be set when publish is true');
         }
 
-        const lease = await this.config.models.VideoLease.generate({
+        let lease = await this.config.models.VideoLease.generate({
             name: opts.name,
             expiration: opts.expiration,
             ephemeral: opts.ephemeral,
@@ -538,6 +538,7 @@ export default class VideoServiceControl {
         });
 
         await this.updateSecure(lease, opts.secure);
+        lease = await this.config.models.VideoLease.from(lease.id);
 
         const url = new URL(`/path`, video.url);
         url.port = '9997';

@@ -1,7 +1,6 @@
 <template>
     <MenuTemplate
         name='Videos'
-        :loading='loading.main'
     >
         <template #buttons>
             <TablerIconButton
@@ -38,210 +37,233 @@
             </template>
         </template>
         <template #default>
-            <TablerPillGroup
-                v-model='mode'
-                :options='[
-                    { value: "connections", label: "Streams" },
-                    { value: "lease", label: "Leases" }
-                ]'
+            <div
+                v-if='livestreamStore.supported'
+                class='col-12 pb-2'
             >
-                <template #option='{ option }'>
-                    <span
-                        v-if='option.value === "connections"'
-                        title='Video Connections'
-                    >
-                        <IconVideo
-                            :size='32'
-                            stroke='1'
+                <button
+                    class='btn w-100 d-flex align-items-center justify-content-center gap-2'
+                    :class='livestreamStore.active ? "btn-danger" : "btn-success"'
+                    @click='router.push(`/menu/videos/live`)'
+                >
+                    <IconBroadcast
+                        :size='20'
+                        stroke='1'
+                    />
+                    <span>{{ livestreamStore.active ? 'Live Now' : 'Go Live' }}</span>
+                </button>
+            </div>
+
+            <TablerLoading
+                v-if='loading.main'
+                desc='Loading Videos'
+            />
+            <template v-else>
+                <TablerPillGroup
+                    v-model='mode'
+                    :options='[
+                        { value: "connections", label: "Streams" },
+                        { value: "lease", label: "Leases" }
+                    ]'
+                >
+                    <template #option='{ option }'>
+                        <span
+                            v-if='option.value === "connections"'
+                            title='Video Connections'
+                        >
+                            <IconVideo
+                                :size='32'
+                                stroke='1'
+                            />
+                        </span>
+                        <span
+                            v-else
+                            title='Video Leases'
+                        >
+                            <IconServer2
+                                :size='32'
+                                stroke='1'
+                            />
+                        </span>
+                        <span class='ms-2'>{{ option.label }}</span>
+                    </template>
+                </TablerPillGroup>
+
+                <template v-if='mode === "connections"'>
+                    <div class='col-12'>
+                        <TablerInput
+                            v-model='connectionFilter'
+                            icon='search'
+                            placeholder='Stream Search'
                         />
-                    </span>
-                    <span
+                    </div>
+
+                    <EmptyInfo v-if='mapStore.hasNoChannels' />
+
+                    <TablerLoading
+                        v-if='loading.connections'
+                    />
+                    <TablerNone
+                        v-else-if='!filteredVideos.size && !filteredConnections.length'
+                        label='No Video Connections'
+                        :create='false'
+                    />
+                    <TablerAlert
+                        v-else-if='error'
+                        :err='error'
+                    />
+                    <div
                         v-else
-                        title='Video Leases'
+                        class='col-12 d-flex flex-column gap-2 py-3'
                     >
-                        <IconServer2
-                            :size='32'
-                            stroke='1'
-                        />
-                    </span>
-                    <span class='ms-2'>{{ option.label }}</span>
-                </template>
-            </TablerPillGroup>
-
-            <template v-if='mode === "connections"'>
-                <div class='col-12'>
-                    <TablerInput
-                        v-model='connectionFilter'
-                        icon='search'
-                        placeholder='Stream Search'
-                    />
-                </div>
-
-                <EmptyInfo v-if='mapStore.hasNoChannels' />
-
-                <TablerLoading
-                    v-if='loading.connections'
-                />
-                <TablerNone
-                    v-else-if='!filteredVideos.size && !filteredConnections.length'
-                    label='No Video Connections'
-                    :create='false'
-                />
-                <TablerAlert
-                    v-else-if='error'
-                    :err='error'
-                />
-                <div
-                    v-else
-                    class='col-12 d-flex flex-column gap-2 py-3'
-                >
-                    <StandardItem
-                        v-for='connection in filteredConnections'
-                        :key='connection.uuid'
-                        class='d-flex align-items-center gap-3 p-2'
-                        @click='floatStore.addConnection(connection)'
-                    >
-                        <div
-                            class='d-flex align-items-center justify-content-center rounded-circle bg-black bg-opacity-25'
-                            style='width: 3rem; height: 3rem; min-width: 3rem;'
+                        <StandardItem
+                            v-for='connection in filteredConnections'
+                            :key='connection.uuid'
+                            class='d-flex align-items-center gap-3 p-2'
+                            @click='floatStore.addConnection(connection)'
                         >
-                            <IconVideo
-                                :size='24'
-                                stroke='1'
-                            />
-                        </div>
-
-                        <div class='d-flex flex-column'>
-                            <div class='fw-bold'>
-                                <span v-if='connection.alias'>{{ connection.alias }}</span>
-                                <span
-                                    v-else
-                                    class='fst-italic text-secondary'
-                                >Unnamed</span>
-                            </div>
-                        </div>
-
-                        <div class='d-flex btn-list ms-auto'>
-                            <TablerIconButton
-                                title='Edit Lease'
-                                @click.stop='router.push(`/menu/videos/remote/${connection.uuid}`)'
-                            >
-                                <IconPencil
-                                    :size='24'
-                                    stroke='1'
-                                />
-                            </TablerIconButton>
-                        </div>
-                    </StandardItem>
-                    <StandardItem
-                        v-for='video in filteredVideos'
-                        :key='video.id'
-                        class='d-flex align-items-center gap-3 p-2 cursor-pointer'
-                        @click='router.push(`/cot/${video.id}`)'
-                    >
-                        <div
-                            class='d-flex align-items-center justify-content-center rounded-circle bg-black bg-opacity-25'
-                            style='width: 3rem; height: 3rem; min-width: 3rem;'
-                        >
-                            <IconVideo
-                                :size='24'
-                                stroke='1'
-                            />
-                        </div>
-
-                        <div class='d-flex flex-column'>
-                            <div class='fw-bold'>
-                                <span v-if='video.properties.callsign || video.properties.name'>{{ video.properties.callsign || video.properties.name }}</span>
-                                <span
-                                    v-else
-                                    class='fst-italic text-secondary'
-                                >Unnamed</span>
-                            </div>
-                        </div>
-                    </StandardItem>
-                </div>
-            </template>
-            <template v-else-if='mode === "lease"'>
-                <div class='col-12'>
-                    <TablerInput
-                        v-model='leasePaging.filter'
-                        icon='search'
-                        placeholder='Lease Search'
-                    />
-                </div>
-                <TablerLoading
-                    v-if='loading.leases'
-                />
-                <TablerNone
-                    v-else-if='leases.total === 0'
-                    label='No Video Leases'
-                    :create='false'
-                />
-                <TablerAlert
-                    v-else-if='error'
-                    :err='error'
-                />
-                <div
-                    v-else
-                    class='col-12 d-flex flex-column gap-2 py-3'
-                >
-                    <StandardItem
-                        v-for='l in leases.items'
-                        :key='l.id'
-                        class='d-flex align-items-center gap-3 p-2 cursor-pointer'
-                        @click='lease = l'
-                    >
-                        <div
-                            class='d-flex align-items-center justify-content-center rounded-circle bg-black bg-opacity-25'
-                            style='width: 3rem; height: 3rem; min-width: 3rem;'
-                        >
-                            <component
-                                :is='getLeaseIcon(l.source_type)'
-                                :size='24'
-                                stroke='1'
-                            />
-                        </div>
-
-                        <div class='d-flex flex-column'>
-                            <div class='fw-bold'>
-                                <span v-if='l.name'>{{ l.name }}</span>
-                                <span
-                                    v-else
-                                    class='fst-italic text-secondary'
-                                >Unnamed</span>
-                            </div>
                             <div
-                                v-if='getLeaseDescription(l)'
-                                class='text-secondary small'
-                                :class='getLeaseDescriptionClass(l)'
+                                class='d-flex align-items-center justify-content-center rounded-circle bg-black bg-opacity-25'
+                                style='width: 3rem; height: 3rem; min-width: 3rem;'
                             >
-                                {{ getLeaseDescription(l) }}
-                            </div>
-                        </div>
-
-                        <div class='d-flex btn-list ms-auto'>
-                            <TablerIconButton
-                                :title='getLeasePlayTitle(l)'
-                                :disabled='!isLeasePlayable(l)'
-                                @click.stop='isLeasePlayable(l) && floatStore.addLease(l)'
-                            >
-                                <IconPlayerPlay
+                                <IconVideo
                                     :size='24'
                                     stroke='1'
                                 />
-                            </TablerIconButton>
-                        </div>
-                    </StandardItem>
-                </div>
-                <div class='col-12 d-flex justify-content-center pt-3'>
-                    <TablerPager
-                        v-if='leases.total > leasePaging.limit'
-                        :page='leasePaging.page'
-                        :total='leases.total'
-                        :limit='leasePaging.limit'
-                        @page='leasePaging.page = $event'
+                            </div>
+
+                            <div class='d-flex flex-column'>
+                                <div class='fw-bold'>
+                                    <span v-if='connection.alias'>{{ connection.alias }}</span>
+                                    <span
+                                        v-else
+                                        class='fst-italic text-secondary'
+                                    >Unnamed</span>
+                                </div>
+                            </div>
+
+                            <div class='d-flex btn-list ms-auto'>
+                                <TablerIconButton
+                                    title='Edit Lease'
+                                    @click.stop='router.push(`/menu/videos/remote/${connection.uuid}`)'
+                                >
+                                    <IconPencil
+                                        :size='24'
+                                        stroke='1'
+                                    />
+                                </TablerIconButton>
+                            </div>
+                        </StandardItem>
+                        <StandardItem
+                            v-for='video in filteredVideos'
+                            :key='video.id'
+                            class='d-flex align-items-center gap-3 p-2 cursor-pointer'
+                            @click='router.push(`/cot/${video.id}`)'
+                        >
+                            <div
+                                class='d-flex align-items-center justify-content-center rounded-circle bg-black bg-opacity-25'
+                                style='width: 3rem; height: 3rem; min-width: 3rem;'
+                            >
+                                <IconVideo
+                                    :size='24'
+                                    stroke='1'
+                                />
+                            </div>
+
+                            <div class='d-flex flex-column'>
+                                <div class='fw-bold'>
+                                    <span v-if='video.properties.callsign || video.properties.name'>{{ video.properties.callsign || video.properties.name }}</span>
+                                    <span
+                                        v-else
+                                        class='fst-italic text-secondary'
+                                    >Unnamed</span>
+                                </div>
+                            </div>
+                        </StandardItem>
+                    </div>
+                </template>
+                <template v-else-if='mode === "lease"'>
+                    <div class='col-12'>
+                        <TablerInput
+                            v-model='leasePaging.filter'
+                            icon='search'
+                            placeholder='Lease Search'
+                        />
+                    </div>
+                    <TablerLoading
+                        v-if='loading.leases'
                     />
-                </div>
+                    <TablerNone
+                        v-else-if='leases.total === 0'
+                        label='No Video Leases'
+                        :create='false'
+                    />
+                    <TablerAlert
+                        v-else-if='error'
+                        :err='error'
+                    />
+                    <div
+                        v-else
+                        class='col-12 d-flex flex-column gap-2 py-3'
+                    >
+                        <StandardItem
+                            v-for='l in leases.items'
+                            :key='l.id'
+                            class='d-flex align-items-center gap-3 p-2 cursor-pointer'
+                            @click='lease = l'
+                        >
+                            <div
+                                class='d-flex align-items-center justify-content-center rounded-circle bg-black bg-opacity-25'
+                                style='width: 3rem; height: 3rem; min-width: 3rem;'
+                            >
+                                <component
+                                    :is='getLeaseIcon(l.source_type)'
+                                    :size='24'
+                                    stroke='1'
+                                />
+                            </div>
+
+                            <div class='d-flex flex-column'>
+                                <div class='fw-bold'>
+                                    <span v-if='l.name'>{{ l.name }}</span>
+                                    <span
+                                        v-else
+                                        class='fst-italic text-secondary'
+                                    >Unnamed</span>
+                                </div>
+                                <div
+                                    v-if='getLeaseDescription(l)'
+                                    class='text-secondary small'
+                                    :class='getLeaseDescriptionClass(l)'
+                                >
+                                    {{ getLeaseDescription(l) }}
+                                </div>
+                            </div>
+
+                            <div class='d-flex btn-list ms-auto'>
+                                <TablerIconButton
+                                    :title='getLeasePlayTitle(l)'
+                                    :disabled='!isLeasePlayable(l)'
+                                    @click.stop='isLeasePlayable(l) && floatStore.addLease(l)'
+                                >
+                                    <IconPlayerPlay
+                                        :size='24'
+                                        stroke='1'
+                                    />
+                                </TablerIconButton>
+                            </div>
+                        </StandardItem>
+                    </div>
+                    <div class='col-12 d-flex justify-content-center pt-3'>
+                        <TablerPager
+                            v-if='leases.total > leasePaging.limit'
+                            :page='leasePaging.page'
+                            :total='leases.total'
+                            :limit='leasePaging.limit'
+                            @page='leasePaging.page = $event'
+                        />
+                    </div>
+                </template>
             </template>
         </template>
     </MenuTemplate>
@@ -267,6 +289,7 @@ import type { VideoLease, VideoLeaseList, VideoConnectionList } from '../../type
 
 import { useMapStore } from '../../stores/map.ts';
 import { useFloatStore } from '../../stores/float.ts';
+import { useLivestreamStore } from '../../stores/livestream.ts';
 import {
     TablerNone,
     TablerInput,
@@ -281,6 +304,7 @@ import {
     IconPlus,
     IconVideo,
     IconPencil,
+    IconBroadcast,
     IconServer2,
     IconPlayerPlay,
     IconVideoPlus,
@@ -298,6 +322,7 @@ import { useRouter } from 'vue-router';
 const router = useRouter();
 const mapStore = useMapStore();
 const floatStore = useFloatStore();
+const livestreamStore = useLivestreamStore();
 
 const connectionFilter = ref('');
 const leasePaging = ref({

@@ -12,7 +12,7 @@
         "lint": "oxlint --type-aware src/ test/",
         "test": "StackName='test' tsx --test test/*.test.ts",
         "coverage": "StackName='test' c8 --reporter=lcov --reporter=text tsx --test test/*.test.ts",
-        "build": "tsup --target es2022 --format esm src/",
+        "build": "tsc -p tsconfig.build.json",
         "dev": "tsx watch src/index.ts --noevents --nometrics --nosinks --unsafe",
         "prod": "NODE_OPTIONS='--max-old-space-size=6144' node dist/index.js",
         "run-once": "NODE_OPTIONS='--max-old-space-size=6144' node dist/index.js --run-once"
@@ -28,7 +28,6 @@
         "c8": "^12.0.0",
         "oxlint": "^1.94.0",
         "oxlint-tsgolint": "^7.0.2008",
-        "tsup": "^8.0.0",
         "tsx": "^4.21.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2"
     }
