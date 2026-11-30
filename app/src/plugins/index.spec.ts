@@ -21,6 +21,7 @@ installCorePlugins({
 });
 
 menus.sort((a, b) => a.order! - b.order!);
+controls.sort((a, b) => a.order! - b.order!);
 
 describe('corePlugins', () => {
     it('have unique keys and positions', () => {
@@ -33,9 +34,9 @@ describe('corePlugins', () => {
 
     it('register the map controls in display order in the map group', () => {
         expect(controls.map((control) => control.key)).toEqual([
-            'search', 'compass', 'pitch', 'zoom-in', 'zoom-out', 'terrain', 'lock'
+            'search', 'compass', 'pitch', 'zoom-in', 'zoom-out', 'terrain', 'lock', 'livestream'
         ]);
-        expect(controls.map((control) => control.order)).toEqual([100, 200, 300, 400, 500, 600, 700]);
+        expect(controls.map((control) => control.order)).toEqual([100, 200, 300, 400, 500, 600, 700, 800]);
         expect(controls.every((control) => control.group === 'map')).toBe(true);
     });
 
@@ -85,6 +86,7 @@ describe('corePlugins', () => {
             'home-menu-connections',
             'home-menu-videos',
             'home-menu-videos-remote-new',
+            'home-menu-videos-live',
             'home-menu-debugger',
             'home-menu-package',
             'home-menu-import',

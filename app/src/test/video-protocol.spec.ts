@@ -3,7 +3,10 @@ import {
     isHlsSource,
     playbackOrder,
     splitCredentials,
-    whepUrl
+    whepUrl,
+    whipUrl,
+    populateProtocolUrl,
+    shareUrl
 } from '../components/util/video/protocol.ts';
 
 const protocols = {
@@ -78,5 +81,45 @@ describe('whepUrl', () => {
     it('appends the MediaMTX WHEP endpoint', () => {
         expect(whepUrl('https://media.example.com:8889/abc')).toBe('https://media.example.com:8889/abc/whep');
         expect(whepUrl('https://media.example.com:8889/abc/')).toBe('https://media.example.com:8889/abc/whep');
+    });
+});
+
+describe('whipUrl', () => {
+    it('appends the WHIP endpoint to the stream path', () => {
+        expect(whipUrl('https://media.example.com:8889/abc')).toBe('https://media.example.com:8889/abc/whip');
+        expect(whipUrl('https://media.example.com:8889/abc/')).toBe('https://media.example.com:8889/abc/whip');
+    });
+});
+
+describe('populateProtocolUrl', () => {
+    it('fills credential placeholders', () => {
+        expect(populateProtocolUrl('https://{{username}}:{{password}}@media.example.com:8889/abc', {
+            mode: 'publish',
+            username: 'write',
+            password: 'p@ss'
+        })).toBe('https://write:p%40ss@media.example.com:8889/abc');
+    });
+
+    it('fills the SRT mode placeholder', () => {
+        expect(populateProtocolUrl('srt://media.example.com:8890?streamid={{mode}}:abc:{{username}}:{{password}}', {
+            mode: 'read',
+            username: 'read',
+            password: 'secret'
+        })).toBe('srt://media.example.com:8890?streamid=read:abc:read:secret');
+    });
+});
+
+describe('shareUrl', () => {
+    it('prefers RTSP with read credentials', () => {
+        expect(shareUrl({
+            ...protocols,
+            rtsp: { name: 'RTSP', url: 'rtsp://{{username}}:{{password}}@media.example.com:8554/abc' }
+        }, { username: 'read', password: 'secret' })).toBe('rtsp://read:secret@media.example.com:8554/abc');
+    });
+
+    it('falls back to HLS then WebRTC', () => {
+        expect(shareUrl({ hls: protocols.hls, webrtc: protocols.webrtc }, {})).toBe(protocols.hls.url);
+        expect(shareUrl({ webrtc: protocols.webrtc }, {})).toBe(protocols.webrtc.url);
+        expect(shareUrl({}, {})).toBeUndefined();
     });
 });

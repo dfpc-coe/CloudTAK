@@ -59,6 +59,10 @@
     <!-- Camera (NSCameraUsageDescription) -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Live video stream audio (NSMicrophoneUsageDescription) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
     <!-- Location, foreground and background (NSLocation*UsageDescription + UIBackgroundModes location) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -73,5 +77,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

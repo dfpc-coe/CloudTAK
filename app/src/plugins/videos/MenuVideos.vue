@@ -5,6 +5,18 @@
     >
         <template #buttons>
             <TablerIconButton
+                v-if='livestreamStore.supported'
+                title='Go Live'
+                @click='router.push(`/menu/videos/live`)'
+            >
+                <IconBroadcast
+                    :size='32'
+                    stroke='1'
+                    :color='livestreamStore.active ? "#d63939" : undefined'
+                />
+            </TablerIconButton>
+
+            <TablerIconButton
                 title='Publish Video Stream'
                 @click='router.push(`/menu/videos/remote/new`)'
             >
@@ -267,6 +279,7 @@ import type { VideoLease, VideoLeaseList, VideoConnectionList } from '../../type
 
 import { useMapStore } from '../../stores/map.ts';
 import { useFloatStore } from '../../stores/float.ts';
+import { useLivestreamStore } from '../../stores/livestream.ts';
 import {
     TablerNone,
     TablerInput,
@@ -281,6 +294,7 @@ import {
     IconPlus,
     IconVideo,
     IconPencil,
+    IconBroadcast,
     IconServer2,
     IconPlayerPlay,
     IconVideoPlus,
@@ -298,6 +312,7 @@ import { useRouter } from 'vue-router';
 const router = useRouter();
 const mapStore = useMapStore();
 const floatStore = useFloatStore();
+const livestreamStore = useLivestreamStore();
 
 const connectionFilter = ref('');
 const leasePaging = ref({
