@@ -125,10 +125,20 @@ export async function snapshotFeatureIds(page: Page): Promise<Set<string>> {
     return new Set((await apiListProfileFeatures(page)).map((feat) => feat.id));
 }
 
-// Remove every "New Feature" that was not in the snapshot
-export async function cleanupNewFeatures(page: Page, before: Set<string>): Promise<number> {
+// Remove every "New Feature" that was not in the snapshot. With derived, also remove what Split and
+// Buffer make from one ("New Feature (1)", "New Feature (Buffer)") and anything starting with prefix.
+export async function cleanupNewFeatures(
+    page: Page,
+    before: Set<string>,
+    derived?: { prefix: string },
+): Promise<number> {
     const items = await apiListProfileFeatures(page);
-    const mine = items.filter((feat) => !before.has(feat.id) && feat.properties.callsign === 'New Feature');
+    const mine = items.filter((feat) => {
+        if (before.has(feat.id)) return false;
+        const name = feat.properties.callsign;
+        if (name === 'New Feature') return true;
+        return derived !== undefined && (name.startsWith('New Feature (') || name.startsWith(derived.prefix));
+    });
     for (const feat of mine) {
         await apiDeleteProfileFeature(page, feat.id);
     }
@@ -150,4 +160,14 @@ export async function waitForNewFeatures(page: Page, before: Set<string>, count 
         return found.length;
     }, { timeout: 45_000, message: `${count} new feature(s) should sync to the server` }).toBe(count);
     return found;
+}
+
+// Wait for one saved feature by id and return it (the id is known once a draw redirects to /cot/<id>)
+export async function waitForProfileFeatureById(page: Page, id: string): Promise<ProfileFeature> {
+    let found: ProfileFeature | undefined;
+    await expect.poll(async () => {
+        found = (await apiListProfileFeatures(page)).find((feat) => feat.id === id);
+        return found !== undefined;
+    }, { timeout: 30_000, message: `feature ${id} should sync to the server` }).toBe(true);
+    return found as ProfileFeature;
 }

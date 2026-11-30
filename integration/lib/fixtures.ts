@@ -3,6 +3,12 @@ import { LoginPage } from '../pages/LoginPage.ts';
 import { MapPage } from '../pages/MapPage.ts';
 import { MenuPackages } from '../pages/MenuPackages.ts';
 import { DrawTools } from '../pages/DrawTools.ts';
+import { MenuFeatures } from '../pages/MenuFeatures.ts';
+import { SelectedFeatures } from '../pages/SelectedFeatures.ts';
+import { RadialMenu } from '../pages/RadialMenu.ts';
+import { FeatureDetails } from '../pages/FeatureDetails.ts';
+import { BufferDialog } from '../pages/BufferDialog.ts';
+import { AppearancePane } from '../pages/AppearancePane.ts';
 import { cloudtakUsername, cloudtakPassword } from './env.ts';
 
 type Options = {
@@ -24,6 +30,12 @@ type Fixtures = {
     readyMap: MapPage;
     menuPackages: MenuPackages;
     drawTools: DrawTools;
+    menuFeatures: MenuFeatures;
+    selected: SelectedFeatures;
+    radial: RadialMenu;
+    details: FeatureDetails;
+    buffer: BufferDialog;
+    appearance: AppearancePane;
 };
 
 export const test = base.extend<Fixtures & Options>({
@@ -90,6 +102,36 @@ export const test = base.extend<Fixtures & Options>({
     // Drawing Tools dropdown and tool panes
     drawTools: async ({ page }, use) => {
         await use(new DrawTools(page));
+    },
+
+    // Features menu panel
+    menuFeatures: async ({ page }, use) => {
+        await use(new MenuFeatures(page));
+    },
+
+    // Selected Features panel (lasso results)
+    selected: async ({ page }, use) => {
+        await use(new SelectedFeatures(page));
+    },
+
+    // Radial menu around a clicked marker
+    radial: async ({ page }, use) => {
+        await use(new RadialMenu(page));
+    },
+
+    // Feature details pane
+    details: async ({ page }, use) => {
+        await use(new FeatureDetails(page));
+    },
+
+    // Buffer Geometry dialog
+    buffer: async ({ page }, use) => {
+        await use(new BufferDialog(page));
+    },
+
+    // Appearance pane
+    appearance: async ({ page }, use) => {
+        await use(new AppearancePane(page));
     },
 });
 

@@ -29,6 +29,8 @@ type MapLibreLike = {
     areTilesLoaded(): boolean;
     jumpTo(options: { center: [number, number]; zoom?: number }): void;
     unproject(point: [number, number]): { lng: number; lat: number };
+    project(lngLat: [number, number]): { x: number; y: number };
+    queryRenderedFeatures(options?: { layers: string[] }): { id?: string | number; layer?: { id: string }; properties?: Record<string, unknown> | null; geometry?: { coordinates: unknown } }[];
 };
 
 /**
@@ -82,6 +84,7 @@ export class MapPage {
     // Manual location pane
     readonly setLocationPane: Locator;
     readonly useGps: Locator;
+    readonly lockIndicator: Locator;
     readonly cancelManualLocation: Locator;
 
     static readonly DEFAULT_MENU_TOOLTIPS = [
@@ -165,6 +168,7 @@ export class MapPage {
 
         this.setLocationPane = page.getByText(/Click on the map to (set|update) your location/);
         this.useGps = page.getByRole('button', { name: 'Use GPS' });
+        this.lockIndicator = page.getByTitle('Map is locked to marker - Click to Unlock');
         this.cancelManualLocation = page.getByTitle('Cancel Manual Location');
     }
 
@@ -353,6 +357,86 @@ export class MapPage {
             const lngLat = map.unproject([px as number, py as number]);
             return [lngLat.lng, lngLat.lat] as [number, number];
         }, [x, y] as const);
+    }
+
+    // Ids (feature id and properties.id) of everything the map currently renders
+    async renderedIds(): Promise<Set<string>> {
+        const ids = await this.page.evaluate(() => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { _map?: MapLibreLike }> } } };
+            } | undefined;
+            const map = app?.config.globalProperties.$pinia?._s.get('cloudtak')?._map;
+            if (!map) throw new Error('map instance not ready');
+            const found: string[] = [];
+            for (const feat of map.queryRenderedFeatures()) {
+                if (feat.id !== undefined) found.push(String(feat.id));
+                const id = feat.properties?.['id'];
+                if (typeof id === 'string') found.push(id);
+            }
+            return found;
+        });
+        return new Set(ids);
+    }
+
+    // Properties the map draws a feature's icon from (icon, marker-color, marker-opacity), read
+    // from the rendered icon layer; null while the feature is not drawn
+    async renderedIcon(id: string): Promise<Record<string, unknown> | null> {
+        return await this.page.evaluate((featId) => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { _map?: MapLibreLike }> } } };
+            } | undefined;
+            const map = app?.config.globalProperties.$pinia?._s.get('cloudtak')?._map;
+            if (!map) throw new Error('map instance not ready');
+            const feat = map.queryRenderedFeatures().find((item) =>
+                item.layer?.id.endsWith('-icon') && (String(item.id) === featId || item.properties?.['id'] === featId));
+            return feat?.properties ? { ...feat.properties } : null;
+        }, id);
+    }
+
+    // Handles terra-draw renders on the feature being edited: corner points, the midpoints between them,
+    // or for a point the point itself
+    async editHandles(): Promise<{ vertices: number; midpoints: number; selectedPoints: number }> {
+        return await this.page.evaluate(() => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { _map?: MapLibreLike }> } } };
+            } | undefined;
+            const map = app?.config.globalProperties.$pinia?._s.get('cloudtak')?._map;
+            if (!map) throw new Error('map instance not ready');
+            const handles = map.queryRenderedFeatures({ layers: ['td-point'] });
+            return {
+                vertices: handles.filter((h) => h.properties?.['selectionPoint'] === true).length,
+                midpoints: handles.filter((h) => h.properties?.['midPoint'] === true).length,
+                selectedPoints: handles.filter((h) => h.properties?.['selected'] === true).length,
+            };
+        });
+    }
+
+    // Ids the map is locked to (Lock slice in the radial menu, Lock On in details)
+    async lockedIds(): Promise<string[]> {
+        return await this.page.evaluate(() => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { locked?: string[] }> } } };
+            } | undefined;
+            return [...(app?.config.globalProperties.$pinia?._s.get('cloudtak')?.locked ?? [])].map(String);
+        });
+    }
+
+    // Canvas-relative pixel of a lng/lat, for clicking a marker
+    async project(lng: number, lat: number): Promise<{ x: number; y: number }> {
+        return await this.page.evaluate(([pLng, pLat]) => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { _map?: MapLibreLike }> } } };
+            } | undefined;
+            const map = app?.config.globalProperties.$pinia?._s.get('cloudtak')?._map;
+            if (!map) throw new Error('map instance not ready');
+            const point = map.project([pLng as number, pLat as number]);
+            return { x: point.x, y: point.y };
+        }, [lng, lat] as const);
     }
 
     // Scroll the mouse wheel over the map centre; negative deltaY zooms in.

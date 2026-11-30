@@ -35,6 +35,8 @@ export class DrawTools {
     readonly lineToolbar: Locator;
     readonly snappingSelect: Locator;
     readonly dropMultiple: Locator;
+    readonly lassoToolbar: Locator;
+    readonly layerSelection: Locator;
 
     // Create Event pane (CreateCoreEntity.vue)
     readonly eventPane: Locator;
@@ -144,6 +146,10 @@ export class DrawTools {
         });
         this.snappingSelect = this.lineToolbar.locator('select');
         this.dropMultiple = page.getByTitle('Drop Multiple Points');
+        this.lassoToolbar = page.locator('.cloudtak-panel').filter({
+            has: page.locator('.card-header span.mx-2', { hasText: 'Lasso Select' }),
+        });
+        this.layerSelection = this.lassoToolbar.locator('select');
 
         this.eventPane = this.pane('Create Event');
         this.eventName = this.eventPane.locator('.floating-pane-body input').first();
@@ -330,6 +336,48 @@ export class DrawTools {
         return current();
     }
 
+    // Draw one shape with the matching tool and return its id and the lng/lat of each click.
+    // Line and polygon end with Finish; the rest complete on their last click.
+    async drawShape(
+        map: MapPage,
+        kind: 'point' | 'line' | 'polygon' | 'rectangle' | 'circle' | 'sector',
+        spots: [number, number][] = DrawTools.SHAPE_SPOTS[kind],
+    ): Promise<{ id: string; clicked: [number, number][] }> {
+        const tools = {
+            point: 'Draw Point', line: 'Draw Line', polygon: 'Draw Polygon',
+            rectangle: 'Draw Rectangle', circle: 'Draw Circle', sector: 'Draw Sector',
+        };
+        const seen = /\/cot\/([^/?#]+)/.exec(new URL(this.page.url()).pathname)?.[1];
+        await this.openTool(tools[kind]);
+        const clicked = await this.clickSpots(map, spots);
+        if (kind === 'line' || kind === 'polygon') {
+            await this.finishDrawing.click();
+        }
+        return { id: await this.drawnId(seen ? [seen] : []), clicked };
+    }
+
+    // Drag a handle at lng/lat by dx, dy pixels and return the lng/lat it was dropped on
+    async dragVertex(map: MapPage, from: [number, number], dx: number, dy: number): Promise<[number, number]> {
+        const box = await map.canvas.first().boundingBox();
+        if (!box) throw new Error('map canvas has no bounding box');
+        const start = await map.project(from[0], from[1]);
+        await this.page.mouse.move(box.x + start.x, box.y + start.y);
+        await this.page.mouse.down();
+        await this.page.mouse.move(box.x + start.x + dx, box.y + start.y + dy, { steps: 10 });
+        await this.page.mouse.up();
+        return await map.unproject(start.x + dx, start.y + dy);
+    }
+
+    // Canvas spots for each shape, in the upper-left clear of panes and the toolbar
+    static readonly SHAPE_SPOTS: Record<'point' | 'line' | 'polygon' | 'rectangle' | 'circle' | 'sector', [number, number][]> = {
+        point: [[0.22, 0.25]],
+        line: [[0.22, 0.25], [0.32, 0.22], [0.40, 0.32]],
+        polygon: [[0.22, 0.25], [0.32, 0.22], [0.40, 0.32], [0.30, 0.42]],
+        rectangle: [[0.22, 0.25], [0.32, 0.22], [0.30, 0.42]],
+        circle: [[0.22, 0.25], [0.32, 0.22]],
+        sector: [[0.22, 0.25], [0.32, 0.22], [0.30, 0.42]],
+    };
+
     async openMenu(): Promise<void> {
         await this.page.getByTitle('Geometry Editing').click();
         await expect(this.menuTitle).toBeVisible();
@@ -354,5 +402,59 @@ export class DrawTools {
 
     async coordinatesText(): Promise<string> {
         return (await this.coordDisplay.innerText()).trim();
+    }
+
+    // Create a point with Coordinate Entry. Without coordinates it lands on the map centre;
+    // otherwise coords is a DD string ("lat, lng"). The pane closes and the map flies to the point.
+    async createNamedPoint(name: string, coords?: string): Promise<void> {
+        await this.openCoordinateEntry();
+        await this.nameInput.fill(name);
+        if (coords === undefined) {
+            await this.createPoint.click();
+        } else {
+            // Enter in the coordinate field submits the point
+            await this.setCoordinates(coords);
+            await this.coordInput.press('Enter');
+        }
+        await expect(this.coordPane).toBeHidden();
+    }
+
+    // Page position and lng/lat of a canvas fraction (same fractions as clickSpots)
+    async canvasPoint(map: MapPage, fx: number, fy: number): Promise<{ x: number; y: number; lngLat: [number, number] }> {
+        const box = await map.canvas.first().boundingBox();
+        if (!box) throw new Error('map canvas has no bounding box');
+        const cx = Math.round(box.width * fx);
+        const cy = Math.round(box.height * fy);
+        return { x: box.x + cx, y: box.y + cy, lngLat: await map.unproject(cx, cy) };
+    }
+
+    // Current draw mode from the draw store ('freehand' is the lasso)
+    async drawMode(): Promise<string | undefined> {
+        return await this.page.evaluate(() => {
+            const root = document.querySelector('#app') as (Element & { __vue_app__?: unknown }) | null;
+            const app = root?.__vue_app__ as {
+                config: { globalProperties: { $pinia?: { _s: Map<string, { draw?: { mode?: string } }> } } };
+            } | undefined;
+            return app?.config.globalProperties.$pinia?._s.get('cloudtak')?.draw?.mode;
+        });
+    }
+
+    // Drag a lasso through canvas fractions; releasing the button finishes the shape
+    async dragLasso(map: MapPage, path: [number, number][]): Promise<void> {
+        await expect.poll(() => this.drawMode(), { message: 'the lasso mode should be active' }).toBe('freehand');
+        const points = [];
+        for (const [fx, fy] of path) {
+            points.push(await this.canvasPoint(map, fx, fy));
+        }
+        const [first, ...rest] = points;
+        if (!first) throw new Error('lasso needs a path');
+        // Approach the start so the draw layer sees the pointer before the button goes down
+        await this.page.mouse.move(first.x + 30, first.y + 30);
+        await this.page.mouse.move(first.x, first.y, { steps: 6 });
+        await this.page.mouse.down();
+        for (const point of [...rest, first]) {
+            await this.page.mouse.move(point.x, point.y, { steps: 8 });
+        }
+        await this.page.mouse.up();
     }
 }

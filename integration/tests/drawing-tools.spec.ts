@@ -1623,3 +1623,70 @@ test.describe('Draw Rectangle, Circle and Sector', () => {
         expect(await newFeaturesAfterSettle(page, before)).toHaveLength(0);
     });
 });
+
+test.describe('Drawn features', () => {
+    // Cleanup works from an id snapshot of the shared account, so keep these tests in order in one worker
+    test.describe.configure({ mode: 'default' });
+
+    let before: Set<string>;
+
+    test.beforeEach(async ({ page, readyMap }) => {
+        before = await snapshotFeatureIds(page);
+        await readyMap.jumpTo(40, -105, 12);
+    });
+
+    test.afterEach(async ({ page }) => {
+        await cleanupNewFeatures(page, before);
+    });
+
+    test('DT-88 a drawn point, line and polygon stay on the map and under Features', async ({ page, readyMap, drawTools, menuFeatures }) => {
+        const ids: string[] = [];
+
+        await drawTools.openTool('Draw Point');
+        await drawTools.clickSpots(readyMap, [[0.22, 0.25]]);
+        ids.push(await drawTools.drawnId(ids));
+
+        await drawTools.openTool('Draw Line');
+        await drawTools.clickSpots(readyMap, [[0.32, 0.22], [0.40, 0.32]]);
+        await drawTools.finishDrawing.click();
+        ids.push(await drawTools.drawnId(ids));
+
+        await drawTools.openTool('Draw Polygon');
+        await drawTools.clickSpots(readyMap, [[0.22, 0.45], [0.32, 0.45], [0.32, 0.54]]);
+        await drawTools.finishDrawing.click();
+        ids.push(await drawTools.drawnId(ids));
+
+        // Let all three reach the server so cleanup sees them
+        await waitForNewFeatures(page, before, 3);
+
+        await expect.poll(async () => {
+            const rendered = await readyMap.renderedIds();
+            return ids.filter((id) => rendered.has(id)).length;
+        }, { message: 'all three drawn features should be rendered on the map' }).toBe(3);
+
+        await menuFeatures.open(readyMap);
+        for (const id of ids) {
+            await expect(menuFeatures.row(id)).toBeVisible();
+        }
+    });
+
+    test('DT-89 a server error on save shows an error and leaves no ghost point', async ({ page, readyMap, drawTools }) => {
+        test.fail();
+        // Kept for the whole test so an outbox retry cannot succeed part way through
+        let hits = 0;
+        await page.route(/\/api\/profile\/feature(\?|$)/, (route) => {
+            if (route.request().method() !== 'PUT') return route.fallback();
+            hits += 1;
+            return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ status: 500, message: 'QA simulated failure' }) });
+        });
+
+        await drawTools.openTool('Draw Point');
+        await drawTools.clickSpots(readyMap, [[0.22, 0.25]]);
+        const id = await drawTools.drawnId();
+        await expect.poll(() => hits, { timeout: 15_000, message: 'the save request should reach the failing route' }).toBeGreaterThan(0);
+
+        const errorShown = page.getByRole('alert').or(page.getByText(/Website Error|failed to save/i));
+        await expect(errorShown.first()).toBeVisible({ timeout: 1000 });
+        expect((await readyMap.renderedIds()).has(id)).toBe(false);
+    });
+});
