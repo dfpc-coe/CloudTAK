@@ -188,7 +188,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await resourceConnection(auth) : null;
 
-            const channels = await eventControl.createChannels(connection, requested);
+            const channels = await eventControl.createChannels(auth, connection, requested);
 
             const id = await config.pg.transaction(async (tx) => {
                 const id = await config.models.CoreEntity.generateEvent({
@@ -290,6 +290,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'The Event creator has disabled editing of this Event');
             }
 
+            const shared = await eventControl.fillChannels(auth, connection, event, channels);
+
             if (changed) {
                 const { active, ...columns } = body;
 
@@ -314,7 +316,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
             }
 
-            const shared = await eventControl.fillChannels(event, channels);
             if (shared !== undefined) await setChannels(config.pg, req.params.event, shared);
 
             const updated = await config.models.CoreEntity.augmented_from(req.params.event);

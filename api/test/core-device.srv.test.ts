@@ -414,6 +414,27 @@ test('POST: api/core/device - connection token', async () => {
     }
 });
 
+test('POST: api/core/device - 400 for channels the user is not a member of', async () => {
+    try {
+        const res = await flight.fetch('/api/core/device', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Unknown Channel',
+                type: '10031000001213000000',
+                channels: [7, 99],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('POST: api/core/device - 400 for a user without channels', async () => {
     try {
         const res = await flight.fetch('/api/core/device', {

@@ -158,6 +158,30 @@ test('POST: api/connection/1/layer/1/incoming/mapping - invalid CoreEntity prior
     }
 });
 
+test('POST: api/connection/1/layer/1/incoming/mapping - channels the Connection is not a member of', async () => {
+    try {
+        for (const channels of [[7, 99], { value: [99], update: false }]) {
+            const res = await flight.fetch('/api/connection/1/layer/1/incoming/mapping', {
+                method: 'POST',
+                auth: {
+                    bearer: flight.token.admin,
+                },
+                body: {
+                    schema: 'incident',
+                    destination: LayerMapping_Destination.COREEVENT,
+                    name: 'Bad Channels',
+                    mapping: { channels },
+                },
+            }, false);
+
+            assert.equal(res.status, 400);
+            assert.equal(res.body.message, 'channels contains Channels that do not exist or that the Connection is not a member of: 99');
+        }
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('POST: api/connection/1/layer/1/incoming/mapping - defaults', async () => {
     try {
         const res = await flight.fetch('/api/connection/1/layer/1/incoming/mapping', {

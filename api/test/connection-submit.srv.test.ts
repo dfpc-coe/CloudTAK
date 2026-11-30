@@ -863,6 +863,49 @@ test('POST: api/connection/1/submit - ended as seconds from submission is pushed
     }
 });
 
+test('POST: api/connection/1/submit - 400 for mapped channels the Connection is not a member of', async () => {
+    try {
+        const models = flight.config!.models;
+
+        await models.LayerMapping.generate({
+            layer: 1,
+            schema: 'stale-channels',
+            destination: LayerMapping_Destination.COREEVENT,
+            name: 'Stale Channels',
+            query: null,
+            mapping: {
+                name: '{{title}}',
+                type: '10031000001211000000',
+                channels: [7, 99],
+            },
+        });
+
+        const res = await flight.fetch('/api/connection/1/submit', {
+            method: 'POST',
+            auth: {
+                bearer: layerToken,
+            },
+            body: {
+                type: 'FeatureCollection',
+                schema: 'stale-channels',
+                features: [{
+                    id: 'stale-1',
+                    type: 'Feature',
+                    properties: { metadata: { title: 'Stale' } },
+                    geometry: { type: 'Point', coordinates: [-105, 39] },
+                }],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.events, 0);
+        assert.equal(res.body.errors.length, 1);
+        assert.equal(res.body.errors[0].error, 'channels contains Channels that do not exist or that the Connection is not a member of: 99');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('POST: api/connection/1/submit - update: false fields are only applied when the record is created', async () => {
     try {
         const models = flight.config!.models;

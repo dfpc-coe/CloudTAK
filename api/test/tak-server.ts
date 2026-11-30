@@ -47,6 +47,9 @@ export default class MockTAKServer {
     defaultMartiResponses: boolean;
     defaultWebtakResponses: boolean;
 
+    /** Groups reported by the default Marti group list - inactive so only membership is granted */
+    groups: Array<Record<string, unknown>>;
+
     mockMarti: Array<(request: IncomingMessage, response: ServerResponse) => Promise<boolean>>;
     mockWebtak: Array<(request: IncomingMessage, response: ServerResponse) => Promise<boolean>>;
 
@@ -80,6 +83,10 @@ export default class MockTAKServer {
             marti: 0,
             webtak: 0,
         };
+
+        this.groups = [1, 2, 3, 7, 9, 42].flatMap(bitpos => ['IN', 'OUT'].map(direction => ({
+            name: `Channel ${bitpos}`, direction, created: '2026-01-01', type: 'SYSTEM', bitpos, active: false,
+        })));
 
         this.mockMarti = [];
         this.mockWebtak = [];
@@ -349,7 +356,7 @@ export default class MockTAKServer {
                 return true;
             } else if (request.method === 'GET' && request.url === '/Marti/api/groups/all?useCache=true') {
                 response.setHeader('Content-Type', 'application/json');
-                response.write(JSON.stringify({ version: '3', type: 'com.bbn.marti.remote.groups.Group', data: [] }));
+                response.write(JSON.stringify({ version: '3', type: 'com.bbn.marti.remote.groups.Group', data: this.groups }));
                 response.end();
                 return true;
             } else {

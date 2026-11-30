@@ -9,6 +9,7 @@ import { LayerMapping_Destination } from '../../../common/enums.js';
 import { splitEvent, setChannels, setExternalId, DEFAULT_EXTERNAL_SYSTEM } from '../../../common/models/CoreEntity.js';
 import type { ExternalId } from '../../../common/models/CoreEntity.js';
 import { splitDevice } from '../../../common/models/CoreDevice.js';
+import { ensureMemberChannels } from '../../../common/control/tak-channels.js';
 import { ETLEventAction } from '../../../common/etl-events.js';
 import { notifyCoreEvent } from '../core-event.js';
 import { notifyCoreDevice } from '../core-device.js';
@@ -19,6 +20,8 @@ export interface SubmitOptions {
     createOnly?: Set<string>;
     /** Channels of the Connection - shared with records whose Mapping defines no channels & that are not shared yet */
     inherit?: () => Promise<number[]>;
+    /** Channels the Connection is a member of - mapped channels outside of them are rejected, null skips the check */
+    member?: () => Promise<Set<number> | null>;
 }
 
 // Ending an Event never moves an end time that has already passed
@@ -56,6 +59,7 @@ export default class SubmitControl {
         if (createOnly.has('active') && mapped.ended === undefined) createOnly.add('ended');
 
         const record = this.#record('CoreEvent', connection, feature, { ...columns, geometry }, createOnly);
+        await this.#member(channels, opts);
         const inherited = channels ? [] : await opts.inherit?.() ?? [];
 
         const values = splitEvent(closing ? { ...record.values, ended: sql`Now()` } : record.values);
@@ -86,6 +90,7 @@ export default class SubmitControl {
         // A submission without a geometry keeps the last known location
         const geometry = this.eventGeometry(feature);
         const record = this.#record('CoreDevice', connection, feature, { ...columns, ...(geometry ? { geometry } : {}) }, createOnly);
+        await this.#member(channels, opts);
         const inherited = channels ? [] : await opts.inherit?.() ?? [];
 
         const values = splitDevice(record.values);
@@ -153,6 +158,13 @@ export default class SubmitControl {
         } else {
             await insert.onConflictDoNothing({ target: table.id });
         }
+    }
+
+    async #member(channels: number[] | undefined, opts: SubmitOptions): Promise<void> {
+        if (!channels?.length) return;
+
+        const member = await opts.member?.();
+        if (member) ensureMemberChannels(member, channels, 'the Connection is');
     }
 
     /** Mapped Channels replace the record's, inherited Channels only fill in a record that has none */

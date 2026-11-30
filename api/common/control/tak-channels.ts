@@ -1,3 +1,4 @@
+import Err from '@openaddresses/batch-error';
 import { TAKAPI } from '@tak-ps/node-tak';
 import type Config from '../config.js';
 import type { HubClient } from '../hub/index.js';
@@ -64,4 +65,30 @@ export async function connectionChannels(config: ChannelConfig, connection: { id
     const api = await new TAKServerControl(config).asConnection(connection);
 
     return await activeChannels(api);
+}
+
+/** Every channel bitpos a user is a member of on the TAK Server, active or not */
+export async function userMemberChannels(config: Config, email: string): Promise<Set<number>> {
+    return memberChannels(await new TAKServerControl(config).asUser(email));
+}
+
+/** Every channel bitpos a Connection is a member of on the TAK Server, active or not */
+export async function connectionMemberChannels(config: Config, connection: { auth: { cert: string; key: string } }): Promise<Set<number>> {
+    return memberChannels(await new TAKServerControl(config).asConnection(connection));
+}
+
+async function memberChannels(api: TAKAPI): Promise<Set<number>> {
+    return new Set((await api.Group.list({ useCache: true })).data.map(group => group.bitpos));
+}
+
+/**
+ * Reject channels outside of the member set - a channel that does not exist
+ * on the TAK Server is one nobody is a member of
+ */
+export function ensureMemberChannels(member: Set<number>, channels: number[], who: string): void {
+    const invalid = channels.filter(channel => !member.has(channel));
+
+    if (invalid.length) {
+        throw new Err(400, null, `channels contains Channels that do not exist or that ${who} not a member of: ${invalid.join(', ')}`);
+    }
 }

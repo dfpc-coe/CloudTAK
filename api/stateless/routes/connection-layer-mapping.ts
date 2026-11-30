@@ -10,6 +10,7 @@ import { LayerMapping } from '../../common/schema.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
 import { StandardResponse, LayerMappingResponse } from '../../common/types.js';
 import Mapping from '../../common/mapping.js';
+import { connectionMemberChannels, ensureMemberChannels } from '../../common/control/tak-channels.js';
 import { uniqueViolation } from '../lib/pg-error.js';
 import * as Default from '../lib/limits.js';
 
@@ -60,6 +61,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
 
         return layer;
+    }
+
+    async function ensureChannels(connectionid: number, mapping: Record<string, unknown> | undefined) {
+        // A field is either its value or { value, update }
+        const field = mapping?.channels;
+        const channels = Array.isArray(field) ? field : (field as { value?: unknown } | undefined)?.value;
+        if (!Array.isArray(channels) || !channels.length) return;
+
+        const member = await connectionMemberChannels(config, await config.models.Connection.from(connectionid));
+        ensureMemberChannels(member, channels.map(Number), 'the Connection is');
     }
 
     async function mappingFrom(layerid: number, mappingid: number) {
@@ -146,6 +157,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             validateQuery(req.body.query);
             Mapping.validate(req.body.destination, req.body.mapping ?? {});
+            await ensureChannels(req.params.connectionid, req.body.mapping);
 
             await ensureSingleDefault({
                 layer: req.params.layerid,
@@ -207,6 +219,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             validateQuery(req.body.query);
             Mapping.validate(req.body.destination ?? existing.destination, req.body.mapping ?? existing.mapping);
+            await ensureChannels(req.params.connectionid, req.body.mapping);
 
             await ensureSingleDefault({
                 layer: existing.layer,

@@ -746,6 +746,85 @@ test('POST: api/core/event - connection token', async () => {
     }
 });
 
+test('POST: api/core/event - 400 for channels the user is not a member of', async () => {
+    try {
+        const res = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Unknown Channel',
+                type: '10031000001213000000',
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-104.9903, 39.7392],
+                },
+                channels: [7, 99, 100],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99, 100');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/core/event/:event - 400 for added channels the user is not a member of', async () => {
+    try {
+        const created = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Membership',
+                type: '10031000001213000000',
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-104.9903, 39.7392],
+                },
+                channels: [7],
+            },
+        }, true);
+
+        assert.deepEqual(created.body.channels, [7]);
+
+        const res = await flight.fetch(`/api/core/event/${created.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Renamed',
+                channels: [7, 99],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99');
+
+        // Channels already on the Event are kept even once the requester has left them
+        await setChannels(flight.config!.pg, created.body.id, [99]);
+
+        const kept = await flight.fetch(`/api/core/event/${created.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channels: [7, 99],
+            },
+        }, true);
+
+        assert.equal(kept.body.name, 'Membership');
+        assert.deepEqual(kept.body.channels, [7, 99]);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('POST: api/core/event - 400 for a user without channels', async () => {
     try {
         const res = await flight.fetch('/api/core/event', {

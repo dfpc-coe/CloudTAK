@@ -197,7 +197,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await deviceControl.resourceConnection(auth) : null;
 
-            const channels = await deviceControl.createChannels(connection, requested);
+            const channels = await deviceControl.createChannels(auth, connection, requested);
 
             const id = await config.pg.transaction(async (tx) => {
                 const id = await config.models.CoreDevice.generateDevice({
@@ -280,6 +280,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const { channels: requested, external_id, ...body } = req.body;
 
+            const channels = await deviceControl.fillChannels(auth, connection, device, requested);
+
             if (Object.keys(body).length > 0 || external_id !== undefined) {
                 await config.pg.transaction(async (tx) => {
                     await config.models.CoreDevice.commitDevice(req.params.device, body, tx);
@@ -288,7 +290,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }).catch(uniqueViolation('external_id is already used by another Device of the Connection'));
             }
 
-            const channels = await deviceControl.fillChannels(device, requested);
             if (channels !== undefined) await setChannels(config.pg, req.params.device, channels);
 
             notifyCoreDevice(config, req.params.device);

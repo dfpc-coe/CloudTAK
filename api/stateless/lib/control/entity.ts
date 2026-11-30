@@ -2,7 +2,7 @@ import Err from '@openaddresses/batch-error';
 import { AuthUser, AuthResourceAccess } from '../../../common/auth.js';
 import type { AuthResource } from '../../../common/auth.js';
 import type ConfigStateless from '../../config.js';
-import { userChannels, connectionChannels } from '../../../common/control/tak-channels.js';
+import { userChannels, connectionChannels, userMemberChannels, connectionMemberChannels, ensureMemberChannels } from '../../../common/control/tak-channels.js';
 
 export type EntityKind = 'Event' | 'Device';
 
@@ -103,12 +103,32 @@ export default class EntityControl {
     }
 
     /**
+     * Reject Channels the requester is not a member of on the TAK Server -
+     * a Channel that does not exist is one nobody is a member of
+     */
+    async ensureMember(auth: AuthUser | AuthResource, connection: number | null, channels: number[]): Promise<void> {
+        if (!channels.length) return;
+
+        if (auth instanceof AuthUser) {
+            ensureMemberChannels(await userMemberChannels(this.config, auth.email), channels, 'you are');
+        } else {
+            if (connection === null) throw new Err(400, null, 'channels cannot be validated without a Connection');
+            const member = await connectionMemberChannels(this.config, await this.config.models.Connection.from(connection));
+            ensureMemberChannels(member, channels, 'the Connection is');
+        }
+    }
+
+    /**
      * Channels a new Entity is shared with - a user must choose them, a
      * Connection or Layer token that omits them shares the Entity with the
-     * Channels of its Connection
+     * Channels of its Connection. Chosen Channels must be ones the requester
+     * is a member of
      */
-    async createChannels(connection: number | null, requested: number[] | undefined): Promise<number[]> {
-        if (requested) return requested;
+    async createChannels(auth: AuthUser | AuthResource, connection: number | null, requested: number[] | undefined): Promise<number[]> {
+        if (requested) {
+            await this.ensureMember(auth, connection, requested);
+            return requested;
+        }
 
         if (connection === null) throw new Err(400, null, `channels is required - at least one Channel to share the ${this.kind} with`);
 
@@ -122,10 +142,16 @@ export default class EntityControl {
      * Channels to set on an updated Entity - the requested Channels replace
      * the current ones, and an Entity of a Connection that has none is filled
      * in with the Channels of its Connection so it is never left unshared.
+     * Channels added to the Entity must be ones the requester is a member of.
      * Undefined leaves the Entity's Channels as they are
      */
-    async fillChannels(entity: SharedEntity, requested: number[] | undefined): Promise<number[] | undefined> {
-        if (requested) return requested;
+    async fillChannels(auth: AuthUser | AuthResource, connection: number | null, entity: SharedEntity, requested: number[] | undefined): Promise<number[] | undefined> {
+        if (requested) {
+            const current = new Set((entity.channels || []).map(c => Number(c)));
+            await this.ensureMember(auth, connection, requested.filter(channel => !current.has(channel)));
+            return requested;
+        }
+
         if (entity.channels.length || entity.connection === null) return undefined;
 
         const channels = await this.inheritedChannels(entity.connection);
