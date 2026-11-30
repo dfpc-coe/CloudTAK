@@ -88,11 +88,11 @@ export class MenuMission {
     }
 
     userRow(username: string): Locator {
-        return this.page.locator('.col-lg-12').filter({ hasText: username });
+        return this.page.locator('.mission-user').filter({ hasText: username });
     }
 
-    editUserButton(username: string): Locator {
-        return this.userRow(username).getByTitle('Edit User');
+    userHeader(username: string): Locator {
+        return this.userRow(username).locator('.mission-user-header');
     }
 
     roleSelect(username: string): Locator {

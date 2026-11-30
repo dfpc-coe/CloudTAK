@@ -1010,10 +1010,12 @@ test.describe('Data Sync: multi-user', () => {
             // No Delete icon without MISSION_DELETE.
             await expect(other.mission.deleteButton).toBeHidden();
 
-            // No Edit User pencil without MISSION_SET_ROLE or ownership.
+            // No role or remove controls without MISSION_SET_ROLE or ownership.
             await other.mission.tab('Users').click();
-            await expect(other.page.locator('.col-lg-12').first()).toBeVisible({ timeout: 15_000 });
-            await expect(other.page.getByTitle('Edit User')).toHaveCount(0);
+            await expect(other.page.locator('.mission-user').first()).toBeVisible({ timeout: 15_000 });
+            await other.page.locator('.mission-user-header').first().click();
+            await expect(other.page.locator('.mission-user select.form-select')).toHaveCount(0);
+            await expect(other.page.locator('.mission-user [title="Delete"]')).toHaveCount(0);
         } finally {
             await other.context.close();
         }
@@ -1042,7 +1044,7 @@ test.describe('Data Sync: multi-user', () => {
 
             // Owner promotes the subscriber
             await mission.tab('Users').click();
-            await mission.editUserButton(cloudtakUsername1()).click();
+            await mission.userHeader(cloudtakUsername1()).click();
             await mission.roleSelect(cloudtakUsername1()).selectOption('MISSION_SUBSCRIBER');
 
             // The promotion persists and is effective: writes now succeed
@@ -1086,7 +1088,7 @@ test.describe('Data Sync: multi-user', () => {
 
             // Promote B to Subscriber: writes become accepted.
             await mission.tab('Users').click();
-            await mission.editUserButton(cloudtakUsername1()).click();
+            await mission.userHeader(cloudtakUsername1()).click();
             await mission.roleSelect(cloudtakUsername1()).selectOption('MISSION_SUBSCRIBER');
             await expect.poll(async () => (await apiGetMissionRole(other.page, guid)).type, { timeout: 30_000 })
                 .toBe('MISSION_SUBSCRIBER');
@@ -1094,7 +1096,7 @@ test.describe('Data Sync: multi-user', () => {
 
             // Demote back to Read-Only (the sheet case).
             await remountUsersTab(mission);
-            await mission.editUserButton(cloudtakUsername1()).click();
+            await mission.userHeader(cloudtakUsername1()).click();
             const [roleResponse] = await Promise.all([
                 page.waitForResponse((res) => res.url().includes(`/missions/${guid}/role`) && res.request().method() === 'PUT'),
                 mission.roleSelect(cloudtakUsername1()).selectOption('MISSION_READONLY_SUBSCRIBER'),
@@ -1123,6 +1125,7 @@ test.describe('Data Sync: multi-user', () => {
             await subscribeSecondUser(other, name);
 
             await mission.tab('Users').click();
+            await mission.userHeader(cloudtakUsername1()).click();
             await mission.removeUserButton(cloudtakUsername1()).click();
             await mission.confirmDialog.locator('.btn-danger').click();
             await expect(mission.userRow(cloudtakUsername1())).toHaveCount(0, { timeout: 30_000 });

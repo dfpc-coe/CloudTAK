@@ -43928,7 +43928,7 @@ export interface paths {
                 };
             };
         };
-        /** Change the role of an existing mission subscriber */
+        /** Change the role of an existing mission subscriber. With a username every client of that user is changed, otherwise only the given clientUid. A change that would leave the mission without an owner is refused. */
         put: {
             parameters: {
                 query?: never;
@@ -43943,7 +43943,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         clientUid: string;
-                        username: string;
+                        username?: string;
                         role: "MISSION_OWNER" | "MISSION_SUBSCRIBER" | "MISSION_READONLY_SUBSCRIBER";
                     };
                 };
@@ -45090,7 +45090,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove one or more subscribers from a mission by UID - requires MISSION_SET_ROLE */
+        /** Remove one or more subscribers from a mission by UID - requires MISSION_SET_ROLE. A removal that would leave the mission without an owner is refused. */
         delete: {
             parameters: {
                 query: {

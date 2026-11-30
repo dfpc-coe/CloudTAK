@@ -576,10 +576,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         params: Type.Object({
             guid: Type.String(),
         }),
-        description: 'Change the role of an existing mission subscriber',
+        description: 'Change the role of an existing mission subscriber. With a username every client of that user is changed, otherwise only the given clientUid. A change that would leave the mission without an owner is refused.',
         body: Type.Object({
             clientUid: Type.String(),
-            username: Type.String(),
+            username: Type.Optional(Type.String()),
             role: Type.Enum(MissionSubscriberRole),
         }),
         res: StandardResponse,
@@ -587,6 +587,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const { api, opts } = await missionControl.scoped(req, req.params.guid);
+
+            await missionControl.assertOwnerRemains(api, req.params.guid, [req.body], opts);
 
             await api.Mission.setRole(
                 req.params.guid,
@@ -916,7 +918,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     await schema.delete('/marti/missions/:guid/user', {
         name: 'Delete Mission User',
         group: 'MartiMissions',
-        description: 'Remove one or more subscribers from a mission by UID - requires MISSION_SET_ROLE',
+        description: 'Remove one or more subscribers from a mission by UID - requires MISSION_SET_ROLE. A removal that would leave the mission without an owner is refused.',
         params: Type.Object({
             guid: Type.String(),
         }),
@@ -930,6 +932,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const { api, opts } = await missionControl.scoped(req, req.params.guid);
 
             const uids = Array.isArray(req.query.uid) ? req.query.uid : [req.query.uid];
+
+            await missionControl.assertOwnerRemains(
+                api,
+                req.params.guid,
+                uids.map((clientUid) => ({ clientUid })),
+                opts,
+            );
 
             for (const uid of uids) {
                 await api.Mission.removeUser(req.params.guid, { clientUid: uid }, opts);
