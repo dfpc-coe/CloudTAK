@@ -292,7 +292,7 @@ test('PATCH: api/video/lease/:lease - Publish pushes to TAK Server', async () =>
         );
         assert.equal(
             pushed?.videoConnections[0].feeds[0].url,
-            `srt://media-server:8890?streamid=read:${leasePath}`,
+            `srt://media-server:8890/%3Fstreamid=read:${leasePath}`,
             'SRT feed pushed to TAK Server',
         );
     } catch (err) {
@@ -319,7 +319,7 @@ test('GET: api/video/active - SRT feed resolves to hosted lease', async () => {
     });
 
     try {
-        const url = `srt://media-server:8890?streamid=read:${leasePath}`;
+        const url = `srt://media-server:8890/%3Fstreamid=read:${leasePath}`;
         const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
             method: 'GET',
             auth: {
