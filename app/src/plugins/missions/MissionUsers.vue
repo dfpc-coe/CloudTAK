@@ -175,24 +175,27 @@
                         v-if='canManageRoles && editingUid === sub.clientUid'
                         #expanded
                     >
-                        <div class='d-flex align-items-center gap-2'>
-                            <select
-                                class='form-select form-select-sm'
-                                style='width: auto;'
-                                :value='sub.role.type'
-                                @change='changeRole(sub, ($event.target as HTMLSelectElement).value as MissionRoleType)'
-                            >
-                                <option value='MISSION_OWNER'>
-                                    Owner
-                                </option>
-                                <option value='MISSION_SUBSCRIBER'>
-                                    Subscriber
-                                </option>
-                                <option value='MISSION_READONLY_SUBSCRIBER'>
-                                    Read Only
-                                </option>
-                            </select>
-                        </div>
+                        <select
+                            class='form-select form-select-sm'
+                            style='width: auto;'
+                            :value='sub.role.type'
+                            @change='changeRole(sub, ($event.target as HTMLSelectElement).value as MissionRoleType)'
+                        >
+                            <option
+                                v-for='option of roleOptions'
+                                :key='option.value'
+                                :value='option.value'
+                                :disabled='option.value !== sub.role.type && !!refusals[option.value]'
+                                :title='option.value !== sub.role.type ? refusals[option.value] : undefined'
+                                v-text='option.label'
+                            />
+                        </select>
+                        <div
+                            v-for='note of refusalNotes(sub.role.type)'
+                            :key='note'
+                            class='small text-muted mt-1'
+                            v-text='note'
+                        />
                     </template>
                 </Contact>
             </div>
@@ -207,6 +210,7 @@ import { TablerAlert, TablerBadge, TablerNone, TablerInput, TablerDropdown, Tabl
 import { IconPlus, IconMail, IconChevronDown, IconChevronUp, IconPencil } from '@tabler/icons-vue';
 import type { MissionSubscriptions, Contact as ContactType, MissionInvite, MissionRoleType } from '../../types.ts';
 import Subscription from '../../base/subscription.ts';
+import { roleOptions, roleLabel, roleRefusal } from './roles.ts';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import UserClientSelect from '../../components/CloudTAK/util/UserClientSelect.vue';
@@ -242,6 +246,23 @@ const canManageRoles = computed(() => {
     if (!props.subscription.role) return false;
     return props.subscription.role.type === 'MISSION_OWNER'
         || props.subscription.role.permissions.includes('MISSION_SET_ROLE');
+});
+
+const refusals = computed(() => {
+    const res: Partial<Record<MissionRoleType, string>> = {};
+    for (const option of roleOptions) {
+        res[option.value] = roleRefusal(option.value, {
+            callerRole: props.subscription.role.type,
+            defaultRole: props.subscription.meta.defaultRole?.type,
+            passwordProtected: props.subscription.meta.passwordProtected
+        });
+    }
+    return res;
+});
+
+const inviteRole = computed<MissionRoleType>(() => {
+    if (!refusals.value.MISSION_SUBSCRIBER) return 'MISSION_SUBSCRIBER';
+    return props.subscription.meta.defaultRole?.type || 'MISSION_SUBSCRIBER';
 });
 
 const excludeUids = computed(() => {
@@ -282,13 +303,19 @@ async function inviteUser(selection?: { callsign: string } | ContactType) {
     }
 
     try {
-        await props.subscription.invite(invitee);
+        await props.subscription.invite(invitee, inviteRole.value);
         inviteUsername.value = '';
     } catch (err) {
         inviteError.value = err instanceof Error ? err : new Error(String(err));
     }
 
     await fetchSubscriptions();
+}
+
+function refusalNotes(current: MissionRoleType): string[] {
+    return roleOptions
+        .filter((option) => option.value !== current && refusals.value[option.value])
+        .map((option) => `${option.label}: ${refusals.value[option.value]}`);
 }
 
 function toggleEdit(clientUid: string) {
@@ -323,10 +350,17 @@ async function changeRole(sub: MissionSubscriptions[number], role: MissionRoleTy
 
 async function removeInvite(invite: MissionInvite) {
     if (!invite.invitee) return;
-    await props.subscription.deleteInvite({
-        type: invite.type || 'callsign',
-        invitee: invite.invitee
-    });
+    userError.value = undefined;
+
+    try {
+        await props.subscription.deleteInvite({
+            type: invite.type || 'callsign',
+            invitee: invite.invitee
+        });
+    } catch (err) {
+        userError.value = err instanceof Error ? err : new Error(String(err));
+    }
+
     await fetchSubscriptions();
 }
 
@@ -349,8 +383,8 @@ function toContact(sub: MissionSubscriptions[number]): ContactType {
     return {
         uid: sub.clientUid,
         callsign: sub.username,
-        role: sub.role.type,
-        notes: sub.role.type,
+        role: roleLabel(sub.role.type),
+        notes: roleLabel(sub.role.type),
         team: '',
         takv: '',
         filterGroups: null

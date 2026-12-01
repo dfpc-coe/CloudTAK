@@ -615,7 +615,7 @@ export default class Subscription {
             }
         });
 
-        if (error) throw new Error('Failed to change user role');
+        if (error) throw new Error(error.message || 'Failed to change user role');
 
         await this.refreshRole();
     }
@@ -634,7 +634,7 @@ export default class Subscription {
     }
 
     async deleteInvite(invite: { type: string, invitee: string }): Promise<void> {
-        await server.DELETE('/api/marti/missions/{:guid}/invite', {
+        const { error } = await server.DELETE('/api/marti/missions/{:guid}/invite', {
             params: {
                 path: { ':guid': this.guid },
                 query: {
@@ -644,6 +644,8 @@ export default class Subscription {
             },
             headers: Subscription.headers(this.missiontoken)
         });
+
+        if (error) throw new Error(error.message || 'Failed to revoke invite');
     }
 
     async removeUser(uid: string): Promise<void> {
@@ -655,7 +657,7 @@ export default class Subscription {
             headers: Subscription.headers(this.missiontoken)
         });
 
-        if (error) throw new Error('Failed to remove user');
+        if (error) throw new Error(error.message || 'Failed to remove user');
     }
 
     async subscriptions(): Promise<MissionSubscriptions> {
