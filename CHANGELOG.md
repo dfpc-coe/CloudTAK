@@ -24,6 +24,13 @@
 
 ### Pending Release
 
+### v14.6.1 - 2026-12-01
+
+- :bug: remove video element after stream ends - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2098
+- :rocket: Better video resume if the app is backgrounded and restored
+- :rocket: Use status bar css variable to pad modals - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2095
+- :arrow_up: Update NodeTAK to write fully formed video config to the legacy API - Closes: https://github.com/dfpc-coe/CloudTAK/issues/1347 Closes: github.com/dfpc-coe/CloudTAK/issues/373
+
 ### v14.6.0 - 2026-11-30
 
 - :tada: Support child/parent relationships on profile overlays in the API & Database
