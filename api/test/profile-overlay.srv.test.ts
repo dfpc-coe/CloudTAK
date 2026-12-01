@@ -837,4 +837,48 @@ test('POST/PATCH: api/profile/overlay - parent', async () => {
     }
 });
 
+test('GET: api/profile/overlay - mode & mode_id filters', async () => {
+    const stub = Sinon.stub(S3Client.prototype, 'send').callsFake((command) => {
+        if (command instanceof HeadObjectCommand) return Promise.resolve({});
+        throw new Error(`Unexpected S3 command: ${command.constructor.name}`);
+    });
+
+    try {
+        for (const name of ['filter-a', 'filter-b']) {
+            await flight.fetch('/api/profile/overlay', {
+                method: 'POST',
+                auth: { bearer: flight.token.admin },
+                body: { name, mode: 'profile', mode_id: name, url: `/profile/admin@example.com/${name}.pmtiles` },
+            }, true);
+        }
+
+        const all = await flight.fetch('/api/profile/overlay?mode=profile', {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.ok(all.body.items.length >= 2);
+        assert.ok(all.body.items.every((o: { mode: string }) => o.mode === 'profile'));
+
+        const one = await flight.fetch('/api/profile/overlay?mode=profile&mode_id=filter-b', {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.equal(one.body.total, 1);
+        assert.deepEqual(one.body.items.map((o: { name: string }) => o.name), ['filter-b']);
+
+        const none = await flight.fetch('/api/profile/overlay?mode=mission&mode_id=filter-b', {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.equal(none.body.total, 0);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        stub.restore();
+    }
+});
+
 flight.landing();

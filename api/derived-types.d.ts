@@ -54853,6 +54853,10 @@ export interface paths {
                     order: "asc" | "desc";
                     /** @description No Description */
                     sort: "id" | "name" | "active" | "username" | "created" | "updated" | "pos" | "type" | "frequency" | "iconset" | "opacity" | "visible" | "token" | "styles" | "mode" | "mode_id" | "parent" | "url" | "args" | "enableRLS";
+                    /** @description Only return overlays of the given mode */
+                    mode?: string;
+                    /** @description Only return overlays with the given mode_id */
+                    mode_id?: string;
                 };
                 header?: never;
                 path?: never;

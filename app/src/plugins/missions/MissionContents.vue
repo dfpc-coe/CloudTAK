@@ -299,7 +299,10 @@ async function importFile(name: string, hash: string) {
         body: {
             name: name,
             source: 'Mission',
-            source_id: hash
+            source_id: hash,
+            config: {
+                mission: props.subscription.guid
+            }
         }
     });
     if (res.error) throw new Error(res.error.message);

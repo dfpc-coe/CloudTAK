@@ -12,7 +12,7 @@ import s3client from './s3.ts';
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { pipeline } from 'node:stream/promises';
 import { CoTParser, DataPackage, Iconset, Basemap } from '@tak-ps/node-cot';
-import { createImportResult } from './api.ts';
+import { createImportResult, createMissionOverlay } from './api.ts';
 import { fetch } from '@tak-ps/node-safeurl';
 
 const SHAPEFILE_SIDECAR_EXTENSIONS = new Set(['.dbf', '.prj', '.qix', '.sbn', '.sbx', '.shx']);
@@ -313,6 +313,8 @@ export default class Worker extends EventEmitter {
         );
 
         await transformer.run();
+
+        await createMissionOverlay(this.msg, transformer.asset);
     }
 
     /**

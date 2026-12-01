@@ -12,6 +12,7 @@ import { ProfileOverlay } from '../../common/schema.js';
 import { StandardResponse, ProfileOverlayResponse, BasemapArgs } from '../../common/types.js';
 import ConnectionEvents, { ConnectionEventDataType, ConnectionEventAction } from '../lib/connection-events.js';
 import { sql } from 'drizzle-orm';
+import { Param } from '@openaddresses/batch-generic';
 import * as Default from '../lib/limits.js';
 
 // Upstream documents vary in shape: only `tiles` is required. Response validation strips unlisted keys.
@@ -144,6 +145,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 default: 'pos',
                 enum: Object.keys(ProfileOverlay),
             }),
+            mode: Type.Optional(Type.String({ description: 'Only return overlays of the given mode' })),
+            mode_id: Type.Optional(Type.String({ description: 'Only return overlays with the given mode_id' })),
         }),
         res: Type.Object({
             total: Type.Integer(),
@@ -169,6 +172,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     sort: req.query.sort,
                     where: sql`
                         username = ${user.email}
+                        AND (${Param(req.query.mode)}::TEXT IS NULL OR ${Param(req.query.mode)}::TEXT = mode)
+                        AND (${Param(req.query.mode_id)}::TEXT IS NULL OR ${Param(req.query.mode_id)}::TEXT = mode_id)
                     `,
                 }),
                 config.models.Basemap.count({
