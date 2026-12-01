@@ -8,12 +8,16 @@ import type { WhipPublisherState } from '../components/util/video/WhipPublisher.
 import { populateProtocolUrl, shareUrl, splitCredentials, whipUrl } from '../components/util/video/protocol.ts';
 import { useMapStore } from './map.ts';
 import { useDeviceStore } from './device.ts';
+import { addBackgroundStateListener } from '../utils/capacitor.ts';
 import type { VideoLease } from '../types.ts';
 
 export type LivestreamState = 'idle' | 'starting' | WhipPublisherState;
 export type LivestreamFacing = 'environment' | 'user';
 
 const LEASE_DURATION = 12 * 60 * 60;
+
+// How long a camera may stay muted after a return to the foreground before it is reopened
+const RESUME_MUTED_GRACE = 3000;
 
 function videoConstraints(facing: LivestreamFacing): MediaTrackConstraints {
     return {
@@ -46,6 +50,9 @@ export const useLivestreamStore = defineStore('livestream', () => {
     const started = ref<number | undefined>();
 
     let publisher: WhipPublisher | undefined;
+    let backgrounded = false;
+    let removeBackgroundListener: (() => void) | undefined;
+    let resumeTimer: ReturnType<typeof setTimeout> | undefined;
 
     const supported = computed(() => WhipPublisher.isSupported());
     const active = computed(() => state.value !== 'idle');
@@ -62,6 +69,39 @@ export const useLivestreamStore = defineStore('livestream', () => {
             if (!stream.value?.getTracks().includes(track)) return;
             void stop('The camera was stopped by the device');
         });
+
+        track.addEventListener('unmute', () => {
+            if (stream.value?.getTracks().includes(track)) refreshPreview();
+        });
+    }
+
+    /** A new MediaStream makes previews attach again, a paused video element does not resume on its own */
+    function refreshPreview(): void {
+        if (!stream.value || !active.value) return;
+        stream.value = new MediaStream(stream.value.getTracks());
+    }
+
+    function onBackgroundState(isBackgrounded: boolean): void {
+        const resumed = backgrounded && !isBackgrounded;
+        backgrounded = isBackgrounded;
+
+        if (resumeTimer) clearTimeout(resumeTimer);
+        resumeTimer = undefined;
+
+        if (!resumed || !active.value) return;
+
+        refreshPreview();
+
+        resumeTimer = setTimeout(() => {
+            resumeTimer = undefined;
+
+            const [track] = stream.value?.getVideoTracks() ?? [];
+            if (!track || !track.muted || track.readyState !== 'live') return;
+
+            reopen(facing.value).catch((err) => {
+                console.error('Failed to reopen the camera after resume', err);
+            });
+        }, RESUME_MUTED_GRACE);
     }
 
     async function removeLease(id: number): Promise<void> {
@@ -153,6 +193,13 @@ export const useLivestreamStore = defineStore('livestream', () => {
             await KeepAwake.keepAwake().catch((err) => {
                 console.warn('Failed to keep the screen awake while streaming', err);
             });
+
+            const remove = await addBackgroundStateListener(onBackgroundState);
+            if (active.value) {
+                removeBackgroundListener = remove;
+            } else {
+                remove();
+            }
         } catch (err) {
             await stop(err instanceof Error ? err.message : String(err));
             throw err;
@@ -174,6 +221,12 @@ export const useLivestreamStore = defineStore('livestream', () => {
         publisher?.close();
         publisher = undefined;
 
+        removeBackgroundListener?.();
+        removeBackgroundListener = undefined;
+        backgrounded = false;
+        if (resumeTimer) clearTimeout(resumeTimer);
+        resumeTimer = undefined;
+
         for (const track of stream.value?.getTracks() ?? []) track.stop();
         stream.value = undefined;
 
@@ -191,10 +244,14 @@ export const useLivestreamStore = defineStore('livestream', () => {
 
     /** Switch between the front and back cameras without interrupting the stream */
     async function flip(): Promise<void> {
+        await reopen(facing.value === 'environment' ? 'user' : 'environment');
+    }
+
+    /** Replace the outgoing video with a newly opened camera */
+    async function reopen(next: LivestreamFacing): Promise<void> {
         const current = stream.value;
         if (!current || !active.value) return;
 
-        const next: LivestreamFacing = facing.value === 'environment' ? 'user' : 'environment';
         const audio = current.getAudioTracks();
 
         // Most phones cannot open both cameras at once
@@ -204,6 +261,11 @@ export const useLivestreamStore = defineStore('livestream', () => {
         try {
             const captured = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(next) });
             const [track] = captured.getVideoTracks();
+
+            if (!active.value) {
+                track.stop();
+                return;
+            }
 
             facing.value = next;
             stream.value = new MediaStream([track, ...audio]);

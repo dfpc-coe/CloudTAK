@@ -133,3 +133,25 @@ describe('COT.update sensor changes', () => {
         expect(c.as_derived()).toEqual([]);
     });
 });
+
+describe('COT.update video changes', () => {
+    const video = { url: 'rtsp://example.com:8554/stream' };
+
+    it('drops the video when an update omits it', async () => {
+        const c = cot({ video });
+
+        const properties = full(c, {});
+        delete properties.video;
+        await c.update({ properties });
+
+        expect(c.properties.video).toBeUndefined();
+    });
+
+    it('keeps the video when an update repeats it', async () => {
+        const c = cot({ video });
+
+        await c.update({ properties: full(c, {}) });
+
+        expect(c.properties.video).toEqual(video);
+    });
+});

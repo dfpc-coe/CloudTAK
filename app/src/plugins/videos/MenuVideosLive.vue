@@ -191,6 +191,7 @@ onBeforeUnmount(() => {
 function attach(): void {
     if (!preview.value) return;
     preview.value.srcObject = livestreamStore.stream ?? null;
+    if (livestreamStore.stream) preview.value.play().catch(() => undefined);
 }
 
 async function start(): Promise<void> {
