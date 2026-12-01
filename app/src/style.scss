@@ -229,6 +229,15 @@ html[data-bs-theme='light'] :is(.cloudtak-bg, .cloudtak-header, .cloudtak-accent
  * standalone fallback. Header/footer separators follow from --tblr-border-color.
  * ------------------------------------------------------------------------- */
 
+/* Keep dialogs clear of the native status bar and home indicator */
+.modal {
+    padding-top: var(--status-bar-height, 0px);
+}
+
+.modal:not(.modal-sheet) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 .modal-content {
     --tblr-border-color: var(--cloudtak-surface-border);
     --cloudtak-panel-bg: var(--cloudtak-surface-bg);
