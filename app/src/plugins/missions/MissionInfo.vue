@@ -460,6 +460,7 @@ import type { MissionRoleType, MissionSubscriptions } from '../../types.ts';
 import { useRoute, useRouter } from 'vue-router';
 import { std, stdurl } from '../../std.ts'
 import Subscription from '../../base/subscription.ts';
+import { roleOptions, roleLabel } from './roles.ts';
 import MissionTemplate from '../../base/mission-template.ts';
 import CopyField from '../../components/CloudTAK/util/CopyField.vue';
 import InlineGroupSelect from '../../components/CloudTAK/util/InlineGroupSelect.vue';
@@ -566,17 +567,6 @@ const groupList = computed<string[]>(() => {
     if (!groups) return [];
     return Array.isArray(groups) ? groups : [groups];
 });
-
-const roleOptions: Array<{ value: MissionRoleType; label: string }> = [
-    { value: 'MISSION_OWNER', label: 'Owner' },
-    { value: 'MISSION_SUBSCRIBER', label: 'Subscriber' },
-    { value: 'MISSION_READONLY_SUBSCRIBER', label: 'Read Only' },
-];
-
-function roleLabel(role?: MissionRoleType): string {
-    const option = roleOptions.find((option) => option.value === role);
-    return option ? option.label : 'Unknown';
-}
 
 const defaultRole = computed<MissionRoleType | undefined>(() => {
     return props.subscription.meta.defaultRole?.type;
