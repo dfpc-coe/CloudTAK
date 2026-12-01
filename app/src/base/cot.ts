@@ -345,6 +345,11 @@ export default class COT {
                         delete this._properties.sensor;
                     }
 
+                    // A sender withdraws its stream by omitting the video block
+                    if (this._properties.video && update.properties.video === undefined) {
+                        delete this._properties.video;
+                    }
+
                     Object.assign(this._properties, update.properties);
 
                     if (!isEqual(sensorBefore, this._properties.sensor)) {

@@ -359,6 +359,11 @@ export default class MockTAKServer {
                 response.write(JSON.stringify({ version: '3', type: 'com.bbn.marti.remote.groups.Group', data: this.groups }));
                 response.end();
                 return true;
+            } else if (request.method === 'PUT' && request.url === '/Marti/api/groups/active') {
+                request.resume();
+                response.statusCode = 200;
+                response.end();
+                return true;
             } else {
                 return false;
             }
