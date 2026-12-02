@@ -7,7 +7,7 @@
         />
         <div
             class='row'
-            :class='{ "d-none": file || props.immediate }'
+            :class='{ "d-none": file || props.immediate || props.initial }'
         >
             <div
                 class='col-12 d-flex justify-content-center mb-3'
@@ -86,6 +86,7 @@
 <script setup lang='ts'>
 import { ref, onMounted } from 'vue';
 import { Preferences } from '@capacitor/preferences';
+import type { SharedFile } from '../../utils/share-intake.ts';
 import {
     IconFile
 } from '@tabler/icons-vue';
@@ -107,6 +108,8 @@ interface Props {
     sizeWarning?: boolean;
     /** Open the file picker as soon as the component mounts instead of showing the Upload button */
     immediate?: boolean;
+    /** Upload this natively received file as soon as the component mounts instead of prompting for one */
+    initial?: SharedFile;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -118,7 +121,8 @@ const props = withDefaults(defineProps<Props>(), {
     label: 'Select a file to upload',
     mimetype: '*',
     sizeWarning: false,
-    immediate: false
+    immediate: false,
+    initial: undefined
 });
 
 const emit = defineEmits<{
@@ -131,7 +135,7 @@ const emit = defineEmits<{
 
 const file = ref<{
     name: string;
-    file: File;
+    file: File | SharedFile;
 } | undefined>();
 const progress = ref<number>(0);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -140,7 +144,13 @@ const fileInput = ref<HTMLInputElement | null>(null);
 // treats the picker as user initiated. Dismissing it fires the input's
 // cancel event, which lets the parent close the upload state
 onMounted(() => {
-    if (props.immediate) fileInput.value?.click();
+    if (props.initial) {
+        file.value = { name: props.initial.name, file: props.initial };
+        emit('staged', { name: props.initial.name });
+        upload().catch(() => { /* surfaced through the error event */ });
+    } else if (props.immediate) {
+        fileInput.value?.click();
+    }
 });
 
 /**
@@ -206,6 +216,33 @@ async function upload(opts: {
         });
     }
 
+    const headers = {
+        'X-Requested-With': 'XMLHttpRequest',
+        ...props.headers,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+
+    const source = currentFile.file;
+
+    if (!(source instanceof File)) {
+        try {
+            const responseData = await source.upload({
+                url,
+                method: props.method,
+                headers,
+                onProgress: (percent) => { progress.value = Math.max(1, Math.min(percent, 99)); }
+            });
+
+            progress.value = 100;
+            emit('done', responseData);
+            return responseData;
+        } catch (error) {
+            refresh();
+            emit('error', error instanceof Error ? error : new Error(String(error)));
+            throw error;
+        }
+    }
+
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
 
@@ -248,12 +285,6 @@ async function upload(opts: {
             reject(new Error('Upload cancelled'));
         };
 
-        const headers = {
-            'X-Requested-With': 'XMLHttpRequest',
-            ...props.headers,
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        };
-
         xhr.open(props.method, url.toString());
 
         // Skip Content-Type for FormData so the browser sets the multipart boundary
@@ -266,10 +297,10 @@ async function upload(opts: {
         try {
             if (props.format === 'formdata') {
                 const formData = new FormData();
-                formData.append('file', currentFile.file);
+                formData.append('file', source);
                 xhr.send(formData);
             } else if (props.format === 'raw') {
-                xhr.send(currentFile.file);
+                xhr.send(source);
             } else {
                 throw new Error('Unsupported upload format');
             }
