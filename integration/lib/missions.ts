@@ -105,3 +105,12 @@ export async function apiListMissions(page: Page): Promise<MissionSummary[]> {
     const body = await res.json() as { items?: MissionSummary[]; data?: MissionSummary[] };
     return body.items ?? body.data ?? [];
 }
+
+// Pending invites stored on the mission server-side (GET /api/marti/missions/{guid}/invite)
+export async function apiListMissionInvites(page: Page, guid: string): Promise<unknown[]> {
+    const res = await page.request.get(`${cloudtakUrl()}/api/marti/missions/${encodeURIComponent(guid)}/invite`, {
+        headers: await authHeaders(page),
+    });
+    if (!res.ok()) throw new Error(`Failed to list invites for ${guid}: HTTP ${res.status()}`);
+    return ((await res.json()) as { data?: unknown[] }).data ?? [];
+}

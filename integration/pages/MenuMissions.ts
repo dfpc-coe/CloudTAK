@@ -14,10 +14,12 @@ export class MenuMissions {
     readonly rowNames: Locator;
     readonly noMatch: Locator;
     readonly noSubscribed: Locator;
-    readonly modal: Locator;
+    readonly pane: Locator;
     readonly errorDialog: Locator;
-    readonly modalTitle: Locator;
-    readonly modalClose: Locator;
+    readonly paneTitle: Locator;
+    readonly back: Locator;
+    readonly description: Locator;
+    readonly paneError: Locator;
     readonly searchTemplates: Locator;
     readonly closeTemplateSearch: Locator;
     readonly templateSearchInput: Locator;
@@ -28,7 +30,7 @@ export class MenuMissions {
     readonly passwordToggle: Locator;
     readonly passwordInput: Locator;
     readonly defaultRole: Locator;
-    readonly createMission: Locator;
+    readonly createDataSync: Locator;
 
     constructor(page: Page) {
         this.page = page;
@@ -43,21 +45,23 @@ export class MenuMissions {
         this.rowNames = this.rows.locator('.fw-semibold');
         this.noMatch = page.getByText('No data syncs match your filter');
         this.noSubscribed = page.getByText('No subscribed data syncs');
-        this.modal = page.getByRole('dialog').filter({ has: page.getByText('Create Mission') });
+        this.pane = page.locator('.cloudtak-header').filter({ hasText: 'New Data Sync' }).locator('xpath=..');
         this.errorDialog = page.getByRole('dialog').filter({ hasText: 'Website Error' });
-        this.modalTitle = this.modal.locator('.modal-header').getByText('Create Mission');
-        this.modalClose = this.modal.locator('button.btn-close');
-        this.searchTemplates = this.modal.getByTitle('Search Templates');
-        this.closeTemplateSearch = this.modal.getByTitle('Close Search');
-        this.templateSearchInput = this.modal.getByPlaceholder('Search Templates...');
-        this.templateCards = this.modal.locator('.card');
-        this.channelsFilter = this.modal.getByPlaceholder('Filter Channels...');
-        this.advancedOptions = this.modal.getByText('Advanced Options');
-        this.newKeyword = this.modal.getByTitle('Add keyword');
-        this.passwordToggle = this.modal.locator('.form-switch input[type="checkbox"]');
+        this.paneTitle = this.pane.locator('.cloudtak-header').getByText('New Data Sync', { exact: true });
+        this.back = this.pane.locator('.cloudtak-header').getByTitle('Back');
+        this.description = this.pane.getByPlaceholder('No Description');
+        this.paneError = this.pane.locator('.card-body').filter({ has: page.locator('h3') });
+        this.searchTemplates = this.pane.getByTitle('Search Templates');
+        this.closeTemplateSearch = this.pane.getByTitle('Close Search');
+        this.templateSearchInput = this.pane.getByPlaceholder('Search Templates...');
+        this.templateCards = this.pane.locator('.card');
+        this.channelsFilter = this.pane.getByPlaceholder('Filter Channels...');
+        this.advancedOptions = this.pane.getByText('Advanced Options');
+        this.newKeyword = this.pane.getByTitle('Add keyword');
+        this.passwordToggle = this.pane.locator('.form-switch input[type="checkbox"]');
         this.passwordInput = this.field('Password');
         this.defaultRole = this.field('Default Subscriber Role');
-        this.createMission = this.modal.getByRole('button', { name: 'Create Mission' });
+        this.createDataSync = this.pane.getByRole('button', { name: 'Create Data Sync' });
     }
 
     templateCard(name: string): Locator {
@@ -65,18 +69,19 @@ export class MenuMissions {
     }
 
     channelOption(name: string): Locator {
-        return this.modal.locator('.cursor-pointer').filter({ hasText: name }).first();
+        return this.pane.locator('.cursor-pointer').filter({ hasText: name }).first();
     }
 
     field(label: string): Locator {
-        return this.modal
+        return this.pane
             .locator(`xpath=.//span[text()="${label}"]/ancestor::div[contains(@class, "row")][1]`)
             .locator('input, select');
     }
 
-    async openCreateModal(): Promise<void> {
+    async openCreatePane(): Promise<void> {
         await this.createSync.click();
-        await expect(this.modal).toBeVisible();
+        await expect(this.paneTitle).toBeVisible();
+        await expect(this.createDataSync).toBeVisible();
     }
 
     async templateCardNames(): Promise<string[]> {
