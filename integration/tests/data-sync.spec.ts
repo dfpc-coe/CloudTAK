@@ -698,6 +698,7 @@ test.describe('Data Sync: multi-user', () => {
     });
 
     test('DS-34 inviting a user shows the invite modal on their session', async ({ page, browser }) => {
+        test.fixme(true, 'The second user\'s current session never registers as a TAK client on staging, so the invite cannot be delivered');
         const missions = new MenuMissions(page);
         const mission = new MenuMission(page);
         const name = `QA-TEST-DS-34-${Date.now()}`;
