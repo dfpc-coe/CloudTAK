@@ -641,6 +641,9 @@ export const PluginResponse = createSelectSchema(schemas.Plugin, {
     size: Type.Union([Type.Null(), Type.Integer()]),
     username: Type.Union([Type.Null(), Type.String()]),
     logo: Type.Union([Type.Null(), Type.String()]),
+    cloudtak: Type.Union([Type.Null(), Type.String()], {
+        description: 'Semver range of CloudTAK versions the Plugin supports',
+    }),
 });
 
 export const PluginSettingKey = Type.String({

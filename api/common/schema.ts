@@ -960,6 +960,7 @@ export const Plugin = pgTable('plugin', {
     logo: text(),
     enabled: boolean().notNull().default(false),
     api_version: integer().notNull().default(1),
+    cloudtak: text(),
     version: text(),
     sha256: text(),
     size: integer(),

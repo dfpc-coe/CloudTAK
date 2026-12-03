@@ -1,3 +1,5 @@
+ALTER TABLE "plugin" ADD COLUMN IF NOT EXISTS "cloudtak" text;
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "plugin_setting" (
 	"plugin" uuid NOT NULL,
 	"key" text NOT NULL,

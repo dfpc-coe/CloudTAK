@@ -1,5 +1,5 @@
 {
-  "id": "aa008fed-0662-4d49-8ee5-55828cdab283",
+  "id": "3261c759-a71e-452c-912c-cb224415a4dd",
   "prevId": "b4a7d145-09e9-4d46-9145-13ad0496f082",
   "version": "7",
   "dialect": "postgresql",
@@ -4481,6 +4481,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "cloudtak": {
+          "name": "cloudtak",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "version": {
           "name": "version",

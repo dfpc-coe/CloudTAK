@@ -2,6 +2,8 @@ import * as Vue from 'vue';
 import * as VueRouter from 'vue-router';
 import * as VueTabler from '@tak-ps/vue-tabler';
 import * as MapLibre from 'maplibre-gl';
+import satisfies from 'semver/functions/satisfies';
+import { version } from '../package.json';
 import type { PluginAPI, PluginStatic, PluginInstance, PluginIdentity } from '../plugin.ts';
 import { stdurl, getRuntimeToken } from './std.ts';
 import type { Plugin } from './types.ts';
@@ -50,6 +52,10 @@ export async function installPlugin(id: string, plugin: PluginStatic, identity?:
 export async function loadPlugin(plugin: Plugin): Promise<void> {
     if (instances.has(plugin.id)) return;
     if (!plugin.sha256) throw new Error(`${plugin.name} has no bundle`);
+
+    if (plugin.cloudtak && !satisfies(version, plugin.cloudtak, { includePrerelease: true })) {
+        throw new Error(`${plugin.name} requires CloudTAK ${plugin.cloudtak}, this is ${version}`);
+    }
 
     const mod = await import(/* @vite-ignore */ await pluginUrl(plugin)) as { default?: PluginStatic };
     if (typeof mod.default?.install !== 'function') {

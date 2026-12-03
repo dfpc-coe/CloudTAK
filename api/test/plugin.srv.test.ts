@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import Stream from 'node:stream';
 import zlib from 'node:zlib';
 import tar from 'tar-stream';
 import Sinon from 'sinon';
 import Flight from './flight.js';
 import S3 from '../common/aws/s3.js';
+
+const pkg = JSON.parse(String(fs.readFileSync(new URL('../package.json', import.meta.url)))) as { version: string };
 
 const flight = new Flight();
 
@@ -179,6 +182,12 @@ test('POST: api/plugin/bundle - rejects invalid bundles', async () => {
         },{
             body: await archive([{ name: 'manifest.json', body: manifest({ homepage: 'javascript:alert(1)' }) }, valid[1]]),
             message: 'Invalid manifest.json: /homepage Expected string to match \'^https?://\'',
+        },{
+            body: await archive([{ name: 'manifest.json', body: manifest({ cloudtak: 'latest' }) }, valid[1]]),
+            message: 'Invalid manifest.json: /cloudtak is not a semver range',
+        },{
+            body: await archive([{ name: 'manifest.json', body: manifest({ cloudtak: '>=999.0.0' }) }, valid[1]]),
+            message: `Plugin requires CloudTAK >=999.0.0 but this server is ${pkg.version}`,
         }];
 
         for (const c of cases) {
@@ -205,7 +214,7 @@ test('POST: api/plugin/bundle - creates plugin', async () => {
         stubS3();
         const res = await upload(flight.token.admin, await archive([
             { name: './index.js', body: bundle },
-            { name: './manifest.json', body: manifest() },
+            { name: './manifest.json', body: manifest({ cloudtak: '>=14.0.0' }) },
         ]), 'sample.tgz');
 
         assert.equal(res.status, 200);
@@ -218,6 +227,7 @@ test('POST: api/plugin/bundle - creates plugin', async () => {
         assert.equal(res.body.logo, logo);
         assert.equal(res.body.enabled, false);
         assert.equal(res.body.api_version, 1);
+        assert.equal(res.body.cloudtak, '>=14.0.0');
         assert.equal(res.body.version, '1.0.0');
         assert.equal(res.body.sha256, sha256);
         assert.equal(res.body.size, bundle.length);

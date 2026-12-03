@@ -3,12 +3,16 @@ import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import fs from 'node:fs';
 import tar from 'tar-stream';
+import semver from 'semver';
 import { Busboy } from '@fastify/busboy';
 import Err from '@openaddresses/batch-error';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import * as Default from './limits.js';
+
+const pkg = JSON.parse(String(fs.readFileSync(new URL('../../package.json', import.meta.url)))) as { version: string };
 
 export const PLUGIN_API_VERSION = 1;
 const BUNDLE_MAX_BYTES = 25 * 1024 * 1024;
@@ -52,6 +56,11 @@ export const PluginManifest = Type.Object({
         minimum: 1,
         description: 'Version of the CloudTAK Plugin API the bundle was built against',
     })),
+    cloudtak: Type.Optional(Type.String({
+        minLength: 1,
+        maxLength: 64,
+        description: 'Semver range of CloudTAK versions the Plugin supports, e.g. >=14.7.0',
+    })),
 });
 
 export type PluginBundle = {
@@ -75,6 +84,16 @@ function parseManifest(raw: Buffer): Static<typeof PluginManifest> {
 
     if ((manifest.api_version ?? PLUGIN_API_VERSION) > PLUGIN_API_VERSION) {
         throw new Err(400, null, `Plugin requires API version ${manifest.api_version} but this server supports ${PLUGIN_API_VERSION}`);
+    }
+
+    if (manifest.cloudtak !== undefined) {
+        if (!semver.validRange(manifest.cloudtak)) {
+            throw new Err(400, null, `Invalid ${MANIFEST}: /cloudtak is not a semver range`);
+        }
+
+        if (!semver.satisfies(pkg.version, manifest.cloudtak, { includePrerelease: true })) {
+            throw new Err(400, null, `Plugin requires CloudTAK ${manifest.cloudtak} but this server is ${pkg.version}`);
+        }
     }
 
     return manifest;

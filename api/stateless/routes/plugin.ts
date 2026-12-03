@@ -209,6 +209,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 homepage: manifest.homepage ?? '',
                 logo: manifest.logo ?? null,
                 api_version: manifest.api_version ?? PLUGIN_API_VERSION,
+                cloudtak: manifest.cloudtak ?? null,
                 version: manifest.version,
                 sha256: manifest.sha256,
                 size: index.length,

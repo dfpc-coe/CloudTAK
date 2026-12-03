@@ -25,6 +25,7 @@
 ### Pending Release
 
 - :rocket: Per Plugin server side settings storage, exposed to bundles as `api.settings` - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2096
+- :rocket: Plugin manifests can declare the CloudTAK versions they support as a semver range in `cloudtak`, checked on upload and before a bundle is loaded
 - :rocket: Share `maplibre-gl` with runtime plugin bundles so they can register custom protocols - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2084
 
 ### v14.6.1 - 2026-12-01
