@@ -383,6 +383,200 @@ test('POST: api/plugin/bundle - new version replaces old', async () => {
     }
 });
 
+test('PUT: api/plugin/:plugin/settings/:key - requires admin', async () => {
+    const res = await flight.fetch(`/api/plugin/${id}/settings/favorites`, {
+        method: 'PUT',
+        auth: { bearer: flight.token.user },
+        body: { value: [] },
+    }, false);
+
+    assert.equal(res.status, 401);
+});
+
+test('PUT: api/plugin/:plugin/settings/:key', async () => {
+    const values: Record<string, unknown> = {
+        favorites: { icons: ['a-f-G', 'a-h-G'] },
+        string: '123',
+        number: 123,
+        'null': null,
+        'bool.flag': false,
+    };
+
+    for (const [key, value] of Object.entries(values)) {
+        const res = await flight.fetch(`/api/plugin/${id}/settings/${key}`, {
+            method: 'PUT',
+            auth: { bearer: flight.token.admin },
+            body: { value },
+        }, true);
+
+        assert.equal(res.body.key, key);
+        assert.deepStrictEqual(res.body.value, value);
+        assert.equal(res.body.size, Buffer.byteLength(JSON.stringify(value)));
+        assert.equal(res.body.username, 'admin@example.com');
+
+        const get = await flight.fetch(`/api/plugin/${id}/settings/${key}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+
+        assert.deepStrictEqual(get.body.value, value);
+    }
+
+    const replaced = await flight.fetch(`/api/plugin/${id}/settings/favorites`, {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { value: ['a-f-G'] },
+    }, true);
+
+    assert.deepStrictEqual(replaced.body.value, ['a-f-G']);
+});
+
+test('PUT: api/plugin/:plugin/settings/:key - invalid', async () => {
+    const missing = await flight.fetch(`/api/plugin/${id}/settings/missing`, {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: {},
+    }, false);
+
+    assert.equal(missing.status, 400);
+
+    const key = await flight.fetch(`/api/plugin/${id}/settings/${encodeURIComponent('bad key')}`, {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { value: 1 },
+    }, false);
+
+    assert.equal(key.status, 400);
+});
+
+test('PUT: api/plugin/:plugin/settings/:key - limits', async () => {
+    const big = await flight.fetch(`/api/plugin/${id}/settings/big`, {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { value: 'x'.repeat(1024 * 1024) },
+    }, false);
+
+    assert.equal(big.status, 400);
+    assert.equal(big.body.message, 'Value is 1048578 bytes, the limit is 1048576 bytes');
+
+    const chunk = 'x'.repeat(1024 * 1024 - 2);
+
+    for (let i = 0; i < 4; i++) {
+        await flight.fetch(`/api/plugin/${id}/settings/chunk-${i}`, {
+            method: 'PUT',
+            auth: { bearer: flight.token.admin },
+            body: { value: chunk },
+        }, true);
+    }
+
+    const full = await flight.fetch(`/api/plugin/${id}/settings/chunk-4`, {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { value: chunk },
+    }, false);
+
+    assert.equal(full.status, 400);
+    assert.match(full.body.message, /the limit is 5242880 bytes$/);
+
+    await flight.fetch(`/api/plugin/${id}/settings/chunk-0`, {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { value: chunk },
+    }, true);
+
+    for (let i = 0; i < 4; i++) {
+        await flight.fetch(`/api/plugin/${id}/settings/chunk-${i}`, {
+            method: 'DELETE',
+            auth: { bearer: flight.token.admin },
+        }, true);
+    }
+});
+
+test('GET: api/plugin/:plugin/settings', async () => {
+    const res = await flight.fetch(`/api/plugin/${id}/settings`, {
+        method: 'GET',
+        auth: { bearer: flight.token.user },
+    }, true);
+
+    assert.equal(res.body.total, 5);
+    assert.equal(res.body.limit, 5 * 1024 * 1024);
+    assert.deepEqual(res.body.items.map((item: { key: string }) => item.key), ['bool.flag', 'favorites', 'null', 'number', 'string']);
+    assert.equal(res.body.size, res.body.items.reduce((size: number, item: { size: number }) => size + item.size, 0));
+    assert.equal('value' in res.body.items[0], false);
+});
+
+test('DELETE: api/plugin/:plugin/settings/:key', async () => {
+    const denied = await flight.fetch(`/api/plugin/${id}/settings/number`, {
+        method: 'DELETE',
+        auth: { bearer: flight.token.user },
+    }, false);
+
+    assert.equal(denied.status, 401);
+
+    const res = await flight.fetch(`/api/plugin/${id}/settings/number`, {
+        method: 'DELETE',
+        auth: { bearer: flight.token.admin },
+    }, true);
+
+    assert.deepEqual(res.body, { status: 200, message: 'Plugin Setting Deleted' });
+
+    for (const method of ['GET', 'DELETE']) {
+        const gone = await flight.fetch(`/api/plugin/${id}/settings/number`, {
+            method,
+            auth: { bearer: flight.token.admin },
+        }, false);
+
+        assert.equal(gone.status, 404);
+    }
+});
+
+test('POST: api/plugin/bundle - new version keeps settings', async () => {
+    try {
+        stubS3();
+
+        const next = Buffer.from('export default { install() { return { enable() {}, disable() {} }; } }; // 3');
+
+        const res = await upload(flight.token.admin, await archive([
+            { name: 'manifest.json', body: manifest({ version: '3.0.0', sha256: createHash('sha256').update(next).digest('hex') }) },
+            { name: 'index.js', body: next },
+        ]));
+
+        assert.equal(res.status, 200);
+        assert.equal(res.body.id, id);
+
+        const list = await flight.fetch(`/api/plugin/${id}/settings`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.deepEqual(list.body.items.map((item: { key: string }) => item.key), ['bool.flag', 'favorites', 'null', 'string']);
+    } finally {
+        Sinon.restore();
+    }
+});
+
+test('GET: api/plugin/:plugin/settings - disabled hidden from users', async () => {
+    await flight.fetch(`/api/plugin/${id}`, {
+        method: 'PATCH',
+        auth: { bearer: flight.token.admin },
+        body: { enabled: false },
+    }, true);
+
+    const user = await flight.fetch(`/api/plugin/${id}/settings/favorites`, {
+        method: 'GET',
+        auth: { bearer: flight.token.user },
+    }, false);
+
+    assert.equal(user.status, 404);
+
+    const admin = await flight.fetch(`/api/plugin/${id}/settings/favorites`, {
+        method: 'GET',
+        auth: { bearer: flight.token.admin },
+    }, true);
+
+    assert.deepStrictEqual(admin.body.value, ['a-f-G']);
+});
+
 test('DELETE: api/plugin/:plugin', async () => {
     try {
         stubS3();
@@ -408,6 +602,29 @@ test('DELETE: api/plugin/:plugin', async () => {
         }, true);
 
         assert.equal(list.body.total, 0);
+    } finally {
+        Sinon.restore();
+    }
+});
+
+test('DELETE: api/plugin/:plugin - removes settings', async () => {
+    try {
+        stubS3();
+
+        const res = await upload(flight.token.admin, await archive([
+            { name: 'manifest.json', body: manifest() },
+            { name: 'index.js', body: bundle },
+        ]));
+
+        assert.equal(res.status, 200);
+        assert.notEqual(res.body.id, id);
+
+        const list = await flight.fetch(`/api/plugin/${res.body.id}/settings`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.deepEqual(list.body, { total: 0, size: 0, limit: 5 * 1024 * 1024, items: [] });
     } finally {
         Sinon.restore();
     }

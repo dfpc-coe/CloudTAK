@@ -1,7 +1,8 @@
 import * as Vue from 'vue';
 import * as VueRouter from 'vue-router';
 import * as VueTabler from '@tak-ps/vue-tabler';
-import type { PluginAPI, PluginStatic, PluginInstance } from '../plugin.ts';
+import * as MapLibre from 'maplibre-gl';
+import type { PluginAPI, PluginStatic, PluginInstance, PluginIdentity } from '../plugin.ts';
 import { stdurl, getRuntimeToken } from './std.ts';
 import type { Plugin } from './types.ts';
 import { pluginUrl, listStoredPlugins, removeStoredPlugin } from './utils/plugin-store.ts';
@@ -22,7 +23,8 @@ export function initPluginLoader(app: Vue.App, api: PluginAPI): void {
         __CLOUDTAK__: {
             'vue': Vue,
             'vue-router': VueRouter,
-            '@tak-ps/vue-tabler': VueTabler
+            '@tak-ps/vue-tabler': VueTabler,
+            'maplibre-gl': MapLibre
         }
     });
 }
@@ -36,10 +38,10 @@ export async function setPluginsEnabled(state: boolean): Promise<void> {
     }
 }
 
-export async function installPlugin(id: string, plugin: PluginStatic): Promise<void> {
+export async function installPlugin(id: string, plugin: PluginStatic, identity?: PluginIdentity): Promise<void> {
     if (!host) throw new Error('Plugin loader is not initialised');
 
-    const instance = await plugin.install(host.app, host.api);
+    const instance = await plugin.install(host.app, identity ? host.api.scoped(identity) : host.api);
     if (enabled) await instance.enable();
 
     instances.set(id, instance);
@@ -54,7 +56,7 @@ export async function loadPlugin(plugin: Plugin): Promise<void> {
         throw new Error(`${plugin.name} does not export a CloudTAK plugin`);
     }
 
-    await installPlugin(plugin.id, mod.default);
+    await installPlugin(plugin.id, mod.default, plugin);
     loadedPlugins.add(plugin.id);
 }
 

@@ -1449,6 +1449,26 @@
         "query": true,
         "res": false
     },
+    "GET /plugin/:plugin/settings": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /plugin/:plugin/settings/:key": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "PUT /plugin/:plugin/settings/:key": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "DELETE /plugin/:plugin/settings/:key": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
     "GET /profile/asset": {
         "body": false,
         "query": true,

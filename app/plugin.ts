@@ -11,12 +11,12 @@ import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
-import type { Profile } from './src/types.ts';
+import type { Profile, PluginSettingList } from './src/types.ts';
 import type { HistoryPopupRenderer, HistoryPointStyler, HistoryPointStyle } from './src/stores/modules/history.ts';
 import { liveQuery } from 'dexie';
 import { from, type Observable } from 'rxjs';
 import * as mapgl from 'maplibre-gl';
-import { std, stdurl } from './src/std.ts';
+import { std, stdurl, server } from './src/std.ts';
 import { hasPath } from './src/router.ts';
 
 const FloatingGeneric = defineAsyncComponent(() => import('./src/components/CloudTAK/util/FloatingGeneric.vue'));
@@ -29,6 +29,7 @@ export type { DBFeatureHistory };
 export type { FeatureHistory_ListOptions };
 export type { HistoryPopupRenderer, HistoryPointStyler, HistoryPointStyle };
 export type { Profile };
+export type { PluginSettingList };
 export { FeatureHistorySource };
 
 /** Time window for CoT history queries - TAK Server answers at most 24 hours */
@@ -67,6 +68,12 @@ export interface FloatingPane {
     x: number;
     y: number;
 }
+
+/** The server's record of a plugin installed as a bundle */
+export type PluginIdentity = {
+    id: string;
+    name: string;
+};
 
 export interface PluginInstance {
     /**
@@ -109,6 +116,11 @@ export class PluginAPI {
      * The Pinia Store instance
      */
     pinia: Pinia;
+    /**
+     * The server's record of the plugin this API was handed to. Only set for
+     * plugins installed on the server as a bundle
+     */
+    plugin?: PluginIdentity;
 
     /**
      * @param app The Vue App instance
@@ -123,6 +135,17 @@ export class PluginAPI {
         this.app = app;
         this.router = router;
         this.pinia = pinia;
+    }
+
+    /**
+     * The same API bound to one plugin, so calls that are namespaced per
+     * plugin - such as `settings` - know which plugin is asking
+     * @param plugin The server's record of the plugin
+     */
+    scoped(plugin: PluginIdentity): PluginAPI {
+        const api = Object.create(this) as PluginAPI;
+        api.plugin = { id: plugin.id, name: plugin.name };
+        return api;
     }
 
     /**
@@ -597,6 +620,70 @@ export class PluginAPI {
                     profile[entry.key] = entry.value;
                 }
                 return profile as Partial<Profile>;
+            }
+        }
+    }
+
+    /**
+     * JSON values the plugin keeps on the server and shares with every user.
+     * Any signed-in user can read them, only System Administrators can write
+     * or delete. A value is limited to 1 MB and a plugin to 5 MB in total.
+     * Settings are kept when a new version of the plugin is uploaded and
+     * removed when the plugin is deleted from the server
+     */
+    get settings() {
+        const plugin = this.plugin;
+        if (!plugin) throw new Error('Settings are only available to plugins installed on the server');
+
+        return {
+            /**
+             * The keys the plugin has stored, without their values
+             */
+            list: async (): Promise<PluginSettingList> => {
+                const res = await server.GET('/api/plugin/{:plugin}/settings', {
+                    params: { path: { ':plugin': plugin.id } },
+                });
+
+                if (res.error) throw new Error(res.error.message);
+                return res.data;
+            },
+            /**
+             * Read a value
+             * @param key The setting key
+             * @returns the value, or undefined when the key has not been set
+             */
+            get: async <T = unknown>(key: string): Promise<T | undefined> => {
+                const res = await server.GET('/api/plugin/{:plugin}/settings/{:key}', {
+                    params: { path: { ':plugin': plugin.id, ':key': key } },
+                });
+
+                if (res.response.status === 404) return undefined;
+                if (res.error) throw new Error(res.error.message);
+                return res.data.value as T;
+            },
+            /**
+             * Create or replace a value
+             * @param key   The setting key - letters, digits and `. _ : -`
+             * @param value Any JSON value
+             */
+            set: async (key: string, value: unknown): Promise<void> => {
+                const res = await server.PUT('/api/plugin/{:plugin}/settings/{:key}', {
+                    params: { path: { ':plugin': plugin.id, ':key': key } },
+                    body: { value },
+                });
+
+                if (res.error) throw new Error(res.error.message);
+            },
+            /**
+             * Delete a value. Deleting a key that is not set is not an error
+             * @param key The setting key
+             */
+            delete: async (key: string): Promise<void> => {
+                const res = await server.DELETE('/api/plugin/{:plugin}/settings/{:key}', {
+                    params: { path: { ':plugin': plugin.id, ':key': key } },
+                });
+
+                if (res.error && res.response.status !== 404) throw new Error(res.error.message);
             }
         }
     }

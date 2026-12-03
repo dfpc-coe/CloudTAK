@@ -965,3 +965,15 @@ export const Plugin = pgTable('plugin', {
     size: integer(),
     username: text().references(() => Profile.username, { onDelete: 'set null' }),
 });
+
+export const PluginSetting = pgTable('plugin_setting', {
+    plugin: uuid().notNull().references(() => Plugin.id, { onDelete: 'cascade' }),
+    key: text().notNull(),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    value: jsonb().$type<unknown>().notNull(),
+    size: integer().notNull(),
+    username: text().references(() => Profile.username, { onDelete: 'set null' }),
+}, (table) => ({
+    pk: primaryKey({ columns: [table.plugin, table.key] }),
+}));

@@ -643,6 +643,28 @@ export const PluginResponse = createSelectSchema(schemas.Plugin, {
     logo: Type.Union([Type.Null(), Type.String()]),
 });
 
+export const PluginSettingKey = Type.String({
+    minLength: 1,
+    maxLength: 128,
+    pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]*$',
+    description: 'Key of the Plugin Setting',
+});
+
+export const PluginSettingSummary = Type.Object({
+    key: Type.String(),
+    created: Type.String(),
+    updated: Type.String(),
+    size: Type.Integer({ description: 'Size of the JSON encoded value in bytes' }),
+    username: Type.Union([Type.Null(), Type.String()]),
+});
+
+export const PluginSettingResponse = Type.Composite([
+    PluginSettingSummary,
+    Type.Object({
+        value: Type.Unknown({ description: 'Any JSON value' }),
+    }),
+]);
+
 /** Query params appended to tile and TileJSON requests, e.g. slope classes as repeatable `layer` values */
 export const BasemapArgs = Type.Record(
     Type.String({ minLength: 1 }),
