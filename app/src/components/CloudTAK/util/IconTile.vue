@@ -8,6 +8,7 @@
             <img
                 :src='src'
                 :alt='icon.path'
+                class='cloudtak-icon-halo'
                 width='24'
                 height='24'
                 draggable='false'
@@ -72,6 +73,7 @@ defineProps<{
     width: 40px;
     height: 40px;
     overflow: hidden;
+    --cloudtak-icon-halo: rgba(255, 255, 255, 0.85);
     background: rgb(30, 41, 59);
     border: 1px solid var(--tblr-border-color);
     border-radius: 6px;

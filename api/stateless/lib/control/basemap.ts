@@ -226,7 +226,7 @@ export default class BasemapControl {
 
             return {
                 ...tilejson,
-                style: await layer.style(),
+                ...await layer.style(tilejson.name),
             };
         }
 

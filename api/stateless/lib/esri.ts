@@ -1,7 +1,7 @@
 import Err from '@openaddresses/batch-error';
 import EsriDump from 'esri-dump';
 import { Static, Type } from '@sinclair/typebox';
-import { BasemapStyle, TileJSON } from '../../common/types.js';
+import { BasemapStyle, BasemapImportIconset, TileJSON } from '../../common/types.js';
 import { Basemap_Format, Basemap_Type, Basemap_Scheme } from '../../common/enums.js';
 import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
 import { ESRILayerList } from './esri/types.js';
@@ -10,7 +10,10 @@ import {
     DefaultLayerLines,
     DefaultLayerPolys,
 } from './esri/layer.js';
+import { esriIconset } from './esri/iconset.js';
 import { stringify } from '../../common/stringify.js';
+
+const SPRITE_MAX_BYTES = 1024 * 1024;
 
 type EsriErrorResponse = { message: string; details?: unknown };
 
@@ -510,13 +513,33 @@ class EsriProxyLayer {
     }
 
     /**
-     * MapLibre Style generated from the layer's ESRI drawingInfo
+     * MapLibre Style generated from the layer's ESRI drawingInfo,
+     * alongside an Iconset of the images the style draws with
      */
-    async style(): Promise<Static<typeof BasemapStyle>> {
+    async style(name: string): Promise<{
+        style: Static<typeof BasemapStyle>;
+        iconset?: Static<typeof BasemapImportIconset>;
+    }> {
         const esri = await this.#dump();
 
-        return await esri.stylejson({
+        const style = await esri.stylejson({
             fontstack: () => ['Open Sans Bold'],
+        });
+
+        return await esriIconset(style, {
+            name,
+            load: async (url) => {
+                const res = await fetch(url, {
+                    headers: this.esri.standardHeaderObject(),
+                });
+
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+                const image = Buffer.from(await res.arrayBuffer());
+                if (image.length > SPRITE_MAX_BYTES) throw new Error('image is too large');
+
+                return image;
+            },
         });
     }
 

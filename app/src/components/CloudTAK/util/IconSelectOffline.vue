@@ -10,6 +10,7 @@
             <img
                 v-if='selected'
                 :src='selectedUrl'
+                class='cloudtak-icon-halo'
                 style='width: 24px; height: 24px; object-fit: contain;'
             >
             <IconPhotoSearch
