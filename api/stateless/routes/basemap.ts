@@ -10,16 +10,18 @@ import Schema from '@openaddresses/batch-schema';
 import { validateTemplate, renderTemplate } from '../../common/style.js';
 import { Geometry, BBox } from 'geojson';
 import { Static, Type } from '@sinclair/typebox';
-import { StandardResponse, BasemapArgs, MultiGeoJSONFeature, MultiGeoJSONFeatureCollection, AugmentedBasemapResponse, AugmentedBasemapWithChildrenResponse, OptionalTileJSON, BasemapImportRequest } from '../../common/types.js';
+import { StandardResponse, BasemapArgs, MultiGeoJSONFeature, MultiGeoJSONFeatureCollection, AugmentedBasemapResponse, AugmentedBasemapWithChildrenResponse, OptionalTileJSON, BasemapImportRequest, BasemapImportIconset } from '../../common/types.js';
 import { BasemapCollection } from '../../common/models/Basemap.js';
 import { Basemap as BasemapParser, Feature } from '@tak-ps/node-cot';
 import { Basemap } from '../../common/schema.js';
 import { Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type, Basemap_FeatureAction, AllBoolean, AllBooleanCast, BasemapTerrain_Encoding } from '../../common/enums.js';
 import BasemapControl from '../lib/control/basemap.js';
+import IconsetControl from '../../common/control/iconset.js';
 import * as Default from '../lib/limits.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const basemapControl = new BasemapControl(config);
+    const iconsetControl = new IconsetControl(config);
 
     await schema.put('/basemap', {
         name: 'Import Basemaps',
@@ -209,7 +211,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
             styles: Type.Optional(Type.Array(Type.Unknown())),
             title: Type.Optional(Type.String()),
-            iconset: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+            iconset: Type.Optional(Type.Union([Type.Null(), Type.String(), BasemapImportIconset], {
+                description: 'UID of an existing Iconset, or an Iconset with its Icons to create alongside the Basemap',
+            })),
             tilejson: Type.Optional(Type.String()),
             args: Type.Optional(BasemapArgs),
         }),
@@ -258,12 +262,29 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             }
 
-            let basemap = await config.models.Basemap.generate({
-                ...req.body,
-                collection,
-                bounds,
-                username,
-            });
+            const { iconset, ...body } = req.body;
+
+            if (iconset && typeof iconset === 'object' && req.body.type !== Basemap_Type.VECTOR) {
+                throw new Err(400, null, 'An Iconset can only be created alongside a Vector basemap');
+            }
+
+            const iconsetUid = iconset && typeof iconset === 'object'
+                ? await basemapControl.createIconset(iconset, username)
+                : iconset;
+
+            let basemap;
+            try {
+                basemap = await config.models.Basemap.generate({
+                    ...body,
+                    iconset: iconsetUid,
+                    collection,
+                    bounds,
+                    username,
+                });
+            } catch (err) {
+                if (iconset && typeof iconset === 'object') await iconsetControl.delete(iconset.uid);
+                throw err;
+            }
 
             if (req.body.sharing_enabled) {
                 basemap = await config.models.Basemap.commit(basemap.id, {

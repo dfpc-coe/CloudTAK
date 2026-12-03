@@ -105,6 +105,7 @@ import {
     blankEditing,
     resolveMode,
     toBasemapBody,
+    toBasemapCreateBody,
     validateEditing,
 } from '../../plugins/basemaps/modes.ts';
 import type { BasemapErrors, BasemapImported, BasemapScope } from '../../plugins/basemaps/modes.ts';
@@ -202,7 +203,7 @@ async function saveOverlay(): Promise<void> {
         } else {
             const res = await server.POST('/api/basemap', {
                 params: { query },
-                body,
+                body: toBasemapCreateBody(editing.value, protocol, scope.value),
             });
             if (res.error) throw new Error(res.error.message);
 

@@ -9,12 +9,13 @@ import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import type ConfigStateless from '../../config.js';
 import { AuthUser, AuthResource, AuthUserAccess } from '../../../common/auth.js';
 import { toEnum, Basemap_Format, Basemap_Type, BasemapTerrain_Encoding } from '../../../common/enums.js';
-import { OptionalTileJSON, BasemapImportAuth } from '../../../common/types.js';
+import { OptionalTileJSON, BasemapImportAuth, BasemapImportIconset } from '../../../common/types.js';
 import type { BasemapFilter, BasemapListRow } from '../../../common/models/Basemap.js';
 import { fromProtocol } from '../factory-basemap.js';
 import { EsriBase, EsriProxyLayer } from '../esri.js';
 import { isWMTSCapabilities, isWMSCapabilities, parseWMTSCapabilities } from '../wmts.js';
 import { isEsriLayerURL } from '../tilejson.js';
+import Sprites from '../sprites.js';
 import * as Default from '../limits.js';
 
 export default class BasemapControl {
@@ -128,6 +129,53 @@ export default class BasemapControl {
 
     sharingToken(basemapid: number): string {
         return `etl.${jwt.sign({ id: basemapid, access: 'basemap', internal: true, t: +new Date() }, this.config.SigningSecret)}`;
+    }
+
+    /** Persist an Iconset returned by an import alongside its Icons, returning the Iconset UID */
+    async createIconset(
+        iconset: Static<typeof BasemapImportIconset>,
+        username: string | null,
+    ): Promise<string> {
+        if (await this.config.models.Iconset.exists(iconset.uid)) {
+            throw new Err(400, null, `Iconset ${iconset.uid} already exists`);
+        }
+
+        const icons = [];
+        for (const icon of iconset.icons) {
+            try {
+                await Sprites.validate({
+                    name: `${icon.name}${icon.format}`,
+                    data: icon.data,
+                });
+            } catch (err) {
+                if (err instanceof Err) throw err;
+                throw new Err(400, err instanceof Error ? err : new Error(String(err)), `Icon ${icon.name}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+
+            icons.push({
+                name: icon.name,
+                format: icon.format.toLowerCase(),
+                iconset: iconset.uid,
+                path: `${iconset.uid}/${icon.name}`,
+                data: icon.data,
+                type2525b: icon.type2525b,
+            });
+        }
+
+        await this.config.models.Iconset.generate({
+            uid: iconset.uid,
+            version: iconset.version,
+            name: iconset.name,
+            skip_resize: iconset.skip_resize,
+            username,
+        });
+
+        if (icons.length) {
+            await this.config.models.Icon.generate(icons);
+            await Sprites.regen(this.config, iconset.uid);
+        }
+
+        return iconset.uid;
     }
 
     /** An ArcGIS MapServer layer is Vector if it reports a geometry type */

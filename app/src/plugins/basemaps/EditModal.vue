@@ -99,6 +99,7 @@ import { server, std, stdurl } from '../../std.ts';
 import { fetchBasemapTileJSON } from '../../utils/tilejson.ts';
 import type { TileJSON } from '../../types.ts';
 import ProfileConfig from '../../base/profile.ts';
+import Icon from '../../base/icon.ts';
 import BasemapTypeSelector from './TypeSelector.vue';
 import {
     BasemapModes,
@@ -106,6 +107,7 @@ import {
     blankEditing,
     resolveMode,
     toBasemapBody,
+    toBasemapCreateBody,
     validateEditing,
 } from './modes.ts';
 import type { BasemapErrors, BasemapImported, BasemapScope } from './modes.ts';
@@ -230,9 +232,13 @@ async function save(): Promise<void> {
 
             if (res.error) throw new Error(res.error.message);
         } else {
-            const res = await server.POST('/api/basemap', { body });
+            const res = await server.POST('/api/basemap', {
+                body: toBasemapCreateBody(editing.value, protocol, scope.value),
+            });
 
             if (res.error) throw new Error(res.error.message);
+
+            if (res.data.iconset) await Icon.addIconset(res.data.iconset);
         }
 
         emit('close');

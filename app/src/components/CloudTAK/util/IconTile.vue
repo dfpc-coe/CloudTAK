@@ -26,7 +26,7 @@ import IconCache from '../../../base/icon.ts';
 import type { DBIcon } from '../../../database.ts';
 
 defineProps<{
-    icon: DBIcon;
+    icon: Pick<DBIcon, 'path'>;
     src: string;
 }>();
 </script>

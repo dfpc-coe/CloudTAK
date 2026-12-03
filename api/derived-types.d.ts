@@ -966,7 +966,21 @@ export interface paths {
                         center?: number[];
                         styles?: unknown[];
                         title?: string;
-                        iconset?: null | string;
+                        /** @description UID of an existing Iconset, or an Iconset with its Icons to create alongside the Basemap */
+                        iconset?: null | string | {
+                            uid: string;
+                            version: number;
+                            name: string;
+                            skip_resize: boolean;
+                            icons: {
+                                name: string;
+                                format: string;
+                                iconset: string;
+                                path: string;
+                                data: string;
+                                type2525b: string | null;
+                            }[];
+                        };
                         tilejson?: string;
                         /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                         args?: {
