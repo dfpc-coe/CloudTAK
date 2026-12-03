@@ -2,11 +2,10 @@ import jwt from 'jsonwebtoken';
 import { createHash, randomBytes } from 'node:crypto';
 import Err from '@openaddresses/batch-error';
 import { Type } from '@sinclair/typebox';
-import { eq, inArray, sql } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import { UAParser } from 'ua-parser-js';
 import { AuthUserAccess, accessFor, type AnyRequest } from '../../../common/auth.js';
-import { Profile, ProfileSession } from '../../../common/schema.js';
+import type { Profile } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
 import type Config from '../../../common/config.js';
 import type { HubClient } from '../../../common/hub/index.js';
@@ -50,7 +49,7 @@ export function hashRefresh(refresh: string): string {
 export async function revokeSessions(config: Config & { hub?: HubClient }, sessions: string[]): Promise<void> {
     if (!sessions.length) return;
 
-    await config.pg.delete(ProfileSession).where(inArray(ProfileSession.id, sessions));
+    await config.models.ProfileSession.deleteMany(sessions);
 
     if (!config.hub) return;
 
@@ -125,23 +124,10 @@ export async function refreshSession(
 ): Promise<LoginResponseType> {
     const hash = hashRefresh(refresh);
 
-    const [session] = await config.pg.select({
-        id: ProfileSession.id,
-        username: ProfileSession.username,
-        expired: sql<boolean>`${ProfileSession.refresh_expires} IS NULL OR ${ProfileSession.refresh_expires} < Now()`,
-    })
-        .from(ProfileSession)
-        .where(eq(ProfileSession.refresh_hash, hash))
-        .limit(1);
+    const session = await config.models.ProfileSession.byRefresh(hash);
 
     if (!session) {
-        const [replayed] = await config.pg.select({
-            id: ProfileSession.id,
-            recent: sql<boolean>`${ProfileSession.last_refreshed} > Now() - make_interval(secs => ${ROTATION_GRACE_MS / 1000})`,
-        })
-            .from(ProfileSession)
-            .where(eq(ProfileSession.refresh_previous_hash, hash))
-            .limit(1);
+        const replayed = await config.models.ProfileSession.byPreviousRefresh(hash, ROTATION_GRACE_MS / 1000);
 
         if (replayed && !replayed.recent) {
             await revokeSessions(config, [replayed.id]);

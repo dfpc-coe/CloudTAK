@@ -1,23 +1,16 @@
-import Stream from 'node:stream';
-import { randomUUID } from 'node:crypto';
 import { Type } from '@sinclair/typebox';
-import { sql } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import { Param } from '@openaddresses/batch-generic';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
-import S3 from '../../common/aws/s3.js';
+import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { Plugin } from '../../common/schema.js';
-import { PluginResponse, StandardResponse } from '../../common/types.js';
+import { PluginResponse, PluginSettingKey, PluginSettingSummary, PluginSettingResponse, StandardResponse } from '../../common/types.js';
 import * as Default from '../lib/limits.js';
-import { readUpload, PLUGIN_API_VERSION } from '../lib/plugin-bundle.js';
-
-function bundleKey(id: string, version: string): string {
-    return `plugin/${id}/${version}/index.js`;
-}
+import PluginControl from '../lib/control/plugins.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const pluginControl = new PluginControl(config);
+
     await schema.get('/plugin', {
         name: 'List Plugins',
         group: 'Plugin',
@@ -43,20 +36,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const enabled = user.access === AuthUserAccess.ADMIN ? req.query.enabled : true;
-
-            const list = await config.models.Plugin.list({
-                limit: req.query.limit,
-                page: req.query.page,
-                order: req.query.order,
-                sort: req.query.sort,
-                where: sql`
-                    name ~* ${req.query.filter}
-                    AND (${Param(enabled)}::BOOLEAN IS NULL OR ${Param(enabled)}::BOOLEAN = enabled)
-                `,
-            });
-
-            res.json(list);
+            res.json(await pluginControl.list(user, req.query));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -74,13 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const plugin = await config.models.Plugin.from(req.params.plugin);
-
-            if (!plugin.enabled && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(404, null, 'Plugin Not Found');
-            }
-
-            res.json(plugin);
+            res.json(await pluginControl.from(user, req.params.plugin));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -102,18 +76,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_user(config, req);
 
-            const existing = await config.models.Plugin.from(req.params.plugin);
-
-            if (req.body.enabled && !existing.sha256) {
-                throw new Err(400, null, 'A bundle must be uploaded before a Plugin can be enabled');
-            }
-
-            const plugin = await config.models.Plugin.commit(existing.id, {
-                ...req.body,
-                updated: sql`Now()`,
-            });
-
-            res.json(plugin);
+            res.json(await pluginControl.enable(req.params.plugin, req.body.enabled));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -122,7 +85,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     await schema.delete('/plugin/:plugin', {
         name: 'Delete Plugin',
         group: 'Plugin',
-        description: 'Delete a Plugin and its bundles',
+        description: 'Delete a Plugin, its bundles and its settings',
         params: Type.Object({
             plugin: Type.String({ format: 'uuid' }),
         }),
@@ -132,10 +95,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_user(config, req);
 
-            const plugin = await config.models.Plugin.from(req.params.plugin);
-
-            await S3.del(`plugin/${plugin.id}/`, { recurse: true });
-            await config.models.Plugin.delete(plugin.id);
+            await pluginControl.delete(req.params.plugin);
 
             res.json({
                 status: 200,
@@ -159,48 +119,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { manifest, index } = await readUpload(req);
-
-            const existing = (await config.models.Plugin.list({
-                limit: 1,
-                where: sql`name = ${manifest.name}`,
-            })).items[0];
-
-            if (existing?.version === manifest.version) {
-                throw new Err(400, null, `${manifest.name} ${manifest.version} has already been uploaded`);
-            }
-
-            const id = existing?.id ?? randomUUID();
-            const key = bundleKey(id, manifest.version);
-
-            const fields = {
-                description: manifest.description ?? '',
-                author: manifest.author ?? '',
-                license: manifest.license ?? '',
-                homepage: manifest.homepage ?? '',
-                logo: manifest.logo ?? null,
-                api_version: manifest.api_version ?? PLUGIN_API_VERSION,
-                version: manifest.version,
-                sha256: manifest.sha256,
-                size: index.length,
-                username: user.email,
-            };
-
-            await S3.put(key, Stream.Readable.from([index]));
-
-            let plugin;
-            try {
-                plugin = existing
-                    ? await config.models.Plugin.commit(id, { ...fields, updated: sql`Now()` })
-                    : await config.models.Plugin.generate({ id, name: manifest.name, ...fields });
-            } catch (err) {
-                await S3.del(key);
-                throw err;
-            }
-
-            if (existing?.version) await S3.del(bundleKey(id, existing.version));
-
-            res.json(plugin);
+            res.json(await pluginControl.upload(user, req));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -222,34 +141,121 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const plugin = await config.models.Plugin.from(req.params.plugin);
+            const plugin = await pluginControl.from(user, req.params.plugin);
+            const bundle = await pluginControl.bundle(plugin, req.query.sha256);
 
-            if (!plugin.enabled && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(404, null, 'Plugin Not Found');
-            }
-
-            if (!plugin.version || !plugin.sha256) {
-                throw new Err(404, null, 'Plugin has no bundle');
-            }
-
-            if (req.query.sha256 && req.query.sha256 !== plugin.sha256) {
-                throw new Err(404, null, 'Plugin bundle has changed');
-            }
-
-            res.set('ETag', `"${plugin.sha256}"`);
+            res.set('ETag', `"${bundle.sha256}"`);
             res.set('Cache-Control', req.query.sha256 ? 'private, max-age=31536000, immutable' : 'private, no-cache');
 
-            if (req.headers['if-none-match'] === `"${plugin.sha256}"`) {
+            if (req.headers['if-none-match'] === `"${bundle.sha256}"`) {
                 res.status(304).end();
                 return;
             }
 
-            const object = await S3.getObject(bundleKey(plugin.id, plugin.version));
+            const object = await bundle.get();
 
             if (object.contentLength !== undefined) res.set('Content-Length', String(object.contentLength));
             res.set('Content-Type', 'text/javascript; charset=utf-8');
 
             object.body.pipe(res);
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.get('/plugin/:plugin/settings', {
+        name: 'List Settings',
+        group: 'PluginSetting',
+        description: 'List the keys a Plugin has stored on the server',
+        params: Type.Object({
+            plugin: Type.String({ format: 'uuid' }),
+        }),
+        res: Type.Object({
+            total: Type.Integer(),
+            size: Type.Integer({ description: 'Bytes used by every value of the Plugin' }),
+            limit: Type.Integer({ description: 'Bytes the Plugin may store in total' }),
+            items: Type.Array(PluginSettingSummary),
+        }),
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+
+            const plugin = await pluginControl.from(user, req.params.plugin);
+
+            res.json(await pluginControl.settings(plugin));
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.get('/plugin/:plugin/settings/:key', {
+        name: 'Get Setting',
+        group: 'PluginSetting',
+        description: 'Get a value a Plugin has stored on the server',
+        params: Type.Object({
+            plugin: Type.String({ format: 'uuid' }),
+            key: PluginSettingKey,
+        }),
+        res: PluginSettingResponse,
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+
+            const plugin = await pluginControl.from(user, req.params.plugin);
+
+            res.json(await pluginControl.setting(plugin, req.params.key));
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.put('/plugin/:plugin/settings/:key', {
+        name: 'Put Setting',
+        group: 'PluginSetting',
+        description: 'Create or replace a value a Plugin stores on the server',
+        params: Type.Object({
+            plugin: Type.String({ format: 'uuid' }),
+            key: PluginSettingKey,
+        }),
+        body: Type.Object({
+            value: Type.Unknown({ description: 'Any JSON value' }),
+        }),
+        res: PluginSettingResponse,
+        security: Auth.security({ admin: true }),
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+
+            const plugin = await pluginControl.from(user, req.params.plugin);
+
+            res.json(await pluginControl.putSetting(user, plugin, req.params.key, req.body.value));
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.delete('/plugin/:plugin/settings/:key', {
+        name: 'Delete Setting',
+        group: 'PluginSetting',
+        description: 'Delete a value a Plugin has stored on the server',
+        params: Type.Object({
+            plugin: Type.String({ format: 'uuid' }),
+            key: PluginSettingKey,
+        }),
+        res: StandardResponse,
+        security: Auth.security({ admin: true }),
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+
+            const plugin = await pluginControl.from(user, req.params.plugin);
+
+            await pluginControl.deleteSetting(plugin, req.params.key);
+
+            res.json({
+                status: 200,
+                message: 'Plugin Setting Deleted',
+            });
         } catch (err) {
             Err.respond(err, res);
         }

@@ -2,6 +2,7 @@ import { Type } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthUser } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
+import ConnectionControl from '../../common/control/connection.js';
 import jwt from 'jsonwebtoken';
 import { sql } from 'drizzle-orm';
 import { ConnectionToken } from '../../common/schema.js';
@@ -36,7 +37,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             const list = await config.models.ConnectionToken.list({
                 limit: req.query.limit,
@@ -73,7 +74,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { auth, connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             LayerControl.validatePermissions(req.body.permissions);
 
@@ -110,7 +111,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             LayerControl.validatePermissions(req.body.permissions);
 
@@ -141,7 +142,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             const token = await config.models.ConnectionToken.from(sql`id = ${req.params.id}::INT`);
             if (token.connection !== req.params.connectionid) throw new Err(400, null, `Token does not belong to Connection ${req.params.connectionid}`);

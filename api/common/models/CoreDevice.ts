@@ -7,8 +7,8 @@ import { CoreEntity, CoreEntityDevice } from '../schema.js';
 import { LayerMapping_Destination } from '../enums.js';
 import type { PgInsertValue } from 'drizzle-orm/pg-core';
 import { SQL, is, sql, eq, asc, desc } from 'drizzle-orm';
-import { EntityColumns, DeviceColumns, EXTERNAL_IDS, splitEntity, channelsSubquery } from './CoreEntity.js';
-import type { WithSQL, Writer } from './CoreEntity.js';
+import { EntityColumns, DeviceColumns, EXTERNAL_IDS, splitEntity, channelsSubquery, setChannels, setExternalId } from './CoreEntity.js';
+import type { WithSQL, Writer, ExternalId } from './CoreEntity.js';
 
 const DEVICE_KEYS = new Set(Object.keys(DeviceColumns));
 
@@ -57,6 +57,33 @@ export default class CoreDeviceModel extends Modeler<typeof CoreEntity> {
                 .set(device)
                 .where(eq(CoreEntityDevice.id, id));
         }
+    }
+
+    /** Create a Device with its Channels & external ID in a single transaction - returns the new id */
+    async createDevice(values: CoreDeviceInsert & { connection: number | null }, channels: number[], external?: ExternalId): Promise<string> {
+        return await this.pool.transaction(async (tx) => {
+            const id = await this.generateDevice(values, tx);
+
+            await setChannels(tx, id, channels);
+
+            if (external !== undefined) await setExternalId(tx, { id, kind: LayerMapping_Destination.COREDEVICE, connection: values.connection }, external);
+
+            return id;
+        });
+    }
+
+    /** Update a Device and its external ID in a single transaction */
+    async updateDevice(device: { id: string; connection: number | null }, values: CoreDeviceUpdate, external?: ExternalId): Promise<void> {
+        await this.pool.transaction(async (tx) => {
+            await this.commitDevice(device.id, values, tx);
+
+            if (external !== undefined) await setExternalId(tx, { id: device.id, kind: LayerMapping_Destination.COREDEVICE, connection: device.connection }, external);
+        });
+    }
+
+    /** Replace the Channels a Device is shared with */
+    async setChannels(id: string, channels: number[], tx: Writer = this.pool): Promise<void> {
+        await setChannels(tx, id, channels);
     }
 
     async augmented_from(id: unknown): Promise<Static<typeof CoreDeviceResponse>> {

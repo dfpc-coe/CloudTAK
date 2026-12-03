@@ -8,6 +8,7 @@ import Stream from 'node:stream';
 import { includesWithGlob } from 'array-includes-with-glob';
 import assetList from '../lib/asset.js';
 import type ConfigStateless from '../config.js';
+import ConnectionControl from '../../common/control/connection.js';
 import DataMission from '../lib/data-mission.js';
 import { InferSelectModel } from 'drizzle-orm';
 import type { Data } from '../../common/schema.js';
@@ -38,7 +39,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
             }, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             const data = await config.models.Data.from(req.params.dataid);
             if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
@@ -86,7 +87,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }, req.params.connectionid);
             const contentType = req.headers['content-type'];
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             data = await config.models.Data.from(req.params.dataid);
             if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
@@ -186,7 +187,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 ],
             }, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             const api = await takserver.asConnection(connection);
             const data = await config.models.Data.from(req.params.dataid);
@@ -251,7 +252,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 ],
             }, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             const data = await config.models.Data.from(req.params.dataid);
             if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');

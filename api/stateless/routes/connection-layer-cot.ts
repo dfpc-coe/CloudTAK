@@ -6,6 +6,7 @@ import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import Style from '../../common/style.js';
 import { archiveCots } from '../lib/control/feature.js';
 import type ConfigStateless from '../config.js';
+import ConnectionControl from '../../common/control/connection.js';
 import { HistoryOptions } from '@tak-ps/node-tak/lib/api/query';
 import { CoTParser, Feature } from '@tak-ps/node-cot';
 import { MissionLayerType } from '@tak-ps/node-tak/lib/api/mission-layer';
@@ -294,7 +295,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 ],
             }, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
             if (!connection.enabled) throw new Err(400, null, 'Connection is disabled');
 
             const layer = await config.models.Layer.augmented_from(req.params.layerid);
@@ -336,7 +337,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 ],
             }, req.params.connectionid);
 
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
             if (!connection.enabled) throw new Err(400, null, 'Connection is disabled');
 
             const layer = await config.models.Layer.augmented_from(req.params.layerid);

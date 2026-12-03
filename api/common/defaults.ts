@@ -56,3 +56,63 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'external::applications': [],
     'core::event::types': [],
 };
+
+// Allows Unauthenticated Access to these Config Keys
+export const PublicConfigKeys: (keyof Static<typeof FullConfig>)[] = [
+    'media::url',
+    'login::signup',
+    'login::forgot',
+    'login::name',
+    'login::username',
+    'login::brand::enabled',
+    'login::brand::logo',
+    'login::background::enabled',
+    'login::background::color',
+    'login::logo',
+    'oidc::enabled',
+    'oidc::enforced',
+    'oidc::name',
+    'oidc::discovery',
+    'oidc::logo',
+    'passkey::enabled',
+];
+
+// Allow Authenticated but Non-Admin Access to these Config Keys
+export const UserConfigKeys: (keyof Static<typeof FullConfig>)[] = [
+    'notification::enabled',
+    'notification::email::enabled',
+    'notification::email::service',
+    'notification::sms::enabled',
+    'notification::sms::service',
+    'notification::push::enabled',
+    'notification::push::service',
+    'map::center',
+    'map::pitch',
+    'map::bearing',
+    'map::zoom',
+    'map::basemap',
+    'map::basemap::favs',
+    'map::terrain',
+    'group::Yellow',
+    'group::Cyan',
+    'group::Green',
+    'group::Red',
+    'group::Purple',
+    'group::Orange',
+    'group::Blue',
+    'group::Magenta',
+    'group::White',
+    'group::Maroon',
+    'group::Dark Blue',
+    'group::Teal',
+    'group::Dark Green',
+    'group::Brown',
+    'external::applications',
+    'core::event::types',
+];
+
+export const GeofenceConfigKeys = new Set<keyof Static<typeof FullConfig>>([
+    'geofence::enabled',
+    'geofence::url',
+    'geofence::password',
+]);

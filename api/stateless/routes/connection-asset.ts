@@ -7,6 +7,7 @@ import S3 from '../../common/aws/s3.js';
 import Stream from 'node:stream';
 import assetList, { AssetOutput } from '../lib/asset.js';
 import type ConfigStateless from '../config.js';
+import ConnectionControl from '../../common/control/connection.js';
 import { StandardResponse } from '../../common/types.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
@@ -31,7 +32,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
             }
 
             const list = await assetList(config, `connection/${String(req.params.connectionid)}/`);
@@ -68,7 +69,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     ],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
             }
 
             const contentType = req.headers['content-type'];
@@ -137,7 +138,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     ],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
             }
 
             const file = `${req.params.asset}.${req.params.ext}`;
@@ -183,7 +184,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     ],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
             }
 
             if (req.query.download) {

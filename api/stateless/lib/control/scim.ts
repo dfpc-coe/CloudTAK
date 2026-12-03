@@ -3,7 +3,6 @@ import type { Response } from 'express';
 import type { AnyRequest } from '../../../common/auth.js';
 import { Type, Static } from '@sinclair/typebox';
 import type { TSchema } from '@sinclair/typebox';
-import { eq, count } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import type Config from '../../../common/config.js';
@@ -294,22 +293,12 @@ export default class ScimControl {
         count: number;
     }): Promise<Static<typeof ScimUserList>> {
         const username = ScimControl.parseFilter(opts.filter);
-        const where = username ? eq(Profile.username, username) : undefined;
 
-        const pool = this.config.models.Profile.pool;
-
-        const [{ total }] = await pool
-            .select({ total: count() })
-            .from(Profile)
-            .where(where);
-
-        const profiles = await pool
-            .select()
-            .from(Profile)
-            .where(where)
-            .orderBy(Profile.username)
-            .limit(opts.count)
-            .offset(opts.startIndex - 1);
+        const { total, items: profiles } = await this.config.models.Profile.page({
+            username,
+            limit: opts.count,
+            offset: opts.startIndex - 1,
+        });
 
         return {
             schemas: [SCIM_LIST_SCHEMA],

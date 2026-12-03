@@ -1,5 +1,9 @@
 import Err from '@openaddresses/batch-error';
+import type { InferSelectModel } from 'drizzle-orm';
 import type Config from '../config.js';
+import type { ProfileFile } from '../schema.js';
+import S3 from '../aws/s3.js';
+import IconsetControl from './iconset.js';
 import { userChannels } from './tak-channels.js';
 
 export default class ProfileFileControl {
@@ -39,5 +43,20 @@ export default class ProfileFileControl {
             visited.add(parent.id);
             currentParentId = parent.parent;
         }
+    }
+
+    /** Delete a File and its descendants along with their stored objects and an internal Iconset nothing else uses */
+    async delete(file: InferSelectModel<typeof ProfileFile>, email: string): Promise<void> {
+        const files = [file, ...await this.config.models.ProfileFile.descendants(file.id)];
+
+        await this.config.models.ProfileFile.delete(file.id);
+
+        if (file.iconset) {
+            await new IconsetControl(this.config).deleteUnused(file.iconset, email);
+        }
+
+        await Promise.all(files.map(child => S3.del(`profile/${child.username}/${child.id}`, {
+            recurse: true,
+        })));
     }
 }

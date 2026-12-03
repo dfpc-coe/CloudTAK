@@ -1,14 +1,13 @@
 import path from 'node:path';
 import { Type } from '@sinclair/typebox';
 import { StandardResponse, ProfileFileResponse } from '../../common/types.js';
-import { sql, eq } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import S3 from '../../common/aws/s3.js';
 import IconsetControl from '../../common/control/iconset.js';
 import ProfileFileControl from '../../common/control/profile-file.js';
-import { ProfileFile, ProfileFileChannel } from '../../common/schema.js';
+import { ProfileFile } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import { userChannels } from '../../common/control/tak-channels.js';
 import { profileAssetTileJSON } from '../lib/tilejson.js';
@@ -49,30 +48,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
             const channels = [...await userChannels(config, user.email)];
-            const where = channels.length
-                ? sql`
-                    name ~* ${req.query.filter}
-                    AND (
-                        username = ${user.email}
-                        OR EXISTS (
-                            SELECT 1
-                            FROM profile_file_channel
-                            WHERE profile_file_channel.file = profile_files.id
-                            AND profile_file_channel.channel IN ${channels}
-                        )
-                    )
-                `
-                : sql`
-                    name ~* ${req.query.filter}
-                    AND username = ${user.email}
-                `;
 
-            const list = await config.models.ProfileFile.augmented_list({
+            const list = await config.models.ProfileFile.visible({
                 limit: req.query.limit,
                 page: req.query.page,
                 order: req.query.order,
                 sort: req.query.sort,
-                where,
+                filter: req.query.filter,
+                username: user.email,
+                channels,
             });
 
             res.json({
@@ -106,34 +90,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'You do not have permission to delete this asset');
             }
 
-            const files = [file];
-            for (let index = 0; index < files.length; index++) {
-                files.push(...await config.pg.select().from(ProfileFile)
-                    .where(eq(ProfileFile.parent, files[index].id)));
-            }
-
-            await config.models.ProfileFile.delete(req.params.asset);
-
-            if (file.iconset) {
-                const iconset = await config.models.Iconset.from(file.iconset);
-
-                if (await config.models.ProfileFile.count({
-                    where: sql`
-                      iconset = ${file.iconset}
-                    `,
-                }) > 1) {
-                    return;
-                }
-
-                if (iconset.username_internal && iconset.username && iconset.username === user.email) {
-                    await config.models.Icon.delete(sql`iconset = ${file.iconset}`);
-                    await config.models.Iconset.delete(String(file.iconset));
-                }
-            }
-
-            await Promise.all(files.map(child => S3.del(`profile/${child.username}/${child.id}`, {
-                recurse: true,
-            })));
+            await profileFileControl.delete(file, user.email);
 
             res.json({
                 status: 200,
@@ -267,16 +224,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             });
 
             if (req.body.channels !== undefined) {
-                await config.pg.delete(ProfileFileChannel)
-                    .where(eq(ProfileFileChannel.file, req.params.asset));
-
-                if (req.body.channels.length > 0) {
-                    await config.pg.insert(ProfileFileChannel)
-                        .values(req.body.channels.map(ch => ({
-                            file: req.params.asset,
-                            channel: BigInt(ch),
-                        })));
-                }
+                await config.models.ProfileFile.setChannels(req.params.asset, req.body.channels);
             }
 
             res.json(await config.models.ProfileFile.augmented_from(file.id));

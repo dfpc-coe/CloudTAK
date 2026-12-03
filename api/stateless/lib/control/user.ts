@@ -1,14 +1,9 @@
 import path from 'node:path';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import { sql, eq, or, inArray } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import Config from '../../../common/config.js';
 import S3 from '../../../common/aws/s3.js';
-import {
-    Basemap, BasemapVector, Profile, ProfileSession, ProfileSetting, ProfileFile, Chatroom, ChatroomMember, ChatMessage, ChatReaction,
-    ProfileVideo, ProfileFeature, ProfileFusionSource, ProfileToken, ProfileInterest, ProfilePaging,
-    ProfilePasskey, ProfilePasskeyChallenge, VideoLease, Errors, Import, Iconset, Icon,
-    CoreEntity, CoreForm, CoreFormResponse, Connection, Layer, Data,
-} from '../../../common/schema.js';
+import type { Profile } from '../../../common/schema.js';
 import { ProfileConfigDefaults } from './profile.js';
 import { profileUid } from '../../../common/control/takserver.js';
 import VideoServiceControl from './video-service.js';
@@ -89,11 +84,7 @@ export default class UserControl {
     }
 
     async revokeSessions(username: string): Promise<void> {
-        const sessions = await this.config.pg.select({ id: ProfileSession.id })
-            .from(ProfileSession)
-            .where(eq(ProfileSession.username, username));
-
-        await revokeSessions(this.config, sessions.map(session => session.id));
+        await revokeSessions(this.config, await this.config.models.ProfileSession.idsFor(username));
     }
 
     /**
@@ -141,65 +132,20 @@ export default class UserControl {
         }
 
         await this.config.pg.transaction(async (tx) => {
-            const iconsets = (await tx.select({ uid: Iconset.uid }).from(Iconset).where(eq(Iconset.username, username)))
-                .map(iconset => iconset.uid);
+            const iconsets = await this.config.models.Iconset.uidsFor(username, tx);
 
-            const owned = (await tx.select({ id: VideoLease.id }).from(VideoLease).where(eq(VideoLease.username, username)))
-                .map(lease => lease.id);
-
-            // Other users may have subscribed to a Lease owned by the erased user
-            await tx.delete(ProfileVideo).where(owned.length
-                ? or(eq(ProfileVideo.username, username), inArray(ProfileVideo.lease, owned))
-                : eq(ProfileVideo.username, username));
-            await tx.delete(VideoLease).where(eq(VideoLease.username, username));
+            await this.config.models.Profile.eraseVideo(username, tx);
 
             await overlayControl.eraseUser(username, tx);
-            await tx.delete(ProfileFile).where(eq(ProfileFile.username, username));
+            await this.config.models.Profile.eraseFiles(username, tx);
 
             if (iconsets.length) {
                 await overlayControl.detachIconsets(iconsets, tx);
-                await tx.update(ProfileFile).set({ iconset: null }).where(inArray(ProfileFile.iconset, iconsets));
-                await tx.update(BasemapVector).set({ iconset: null }).where(inArray(BasemapVector.iconset, iconsets));
-                await tx.delete(Icon).where(inArray(Icon.iconset, iconsets));
-                await tx.delete(Iconset).where(eq(Iconset.username, username));
+                await this.config.models.Iconset.detach(iconsets, tx);
+                await this.config.models.Iconset.eraseUser(username, iconsets, tx);
             }
 
-            await tx.delete(Basemap).where(eq(Basemap.username, username));
-            await tx.delete(Import).where(eq(Import.username, username));
-            await tx.delete(Errors).where(eq(Errors.username, username));
-
-            const uid = profileUid(username);
-
-            await tx.delete(ChatMessage).where(eq(ChatMessage.sender_uid, uid));
-            await tx.delete(ChatReaction).where(eq(ChatReaction.uid, uid));
-            await tx.delete(ChatroomMember).where(eq(ChatroomMember.uid, uid));
-            await tx.delete(Chatroom).where(sql`
-                NOT EXISTS (
-                    SELECT 1
-                        FROM chatroom_member
-                        WHERE chatroom_member.chatroom = chatroom.id
-                            AND chatroom_member.username IS NOT NULL
-                )
-            `);
-            await tx.delete(ProfileFeature).where(eq(ProfileFeature.username, username));
-            await tx.delete(ProfileFusionSource).where(eq(ProfileFusionSource.username, username));
-            await tx.delete(ProfileToken).where(eq(ProfileToken.username, username));
-            await tx.delete(ProfileInterest).where(eq(ProfileInterest.username, username));
-            await tx.delete(ProfilePaging).where(eq(ProfilePaging.username, username));
-            await tx.delete(ProfileSession).where(eq(ProfileSession.username, username));
-            await tx.delete(ProfilePasskey).where(eq(ProfilePasskey.username, username));
-            await tx.delete(ProfilePasskeyChallenge).where(eq(ProfilePasskeyChallenge.key, `reg:${username}`));
-            await tx.delete(ProfileSetting).where(eq(ProfileSetting.username, username));
-
-            await tx.delete(CoreFormResponse).where(eq(CoreFormResponse.username, username));
-            await tx.delete(CoreForm).where(eq(CoreForm.username, username));
-            await tx.delete(CoreEntity).where(eq(CoreEntity.username, username));
-
-            await tx.update(Connection).set({ username: null }).where(eq(Connection.username, username));
-            await tx.update(Layer).set({ username: null }).where(eq(Layer.username, username));
-            await tx.update(Data).set({ username: null }).where(eq(Data.username, username));
-
-            await tx.delete(Profile).where(eq(Profile.username, username));
+            await this.config.models.Profile.erase(username, profileUid(username), tx);
         });
     }
 }

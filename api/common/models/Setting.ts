@@ -1,4 +1,4 @@
-import Modeler from '@openaddresses/batch-generic';
+import Modeler, { GenerateUpsert } from '@openaddresses/batch-generic';
 import Err from '@openaddresses/batch-error';
 import { Static } from '@sinclair/typebox';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -38,6 +38,21 @@ function coerceRawValue<K extends keyof FullConfigType>(key: K, raw: string): Fu
     }
 
     return raw as FullConfigType[K];
+}
+
+/** Serialize a typed value into the text stored for the given key - the inverse of coerceRawValue */
+function serializeValue<K extends keyof FullConfigType>(key: K, value: FullConfigType[K]): string {
+    const schema: { type?: string; anyOf?: Array<Record<string, unknown>> } = FullConfig.properties[key];
+
+    if (schema.type === 'array' || schema.type === 'object') {
+        return JSON.stringify(value);
+    }
+
+    if (Array.isArray(schema.anyOf) && schema.anyOf.some(entry => entry.type === 'array' || entry.type === 'object')) {
+        return JSON.stringify(value);
+    }
+
+    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 }
 
 export default class SettingModel extends Modeler<typeof Setting> {
@@ -124,5 +139,14 @@ export default class SettingModel extends Modeler<typeof Setting> {
         }
 
         return result;
+    }
+
+    async typedSet<K extends keyof FullConfigType>(key: K, value: FullConfigType[K]): Promise<void> {
+        await this.generate({
+            key,
+            value: serializeValue(key, value),
+        }, {
+            upsert: GenerateUpsert.UPDATE,
+        });
     }
 }

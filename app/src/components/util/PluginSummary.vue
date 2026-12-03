@@ -37,9 +37,13 @@
                 v-text='plugin.description'
             />
             <div
-                v-if='plugin.license || plugin.homepage'
+                v-if='plugin.license || plugin.homepage || plugin.cloudtak'
                 class='subheader d-flex align-items-center gap-2'
             >
+                <span
+                    v-if='plugin.cloudtak'
+                    v-text='`CloudTAK ${plugin.cloudtak}`'
+                />
                 <span
                     v-if='plugin.license'
                     v-text='plugin.license'

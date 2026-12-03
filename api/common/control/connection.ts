@@ -1,3 +1,4 @@
+import Err from '@openaddresses/batch-error';
 import { X509Certificate } from 'crypto';
 
 export default class ConnectionControl {
@@ -8,5 +9,9 @@ export default class ConnectionControl {
     static uid(cert: string): string {
         const x509 = new X509Certificate(cert);
         return (x509.subject || '').split('\n').reverse().join(',');
+    }
+
+    static assertWritable(connection: { readonly: boolean }): void {
+        if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
     }
 }

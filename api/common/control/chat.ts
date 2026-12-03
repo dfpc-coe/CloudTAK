@@ -1,14 +1,10 @@
 import Err from '@openaddresses/batch-error';
 import { randomUUID } from 'node:crypto';
-import { sql, eq, and, inArray } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import type CoT from '@tak-ps/node-cot';
 import type { HubConfig } from './import.js';
 import { profileUid, profileCallsign } from './takserver.js';
-import {
-    Chatroom, ChatroomExternal, ChatroomMember, ChatMessage, ChatMessageExternal,
-    ChatMessageReceipt, ChatReaction, Profile,
-} from '../schema.js';
+import type { Chatroom, ChatroomMember, ChatMessage } from '../schema.js';
 import { ChatroomType, ChatMemberRole, ChatMessageStatus } from '../enums.js';
 import type { ChatMember, ChatMessageMetadata, ChatroomExternalMetadata } from '../types.js';
 import * as TAK from '../chat/tak.js';
@@ -72,11 +68,6 @@ function broadcastKey(username: string): string {
     return `broadcast:${username}`;
 }
 
-/** ISO 8601 text straight from Postgres - timestamps parsed by the driver take on the offset of the host */
-function iso(column: unknown) {
-    return sql<string>`to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
-}
-
 /**
  * Chatrooms, their Members & Messages
  *
@@ -88,10 +79,6 @@ export default class ChatControl {
 
     constructor(config: HubConfig) {
         this.config = config;
-    }
-
-    get db() {
-        return this.config.models.Chatroom.pool;
     }
 
     async identity(username: string): Promise<ChatMember & { username: string }> {
@@ -110,48 +97,32 @@ export default class ChatControl {
 
         if (!candidates.length) return new Map();
 
-        const profiles = await this.db.select({ username: Profile.username })
-            .from(Profile)
-            .where(inArray(Profile.username, candidates));
+        const usernames = await this.config.models.ChatroomMember.usernames(candidates);
 
-        return new Map(profiles.map((profile) => [profileUid(profile.username), profile.username]));
+        return new Map(usernames.map((username) => [profileUid(username), username]));
     }
 
     async members(chatroom: string): Promise<Array<Member>> {
-        return await this.db.select()
-            .from(ChatroomMember)
-            .where(eq(ChatroomMember.chatroom, chatroom))
-            .orderBy(ChatroomMember.id);
+        return await this.config.models.ChatroomMember.forRoom(chatroom);
     }
 
     async member(username: string, chatroom: string): Promise<Member> {
-        const members = await this.db.select()
-            .from(ChatroomMember)
-            .where(and(
-                eq(ChatroomMember.chatroom, chatroom),
-                eq(ChatroomMember.username, username),
-            ));
+        const member = await this.config.models.ChatroomMember.forUser(username, chatroom);
+        if (!member) throw new Err(404, null, 'Chatroom Not Found');
 
-        if (!members.length) throw new Err(404, null, 'Chatroom Not Found');
-
-        return members[0];
+        return member;
     }
 
     async room(id: string): Promise<Room> {
-        const rooms = await this.db.select().from(Chatroom).where(eq(Chatroom.id, id));
-        if (!rooms.length) throw new Err(404, null, 'Chatroom Not Found');
-        return rooms[0];
+        const room = await this.config.models.Chatroom.byId(id);
+        if (!room) throw new Err(404, null, 'Chatroom Not Found');
+        return room;
     }
 
     async external(chatroom: string): Promise<{ id: string; metadata: ChatroomExternalMetadata } | undefined> {
-        const externals = await this.db.select()
-            .from(ChatroomExternal)
-            .where(and(
-                eq(ChatroomExternal.chatroom, chatroom),
-                eq(ChatroomExternal.system, TAK.TAKSystem),
-            ));
+        const external = await this.config.models.Chatroom.external(chatroom, TAK.TAKSystem);
 
-        return externals.length ? { id: externals[0].external_id, metadata: externals[0].metadata } : undefined;
+        return external ? { id: external.external_id, metadata: external.metadata } : undefined;
     }
 
     /**
@@ -168,25 +139,16 @@ export default class ChatControl {
         for (const member of members) {
             const named = !!member.callsign && member.callsign !== member.uid;
 
-            const insert = this.db.insert(ChatroomMember).values({
+            await this.config.models.ChatroomMember.add({
                 chatroom,
                 uid: member.uid,
                 callsign: member.callsign || member.uid,
                 username: locals.get(member.uid) ?? null,
                 role: member.role ?? ChatMemberRole.MEMBER,
-            });
-
-            if (named || member.role) {
-                await insert.onConflictDoUpdate({
-                    target: [ChatroomMember.chatroom, ChatroomMember.uid],
-                    set: {
-                        ...(named ? { callsign: member.callsign } : {}),
-                        ...(member.role ? { role: member.role } : {}),
-                    },
-                });
-            } else {
-                await insert.onConflictDoNothing();
-            }
+            }, named || member.role ? {
+                ...(named ? { callsign: member.callsign } : {}),
+                ...(member.role ? { role: member.role } : {}),
+            } : undefined);
         }
     }
 
@@ -200,36 +162,19 @@ export default class ChatControl {
         if (me.uid === peer.uid) throw new Err(400, null, 'A Direct Chatroom needs another Member');
 
         const key = directKey(me.uid, peer.uid);
-        let rooms = await this.db.select().from(Chatroom).where(eq(Chatroom.key, key));
+        let room: Room | undefined = await this.config.models.Chatroom.byKey(key);
 
-        if (!rooms.length && peer.callsign && peer.callsign !== peer.uid) {
-            const legacy = directKey(me.uid, peer.callsign);
+        if (!room && peer.callsign && peer.callsign !== peer.uid) {
+            room = await this.config.models.Chatroom.rekey(directKey(me.uid, peer.callsign), key);
 
-            rooms = await this.db.update(Chatroom)
-                .set({ key })
-                .where(eq(Chatroom.key, legacy))
-                .returning();
-
-            if (rooms.length) {
-                await this.db.update(ChatroomMember)
-                    .set({ uid: peer.uid })
-                    .where(and(
-                        eq(ChatroomMember.chatroom, rooms[0].id),
-                        eq(ChatroomMember.uid, peer.callsign),
-                    ));
-            }
+            if (room) await this.config.models.ChatroomMember.setUid(room.id, peer.callsign, peer.uid);
         }
 
-        if (!rooms.length) {
-            rooms = await this.db.insert(Chatroom)
-                .values({ type: ChatroomType.DIRECT, key })
-                .onConflictDoUpdate({ target: Chatroom.key, set: { key } })
-                .returning();
-        }
+        if (!room) room = await this.config.models.Chatroom.ensure({ type: ChatroomType.DIRECT, key });
 
-        await this.join(rooms[0].id, [me, peer]);
+        await this.join(room.id, [me, peer]);
 
-        return rooms[0];
+        return room;
     }
 
     /**
@@ -239,14 +184,15 @@ export default class ChatControl {
     async broadcast(me: ChatMember & { username: string }): Promise<Room> {
         const key = broadcastKey(me.username);
 
-        const rooms = await this.db.insert(Chatroom)
-            .values({ type: ChatroomType.BROADCAST, name: TAK.BroadcastChatroom, key })
-            .onConflictDoUpdate({ target: Chatroom.key, set: { key } })
-            .returning();
+        const room = await this.config.models.Chatroom.ensure({
+            type: ChatroomType.BROADCAST,
+            name: TAK.BroadcastChatroom,
+            key,
+        });
 
-        await this.join(rooms[0].id, [me]);
+        await this.join(room.id, [me]);
 
-        return rooms[0];
+        return room;
     }
 
     /**
@@ -255,81 +201,31 @@ export default class ChatControl {
     async group(username: string, input: { name: string; members: Array<ChatMember> }): Promise<RoomView> {
         const me = await this.identity(username);
 
-        const rooms = await this.db.insert(Chatroom)
-            .values({ type: ChatroomType.GROUP, name: input.name })
-            .returning();
+        const room = await this.config.models.Chatroom.create({ type: ChatroomType.GROUP, name: input.name });
 
-        await this.db.insert(ChatroomExternal).values({
-            chatroom: rooms[0].id,
+        await this.config.models.Chatroom.addExternal({
+            chatroom: room.id,
             system: TAK.TAKSystem,
-            external_id: rooms[0].id,
+            external_id: room.id,
             metadata: { parent: 'UserGroups' },
         });
 
-        await this.join(rooms[0].id, [
+        await this.join(room.id, [
             { ...me, role: ChatMemberRole.OWNER },
             ...input.members.filter((member) => member.uid !== me.uid),
         ]);
 
-        await this.notifyRoom(rooms[0].id);
+        await this.notifyRoom(room.id);
 
-        return await this.view(username, rooms[0].id);
+        return await this.view(username, room.id);
     }
 
     async views(username: string, id?: string): Promise<Array<RoomView>> {
-        const rows = await this.db.execute<{
-            id: string;
-            type: ChatroomType;
-            name: string;
-            created: string;
-            updated: string;
-            role: ChatMemberRole;
-            muted: boolean;
-            last_read: string | null;
-            unread: number;
-            visible: number;
-        }>(sql`
-            SELECT
-                room.id,
-                room.type,
-                room.name,
-                ${iso(sql`room.created`)} AS created,
-                ${iso(sql`room.updated`)} AS updated,
-                me.role,
-                me.muted,
-                ${iso(sql`me.last_read`)} AS last_read,
-                (
-                    SELECT COUNT(*)
-                        FROM chat_message message
-                        WHERE message.chatroom = room.id
-                            AND message.created >= me.joined
-                            AND message.created > COALESCE(me.last_read, me.joined)
-                            AND message.sender_uid <> me.uid
-                            AND message.deleted IS NULL
-                )::INT AS unread,
-                (
-                    SELECT COUNT(*)
-                        FROM chat_message message
-                        WHERE message.chatroom = room.id
-                            AND message.created >= me.joined
-                )::INT AS visible
-            FROM
-                chatroom_member me
-                    INNER JOIN chatroom room
-                        ON room.id = me.chatroom
-            WHERE
-                me.username = ${username}
-                AND (${id ?? null}::UUID IS NULL OR room.id = ${id ?? null}::UUID)
-            ORDER BY
-                room.updated DESC
-        `);
+        const rows = await this.config.models.Chatroom.views(username, id);
 
         if (!rows.length) return [];
 
-        const members = await this.db.select()
-            .from(ChatroomMember)
-            .where(inArray(ChatroomMember.chatroom, rows.map((row) => row.id)))
-            .orderBy(ChatroomMember.id);
+        const members = await this.config.models.ChatroomMember.forRooms(rows.map((row) => row.id));
 
         const uid = profileUid(username);
 
@@ -384,11 +280,11 @@ export default class ChatControl {
                 throw new Err(403, null, 'Only the owner of a Group can rename it');
             }
 
-            await this.db.update(Chatroom).set({ name: input.name }).where(eq(Chatroom.id, id));
+            await this.config.models.Chatroom.rename(id, input.name);
         }
 
         if (input.muted !== undefined) {
-            await this.db.update(ChatroomMember).set({ muted: input.muted }).where(eq(ChatroomMember.id, member.id));
+            await this.config.models.ChatroomMember.setMuted(member.id, input.muted);
         }
 
         if (input.last_read !== undefined) await this.read(member, room, input.last_read);
@@ -402,47 +298,17 @@ export default class ChatControl {
      * Record the newest Message a Member has seen and tell the senders of what that covers
      */
     private async read(member: Member, room: Room, message: string): Promise<void> {
-        const seen = await this.db.select({ id: ChatMessage.id })
-            .from(ChatMessage)
-            .where(and(eq(ChatMessage.chatroom, room.id), eq(ChatMessage.id, message)));
+        if (!await this.config.models.ChatMessage.isInRoom(room.id, message)) {
+            throw new Err(404, null, 'Message Not Found in Chatroom');
+        }
 
-        if (!seen.length) throw new Err(404, null, 'Message Not Found in Chatroom');
+        await this.config.models.ChatroomMember.setLastRead(member.id, message);
 
-        const at = sql`(SELECT created FROM chat_message WHERE id = ${message})`;
-
-        await this.db.update(ChatroomMember)
-            .set({ last_read: at })
-            .where(and(
-                eq(ChatroomMember.id, member.id),
-                sql`COALESCE(${ChatroomMember.last_read}, '-infinity') < ${at}`,
-            ));
-
-        const unread = await this.db.execute<{ id: string; sender_uid: string; sender_callsign: string }>(sql`
-            SELECT message.id, message.sender_uid, message.sender_callsign
-                FROM chat_message message
-                    INNER JOIN chatroom_member me
-                        ON me.id = ${member.id}
-                WHERE message.chatroom = ${room.id}
-                    AND message.created <= ${at}
-                    AND message.created >= me.joined
-                    AND message.sender_uid <> me.uid
-                    AND NOT EXISTS (
-                        SELECT 1
-                            FROM chat_message_receipt receipt
-                            WHERE receipt.message = message.id
-                                AND receipt.uid = me.uid
-                                AND receipt.read IS NOT NULL
-                    )
-        `);
+        const unread = await this.config.models.ChatMessage.unread(member.id, room.id, message);
 
         if (!unread.length) return;
 
-        await this.db.insert(ChatMessageReceipt)
-            .values(unread.map((row) => ({ message: row.id, uid: member.uid, read: sql<string>`Now()` })))
-            .onConflictDoUpdate({
-                target: [ChatMessageReceipt.message, ChatMessageReceipt.uid],
-                set: { read: sql`Now()` },
-            });
+        await this.config.models.ChatMessage.addReceipts(unread.map((row) => row.id), member.uid, 'read');
 
         // Receipts are only exchanged for 1:1 chats, matching ATAK
         if (room.type !== ChatroomType.DIRECT || !member.username) return;
@@ -456,18 +322,13 @@ export default class ChatControl {
 
             if (locals.has(row.sender_uid)) continue;
 
-            const externals = await this.db.select()
-                .from(ChatMessageExternal)
-                .where(and(
-                    eq(ChatMessageExternal.message, row.id),
-                    eq(ChatMessageExternal.system, TAK.TAKSystem),
-                ));
+            const external = await this.config.models.ChatMessage.external(row.id, TAK.TAKSystem);
 
             receipts.push(TAK.directReceipt(
                 me,
                 { uid: row.sender_uid, callsign: row.sender_callsign },
                 'read',
-                externals.length ? externals[0].external_id : row.id,
+                external ? external.external_id : row.id,
             ));
         }
 
@@ -492,7 +353,7 @@ export default class ChatControl {
         const removed = before.filter((member) => !keep.has(member.uid));
 
         if (removed.length) {
-            await this.db.delete(ChatroomMember).where(inArray(ChatroomMember.id, removed.map((member) => member.id)));
+            await this.config.models.ChatroomMember.removeMany(removed.map((member) => member.id));
         }
 
         await this.join(id, members.filter((member) => member.uid !== me.uid));
@@ -518,9 +379,7 @@ export default class ChatControl {
         const room = await this.room(id);
 
         if (room.type !== ChatroomType.GROUP) {
-            await this.db.update(ChatroomMember)
-                .set({ joined: sql`Now()`, last_read: sql`Now()` })
-                .where(eq(ChatroomMember.id, me.id));
+            await this.config.models.ChatroomMember.rejoin(me.id);
 
             this.notify(username, { type: 'chatroom:delete', data: { id } });
             return;
@@ -543,7 +402,7 @@ export default class ChatControl {
                 }
             }
 
-            await this.db.delete(Chatroom).where(eq(Chatroom.id, id));
+            await this.config.models.Chatroom.remove(id);
 
             for (const member of members) {
                 if (member.username) this.notify(member.username, { type: 'chatroom:delete', data: { id } });
@@ -552,7 +411,7 @@ export default class ChatControl {
             return;
         }
 
-        await this.db.delete(ChatroomMember).where(eq(ChatroomMember.id, me.id));
+        await this.config.models.ChatroomMember.remove(me.id);
 
         this.notify(username, { type: 'chatroom:delete', data: { id } });
         await this.notifyRoom(id);
@@ -561,33 +420,8 @@ export default class ChatControl {
     async messageViews(ids: Array<string>): Promise<Array<MessageView>> {
         if (!ids.length) return [];
 
-        const rows = await this.db.execute<Omit<MessageView, 'reactions'>>(sql`
-            SELECT
-                message.id,
-                message.chatroom,
-                ${iso(sql`message.created`)} AS created,
-                ${iso(sql`message.updated`)} AS updated,
-                message.sender_uid,
-                message.sender_callsign,
-                CASE WHEN message.deleted IS NULL THEN message.body ELSE '' END AS body,
-                message.reply_to,
-                CASE WHEN message.deleted IS NULL THEN message.metadata ELSE '{}'::JSONB END AS metadata,
-                ${iso(sql`message.edited`)} AS edited,
-                ${iso(sql`message.deleted`)} AS deleted,
-                message.status
-            FROM
-                chat_message message
-            WHERE
-                message.id IN ${ids}
-            ORDER BY
-                message.created DESC,
-                message.id
-        `);
-
-        const reactions = await this.db.select()
-            .from(ChatReaction)
-            .where(inArray(ChatReaction.message, ids))
-            .orderBy(ChatReaction.created);
+        const rows = await this.config.models.ChatMessage.views(ids);
+        const reactions = await this.config.models.ChatMessage.reactions(ids);
 
         return rows.map((row) => {
             const grouped = new Map<string, Array<string>>();
@@ -623,28 +457,12 @@ export default class ChatControl {
     ): Promise<{ total: number; items: Array<MessageView> }> {
         const me = await this.member(username, id);
 
-        const where = sql`
-            ${ChatMessage.chatroom} = ${id}
-            AND ${ChatMessage.created} >= (SELECT joined FROM chatroom_member WHERE id = ${me.id})
-            AND (${opts.before ?? null}::UUID IS NULL OR ${ChatMessage.created} < (
-                SELECT created FROM chat_message WHERE id = ${opts.before ?? null}::UUID
-            ))
-            AND (${opts.since ?? null}::TIMESTAMPTZ IS NULL OR ${ChatMessage.updated} > ${opts.since ?? null}::TIMESTAMPTZ)
-            AND (${opts.filter ?? null}::TEXT IS NULL OR (
-                ${ChatMessage.deleted} IS NULL
-                AND ${ChatMessage.body} ILIKE '%' || ${opts.filter ?? null}::TEXT || '%'
-            ))
-        `;
+        const query = { chatroom: id, member: me.id, before: opts.before, since: opts.since, filter: opts.filter };
 
-        const total = await this.db.select({ count: sql<number>`COUNT(*)::INT` }).from(ChatMessage).where(where);
+        const total = await this.config.models.ChatMessage.visibleTotal(query);
+        const rows = await this.config.models.ChatMessage.visibleIds(query, opts.limit);
 
-        const rows = await this.db.select({ id: ChatMessage.id })
-            .from(ChatMessage)
-            .where(where)
-            .orderBy(sql`${ChatMessage.created} DESC`)
-            .limit(opts.limit);
-
-        return { total: total[0].count, items: await this.messageViews(rows.map((row) => row.id)) };
+        return { total, items: await this.messageViews(rows) };
     }
 
     /**
@@ -655,20 +473,18 @@ export default class ChatControl {
         const room = await this.room(id);
 
         if (input.id) {
-            const existing = await this.db.select().from(ChatMessage).where(eq(ChatMessage.id, input.id));
+            const existing = await this.config.models.ChatMessage.byId(input.id);
 
-            if (existing.length) {
-                if (existing[0].chatroom !== id || existing[0].sender_uid !== me.uid) {
+            if (existing) {
+                if (existing.chatroom !== id || existing.sender_uid !== me.uid) {
                     throw new Err(400, null, 'Message ID is already in use');
                 }
 
                 // A retry of a Message that did not reach the TAK Server
-                if (existing[0].status === ChatMessageStatus.FAILED) {
-                    await this.db.update(ChatMessage)
-                        .set({ status: null })
-                        .where(eq(ChatMessage.id, input.id));
+                if (existing.status === ChatMessageStatus.FAILED) {
+                    await this.config.models.ChatMessage.clearStatus(input.id);
 
-                    return await this.deliver(me, room, existing[0]);
+                    return await this.deliver(me, room, existing);
                 }
 
                 return await this.messageView(input.id);
@@ -676,45 +492,22 @@ export default class ChatControl {
         }
 
         if (input.reply_to) {
-            const parent = await this.db.select({ id: ChatMessage.id })
-                .from(ChatMessage)
-                .where(and(eq(ChatMessage.id, input.reply_to), eq(ChatMessage.chatroom, id)));
-
-            if (!parent.length) throw new Err(400, null, 'Message being replied to is not in this Chatroom');
+            if (!await this.config.models.ChatMessage.isInRoom(id, input.reply_to)) {
+                throw new Err(400, null, 'Message being replied to is not in this Chatroom');
+            }
         }
 
         const callsign = await profileCallsign(this.config, username);
 
-        const stored = await this.db.transaction(async (tx) => {
-            const messages = await tx.insert(ChatMessage)
-                .values({
-                    ...(input.id ? { id: input.id } : {}),
-                    chatroom: id,
-                    sender_uid: me.uid,
-                    sender_callsign: callsign,
-                    body: input.body,
-                    reply_to: input.reply_to ?? null,
-                    metadata: input.metadata ?? {},
-                })
-                .returning();
-
-            await tx.insert(ChatMessageExternal).values({
-                message: messages[0].id,
-                chatroom: id,
-                system: TAK.TAKSystem,
-                external_id: messages[0].id,
-            });
-
-            const at = sql`(SELECT created FROM chat_message WHERE id = ${messages[0].id})`;
-
-            await tx.update(Chatroom).set({ updated: at }).where(eq(Chatroom.id, id));
-
-            await tx.update(ChatroomMember)
-                .set({ last_read: at, callsign })
-                .where(eq(ChatroomMember.id, me.id));
-
-            return messages[0];
-        });
+        const stored = await this.config.models.ChatMessage.create({
+            ...(input.id ? { id: input.id } : {}),
+            chatroom: id,
+            sender_uid: me.uid,
+            sender_callsign: callsign,
+            body: input.body,
+            reply_to: input.reply_to ?? null,
+            metadata: input.metadata ?? {},
+        }, { member: me.id, system: TAK.TAKSystem });
 
         return await this.deliver({ ...me, callsign }, room, stored);
     }
@@ -725,12 +518,12 @@ export default class ChatControl {
     private async plain(message: Message): Promise<string> {
         if (!message.reply_to) return message.body;
 
-        const parents = await this.db.select().from(ChatMessage).where(eq(ChatMessage.id, message.reply_to));
-        if (!parents.length || parents[0].deleted) return message.body;
+        const parent = await this.config.models.ChatMessage.byId(message.reply_to);
+        if (!parent || parent.deleted) return message.body;
 
-        const quote = parents[0].body.length > 80 ? `${parents[0].body.slice(0, 77)}...` : parents[0].body;
+        const quote = parent.body.length > 80 ? `${parent.body.slice(0, 77)}...` : parent.body;
 
-        return `> ${parents[0].sender_callsign}: ${quote.replace(/\s+/g, ' ')}\n${message.body}`;
+        return `> ${parent.sender_callsign}: ${quote.replace(/\s+/g, ' ')}\n${message.body}`;
     }
 
     private async geochat(me: Member, room: Room, members: Array<Member>, message: Message): Promise<CoT | undefined> {
@@ -778,12 +571,7 @@ export default class ChatControl {
             status = ChatMessageStatus.FAILED;
         }
 
-        await this.db.update(ChatMessage)
-            .set({ status })
-            .where(and(
-                eq(ChatMessage.id, message.id),
-                sql`COALESCE(${ChatMessage.status}, '') IN ('', 'sent', 'failed')`,
-            ));
+        await this.config.models.ChatMessage.setSendStatus(message.id, status);
 
         const view = await this.messageView(message.id);
 
@@ -835,13 +623,11 @@ export default class ChatControl {
         const me = await this.member(username, id);
         const room = await this.room(id);
 
-        const rows = await this.db.select()
-            .from(ChatMessage)
-            .where(and(eq(ChatMessage.id, message), eq(ChatMessage.chatroom, id)));
+        const row = await this.config.models.ChatMessage.inRoom(id, message);
 
-        if (!rows.length || new Date(rows[0].created) < new Date(me.joined)) throw new Err(404, null, 'Message Not Found');
+        if (!row || new Date(row.created) < new Date(me.joined)) throw new Err(404, null, 'Message Not Found');
 
-        return { me, room, row: rows[0] };
+        return { me, room, row };
     }
 
     async edit(username: string, id: string, message: string, body: string): Promise<MessageView> {
@@ -850,9 +636,7 @@ export default class ChatControl {
         if (row.sender_uid !== me.uid) throw new Err(403, null, 'Only the sender can edit a Message');
         if (row.deleted) throw new Err(400, null, 'Message has been deleted');
 
-        await this.db.update(ChatMessage)
-            .set({ body, edited: sql`Now()`, updated: sql`Now()` })
-            .where(eq(ChatMessage.id, message));
+        await this.config.models.ChatMessage.setBody(message, body);
 
         return await this.changed(room, message);
     }
@@ -862,11 +646,8 @@ export default class ChatControl {
 
         if (row.sender_uid !== me.uid) throw new Err(403, null, 'Only the sender can delete a Message');
 
-        await this.db.update(ChatMessage)
-            .set({ deleted: sql`Now()`, updated: sql`Now()` })
-            .where(eq(ChatMessage.id, message));
-
-        await this.db.delete(ChatReaction).where(eq(ChatReaction.message, message));
+        await this.config.models.ChatMessage.setDeleted(message);
+        await this.config.models.ChatMessage.clearReactions(message);
 
         return await this.changed(room, message);
     }
@@ -877,18 +658,12 @@ export default class ChatControl {
         if (row.deleted) throw new Err(400, null, 'Message has been deleted');
 
         if (on) {
-            await this.db.insert(ChatReaction)
-                .values({ message, uid: me.uid, emoji })
-                .onConflictDoNothing();
+            await this.config.models.ChatMessage.addReaction(message, me.uid, emoji);
         } else {
-            await this.db.delete(ChatReaction).where(and(
-                eq(ChatReaction.message, message),
-                eq(ChatReaction.uid, me.uid),
-                eq(ChatReaction.emoji, emoji),
-            ));
+            await this.config.models.ChatMessage.removeReaction(message, me.uid, emoji);
         }
 
-        await this.db.update(ChatMessage).set({ updated: sql`Now()` }).where(eq(ChatMessage.id, message));
+        await this.config.models.ChatMessage.touch(message);
 
         return await this.changed(room, message);
     }
@@ -901,16 +676,14 @@ export default class ChatControl {
 
     /** Move the delivery status of a Message forward, never back */
     private async status(message: string, status: ChatMessageStatus): Promise<boolean> {
-        const rows = await this.db.select().from(ChatMessage).where(eq(ChatMessage.id, message));
-        if (!rows.length) return false;
+        const row = await this.config.models.ChatMessage.byId(message);
+        if (!row) return false;
 
-        if (StatusRank[status] <= (rows[0].status ? StatusRank[rows[0].status] : 0)) return false;
+        if (StatusRank[status] <= (row.status ? StatusRank[row.status] : 0)) return false;
 
-        await this.db.update(ChatMessage)
-            .set({ status, updated: sql`Now()` })
-            .where(eq(ChatMessage.id, message));
+        await this.config.models.ChatMessage.setStatus(message, status);
 
-        const room = await this.room(rows[0].chatroom);
+        const room = await this.room(row.chatroom);
         const view = await this.changed(room, message);
 
         const sender = (await this.locals([view.sender_uid])).get(view.sender_uid);
@@ -1013,29 +786,18 @@ export default class ChatControl {
         const me = profileUid(username);
         const sender = TAK.chatSender(feat, source);
 
-        const rows = await this.db.execute<{ id: string }>(sql`
-            SELECT message.id
-                FROM chat_message_external external
-                    INNER JOIN chat_message message
-                        ON message.id = external.message
-                    INNER JOIN chatroom_member member
-                        ON member.chatroom = message.chatroom
-                WHERE external.system = ${TAK.TAKSystem}
-                    AND external.external_id = ${messageId}
-                    AND member.username = ${username}
-                    AND message.sender_uid = ${me}
-        `);
+        const rows = await this.config.models.ChatMessage.sentByExternal({
+            system: TAK.TAKSystem,
+            external_id: messageId,
+            username,
+            sender_uid: me,
+        });
 
         for (const row of rows) {
             if (sender.uid && (status === ChatMessageStatus.DELIVERED || status === ChatMessageStatus.READ)) {
                 const column = status === ChatMessageStatus.READ ? 'read' : 'delivered';
 
-                await this.db.insert(ChatMessageReceipt)
-                    .values({ message: row.id, uid: sender.uid, [column]: sql<string>`Now()` })
-                    .onConflictDoUpdate({
-                        target: [ChatMessageReceipt.message, ChatMessageReceipt.uid],
-                        set: { [column]: sql`Now()` },
-                    });
+                await this.config.models.ChatMessage.addReceipts([row.id], sender.uid, column);
             }
 
             await this.status(row.id, status);
@@ -1104,46 +866,12 @@ export default class ChatControl {
 
     /** Store a Message received from TAK unless another connection already did */
     private async store(room: Room, sender: ChatMember, external: string, body: string): Promise<Message | undefined> {
-        return await this.db.transaction(async (tx) => {
-            // Serialise per Chatroom so two connections receiving the same GeoChat cannot both store it
-            await tx.execute(sql`SELECT 1 FROM chatroom WHERE id = ${room.id} FOR UPDATE`);
-
-            const existing = await tx.select({ id: ChatMessageExternal.id })
-                .from(ChatMessageExternal)
-                .where(and(
-                    eq(ChatMessageExternal.chatroom, room.id),
-                    eq(ChatMessageExternal.system, TAK.TAKSystem),
-                    eq(ChatMessageExternal.external_id, external),
-                ));
-
-            if (existing.length) return undefined;
-
-            const messages = await tx.insert(ChatMessage)
-                .values({
-                    chatroom: room.id,
-                    sender_uid: sender.uid,
-                    sender_callsign: sender.callsign,
-                    body,
-                })
-                .returning();
-
-            await tx.insert(ChatMessageExternal).values({
-                message: messages[0].id,
-                chatroom: room.id,
-                system: TAK.TAKSystem,
-                external_id: external,
-            });
-
-            const at = sql`(SELECT created FROM chat_message WHERE id = ${messages[0].id})`;
-
-            await tx.update(Chatroom).set({ updated: at }).where(eq(Chatroom.id, room.id));
-
-            await tx.update(ChatroomMember)
-                .set({ last_read: at })
-                .where(and(eq(ChatroomMember.chatroom, room.id), eq(ChatroomMember.uid, sender.uid)));
-
-            return messages[0];
-        });
+        return await this.config.models.ChatMessage.createExternal({
+            chatroom: room.id,
+            sender_uid: sender.uid,
+            sender_callsign: sender.callsign,
+            body,
+        }, { system: TAK.TAKSystem, external_id: external });
     }
 
     /**
@@ -1158,35 +886,13 @@ export default class ChatControl {
         const { members, listed } = TAK.chatMembers(chat, sender);
         const owner = listed && chat.groupOwner === 'true';
 
-        const externals = await this.db.select()
-            .from(ChatroomExternal)
-            .where(and(
-                eq(ChatroomExternal.system, TAK.TAKSystem),
-                eq(ChatroomExternal.external_id, target.id),
-            ));
+        const external = await this.config.models.Chatroom.externalById(TAK.TAKSystem, target.id);
 
-        if (!externals.length) {
-            const room = await this.db.transaction(async (tx) => {
-                const rooms = await tx.insert(Chatroom)
-                    .values({ type: ChatroomType.GROUP, name: target.name })
-                    .returning();
-
-                const claimed = await tx.insert(ChatroomExternal)
-                    .values({
-                        chatroom: rooms[0].id,
-                        system: TAK.TAKSystem,
-                        external_id: target.id,
-                        metadata: { parent: target.parent, hierarchy: chat.hierarchy },
-                    })
-                    .onConflictDoNothing()
-                    .returning();
-
-                if (!claimed.length) {
-                    await tx.delete(Chatroom).where(eq(Chatroom.id, rooms[0].id));
-                    return undefined;
-                }
-
-                return rooms[0];
+        if (!external) {
+            const room = await this.config.models.Chatroom.claim({ type: ChatroomType.GROUP, name: target.name }, {
+                system: TAK.TAKSystem,
+                external_id: target.id,
+                metadata: { parent: target.parent, hierarchy: chat.hierarchy },
             });
 
             if (!room) return await this.groupTAK(me, sender, target, chat);
@@ -1202,7 +908,7 @@ export default class ChatControl {
             return room;
         }
 
-        const room = await this.room(externals[0].chatroom);
+        const room = await this.room(external.chatroom);
         const before = await this.members(room.id);
         const known = before.find((member) => member.uid === sender.uid);
 
@@ -1219,17 +925,18 @@ export default class ChatControl {
         const renamed = trusted && target.name !== room.name;
 
         if (removed.length) {
-            await this.db.delete(ChatroomMember).where(inArray(ChatroomMember.id, removed.map((member) => member.id)));
+            await this.config.models.ChatroomMember.removeMany(removed.map((member) => member.id));
         }
 
         await this.join(room.id, [me, ...members]);
 
-        if (renamed) await this.db.update(Chatroom).set({ name: target.name }).where(eq(Chatroom.id, room.id));
+        if (renamed) await this.config.models.Chatroom.rename(room.id, target.name);
 
         if (trusted && chat.hierarchy) {
-            await this.db.update(ChatroomExternal)
-                .set({ metadata: { parent: target.parent, hierarchy: chat.hierarchy } })
-                .where(eq(ChatroomExternal.id, externals[0].id));
+            await this.config.models.Chatroom.setExternalMetadata(external.id, {
+                parent: target.parent,
+                hierarchy: chat.hierarchy,
+            });
         }
 
         if (removed.length || added.length || renamed) {
@@ -1245,23 +952,16 @@ export default class ChatControl {
 
     /** The owner of a Group announced over TAK that it was deleted */
     private async deletedTAK(sender: ChatMember, group: string): Promise<void> {
-        const rows = await this.db.select({ chatroom: ChatroomExternal.chatroom, role: ChatroomMember.role })
-            .from(ChatroomExternal)
-            .innerJoin(ChatroomMember, eq(ChatroomMember.chatroom, ChatroomExternal.chatroom))
-            .where(and(
-                eq(ChatroomExternal.system, TAK.TAKSystem),
-                eq(ChatroomExternal.external_id, group),
-                eq(ChatroomMember.uid, sender.uid),
-            ));
+        const owned = await this.config.models.Chatroom.externalRole(TAK.TAKSystem, group, sender.uid);
 
-        if (!rows.length || rows[0].role !== ChatMemberRole.OWNER) return;
+        if (!owned || owned.role !== ChatMemberRole.OWNER) return;
 
-        const members = await this.members(rows[0].chatroom);
+        const members = await this.members(owned.chatroom);
 
-        await this.db.delete(Chatroom).where(eq(Chatroom.id, rows[0].chatroom));
+        await this.config.models.Chatroom.remove(owned.chatroom);
 
         for (const member of members) {
-            if (member.username) this.notify(member.username, { type: 'chatroom:delete', data: { id: rows[0].chatroom } });
+            if (member.username) this.notify(member.username, { type: 'chatroom:delete', data: { id: owned.chatroom } });
         }
     }
 }

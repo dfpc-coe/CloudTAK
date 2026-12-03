@@ -1,14 +1,11 @@
 import { Type } from '@sinclair/typebox';
 import { StandardResponse, CoreDeviceResponse, CoreEntityLink, CoreEntityStyle, CoreEntityExternalId, GeoJSONFeatureGeometryPoint } from '../../common/types.js';
-import { sql, getTableColumns } from 'drizzle-orm';
+import { getTableColumns } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthUser, AuthResource } from '../../common/auth.js';
 import { CoreEntity } from '../../common/schema.js';
-import { sharedWith, setChannels, setExternalId } from '../../common/models/CoreEntity.js';
-import { LayerMapping_Destination } from '../../common/enums.js';
 import type ConfigStateless from '../config.js';
-import { userChannels } from '../../common/control/tak-channels.js';
 import EntityControl from '../lib/control/entity.js';
 import { notifyCoreDevice } from '../lib/core-device.js';
 import { uniqueViolation } from '../lib/pg-error.js';
@@ -46,36 +43,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req);
 
-            const filterChannels = req.query.channel === undefined
-                ? []
-                : Array.isArray(req.query.channel) ? req.query.channel : [req.query.channel];
-
-            const channel = filterChannels.length === 0 ? sql`True` : sharedWith(filterChannels);
-
-            let where;
-            if (auth instanceof AuthResource) {
-                const connection = await deviceControl.resourceConnection(auth);
-
-                where = sql`
-                    name ~* ${req.query.filter}
-                    AND connection = ${connection}
-                    AND ${channel}
-                `;
-            } else if (auth.is_admin()) {
-                where = sql`
-                    name ~* ${req.query.filter}
-                    AND ${channel}
-                `;
-            } else {
-                const user = auth;
-                const channels = [...await userChannels(config, user.email)];
-
-                where = sql`
-                    name ~* ${req.query.filter}
-                    AND (username = ${user.email} OR ${sharedWith(channels)})
-                    AND ${channel}
-                `;
-            }
+            const where = await deviceControl.listWhere(auth, req.query);
 
             const list = await config.models.CoreDevice.augmented_list({
                 limit: req.query.limit,
@@ -199,19 +167,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const channels = await deviceControl.createChannels(auth, connection, requested);
 
-            const id = await config.pg.transaction(async (tx) => {
-                const id = await config.models.CoreDevice.generateDevice({
-                    ...body,
-                    username: auth instanceof AuthUser ? auth.email : null,
-                    connection,
-                }, tx);
-
-                await setChannels(tx, id, channels);
-
-                if (external_id !== undefined) await setExternalId(tx, { id, kind: LayerMapping_Destination.COREDEVICE, connection }, external_id);
-
-                return id;
-            }).catch(uniqueViolation('external_id is already used by another Device of the Connection'));
+            const id = await config.models.CoreDevice.createDevice({
+                ...body,
+                username: auth instanceof AuthUser ? auth.email : null,
+                connection,
+            }, channels, external_id).catch(uniqueViolation('external_id is already used by another Device of the Connection'));
 
             notifyCoreDevice(config, id);
 
@@ -283,14 +243,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const channels = await deviceControl.fillChannels(auth, connection, device, requested);
 
             if (Object.keys(body).length > 0 || external_id !== undefined) {
-                await config.pg.transaction(async (tx) => {
-                    await config.models.CoreDevice.commitDevice(req.params.device, body, tx);
-
-                    if (external_id !== undefined) await setExternalId(tx, { id: device.id, kind: LayerMapping_Destination.COREDEVICE, connection: device.connection }, external_id);
-                }).catch(uniqueViolation('external_id is already used by another Device of the Connection'));
+                await config.models.CoreDevice.updateDevice(device, body, external_id).catch(uniqueViolation('external_id is already used by another Device of the Connection'));
             }
 
-            if (channels !== undefined) await setChannels(config.pg, req.params.device, channels);
+            if (channels !== undefined) await config.models.CoreDevice.setChannels(req.params.device, channels);
 
             notifyCoreDevice(config, req.params.device);
 

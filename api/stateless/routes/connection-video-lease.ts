@@ -4,6 +4,7 @@ import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
+import ConnectionControl from '../../common/control/connection.js';
 import { sql } from 'drizzle-orm';
 import { VideoLease } from '../../common/schema.js';
 import { randomUUID } from 'node:crypto';
@@ -146,7 +147,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     ],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
 
                 if (layer && layer.connection !== connection.id) {
                     throw new Err(400, null, 'Layer does not belong to this connection');
@@ -231,7 +232,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     ],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
 
                 if (connLayer && connLayer.connection !== connection.id) {
                     throw new Err(400, null, 'Layer does not belong to this connection');
@@ -328,7 +329,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     ],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
 
                 if (layer && layer.connection !== connection.id) {
                     throw new Err(400, null, 'Layer does not belong to this connection');
@@ -407,7 +408,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     ],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
 
                 if (layer && layer.connection !== connection.id) {
                     throw new Err(400, null, 'Layer does not belong to this connection');

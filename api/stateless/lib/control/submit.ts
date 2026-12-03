@@ -1,13 +1,11 @@
-import { sql, eq, and, getTableName } from 'drizzle-orm';
-import type { PgInsertValue, PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import pointOnFeature from '@turf/point-on-feature';
 import type { Feature as GeoJSONFeature, Geometry } from 'geojson';
 import type { MappingFeature, MappedEvent, MappedDevice } from '../../../common/mapping.js';
-import { CoreEntity, CoreEntityEvent, CoreEntityDevice, CoreEntityChannel, CoreEntityExternal } from '../../../common/schema.js';
 import { LayerMapping_Destination } from '../../../common/enums.js';
-import { splitEvent, setChannels, setExternalId, DEFAULT_EXTERNAL_SYSTEM } from '../../../common/models/CoreEntity.js';
-import type { ExternalId } from '../../../common/models/CoreEntity.js';
+import { splitEvent, mergeObject, END_NOW, DEFAULT_EXTERNAL_SYSTEM } from '../../../common/models/CoreEntity.js';
+import type { ExternalId, Transaction } from '../../../common/models/CoreEntity.js';
 import { splitDevice } from '../../../common/models/CoreDevice.js';
 import { ensureMemberChannels } from '../../../common/control/tak-channels.js';
 import { ETLEventAction } from '../../../common/etl-events.js';
@@ -23,12 +21,6 @@ export interface SubmitOptions {
     /** Channels the Connection is a member of - mapped channels outside of them are rejected, null skips the check */
     member?: () => Promise<Set<number> | null>;
 }
-
-// Ending an Event never moves an end time that has already passed
-const END_NOW = sql`LEAST(COALESCE(${CoreEntityEvent.ended}, Now()), Now())`;
-
-type Tx = Parameters<Parameters<ConfigStateless['pg']['transaction']>[0]>[0];
-type Side = typeof CoreEntityEvent | typeof CoreEntityDevice;
 
 /**
  * Persist CoreEntities & CoreDevices produced by the Layer Mappings of a submission
@@ -67,8 +59,8 @@ export default class SubmitControl {
         if (closing && !createOnly.has('ended')) set.event.ended = END_NOW;
 
         const { id, inserted } = await this.config.pg.transaction(async (tx) => {
-            const row = await this.#upsert(tx, LayerMapping_Destination.COREEVENT, connection, record.external, values.entity, set.entity);
-            await this.#side(tx, CoreEntityEvent, row.id, values.event, set.event);
+            const row = await this.config.models.CoreEntity.upsertByExternal(LayerMapping_Destination.COREEVENT, connection, record.external, values.entity, set.entity, tx);
+            await this.config.models.CoreEntity.upsertSide(LayerMapping_Destination.COREEVENT, row.id, values.event, set.event, tx);
             await this.#channels(tx, row, channels, inherited, createOnly);
             return row;
         });
@@ -97,67 +89,13 @@ export default class SubmitControl {
         const set = splitDevice(record.set);
 
         const { id } = await this.config.pg.transaction(async (tx) => {
-            const row = await this.#upsert(tx, LayerMapping_Destination.COREDEVICE, connection, record.external, values.entity, set.entity);
-            await this.#side(tx, CoreEntityDevice, row.id, values.device, set.device);
+            const row = await this.config.models.CoreEntity.upsertByExternal(LayerMapping_Destination.COREDEVICE, connection, record.external, values.entity, set.entity, tx);
+            await this.config.models.CoreEntity.upsertSide(LayerMapping_Destination.COREDEVICE, row.id, values.device, set.device, tx);
             await this.#channels(tx, row, channels, inherited, createOnly);
             return row;
         });
 
         notifyCoreDevice(this.config, id);
-    }
-
-    /**
-     * UPSERT the core_entity half of a record on its external ID within the
-     * Connection & kind - an advisory lock serialises concurrent submissions of
-     * the same ID so exactly one of them inserts
-     */
-    async #upsert(
-        tx: Tx,
-        kind: LayerMapping_Destination,
-        connection: number,
-        external: ExternalId | null,
-        values: Record<string, unknown>,
-        set: Record<string, unknown>,
-    ): Promise<{ id: string; inserted: boolean }> {
-        if (external) {
-            await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${connection}:${kind}:${external.system}:${external.value}`}::text))`);
-
-            const [existing] = await tx.select({ id: CoreEntityExternal.entity })
-                .from(CoreEntityExternal)
-                .where(and(
-                    eq(CoreEntityExternal.connection, connection),
-                    eq(CoreEntityExternal.kind, kind),
-                    eq(CoreEntityExternal.system, external.system),
-                    eq(CoreEntityExternal.value, external.value),
-                ));
-
-            if (existing) {
-                await tx.update(CoreEntity)
-                    .set(set as PgUpdateSetSource<typeof CoreEntity>)
-                    .where(eq(CoreEntity.id, existing.id));
-
-                return { id: existing.id, inserted: false };
-            }
-        }
-
-        const [row] = await tx.insert(CoreEntity)
-            .values({ ...values, kind } as PgInsertValue<typeof CoreEntity>)
-            .returning({ id: CoreEntity.id });
-
-        if (external) await setExternalId(tx, { id: row.id, kind, connection }, external);
-
-        return { id: row.id, inserted: true };
-    }
-
-    /** UPSERT the side table half of a record on the shared primary key */
-    async #side<T extends Side>(tx: Tx, table: T, id: string, values: Record<string, unknown>, set: Record<string, unknown>): Promise<void> {
-        const insert = tx.insert(table).values({ ...values, id } as PgInsertValue<T>);
-
-        if (Object.keys(set).length) {
-            await insert.onConflictDoUpdate({ target: table.id, set: set as PgUpdateSetSource<T> });
-        } else {
-            await insert.onConflictDoNothing({ target: table.id });
-        }
     }
 
     async #member(channels: number[] | undefined, opts: SubmitOptions): Promise<void> {
@@ -168,11 +106,11 @@ export default class SubmitControl {
     }
 
     /** Mapped Channels replace the record's, inherited Channels only fill in a record that has none */
-    async #channels(tx: Tx, row: { id: string; inserted: boolean }, channels: number[] | undefined, inherited: number[], createOnly: Set<string>): Promise<void> {
+    async #channels(tx: Transaction, row: { id: string; inserted: boolean }, channels: number[] | undefined, inherited: number[], createOnly: Set<string>): Promise<void> {
         if (channels && (row.inserted || !createOnly.has('channels'))) {
-            await setChannels(tx, row.id, channels);
-        } else if (inherited.length && (row.inserted || !(await tx.$count(CoreEntityChannel, eq(CoreEntityChannel.entity, row.id))))) {
-            await tx.insert(CoreEntityChannel).values(inherited.map(channel => ({ entity: row.id, channel: BigInt(channel) })));
+            await this.config.models.CoreEntity.setChannels(row.id, channels, tx);
+        } else if (inherited.length && (row.inserted || !(await this.config.models.CoreEntity.countChannels(row.id, tx)))) {
+            await this.config.models.CoreEntity.addChannels(row.id, inherited, tx);
         }
     }
 
@@ -214,7 +152,7 @@ export default class SubmitControl {
             const properties = Object.entries(value).filter(([property]) => !createOnly.has(`${key}.${property}`));
             if (!properties.length) continue;
 
-            set[key] = sql`${sql.identifier(getTableName(CoreEntity))}.${sql.identifier(key)} || ${JSON.stringify(Object.fromEntries(properties))}::text::jsonb`;
+            set[key] = mergeObject(key, Object.fromEntries(properties));
         }
 
         const metadata = feature.properties?.metadata ?? {};

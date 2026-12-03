@@ -1,11 +1,10 @@
-import { Static, Type } from '@sinclair/typebox';
+import { Type } from '@sinclair/typebox';
 import { setTimeout } from 'node:timers/promises';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthResource, AuthResourceAccess, AuthUser, AuthUserAccess } from '../../common/auth.js';
+import Auth, { AuthResourceAccess, AuthUser } from '../../common/auth.js';
 import Lambda from '../lib/aws/lambda.js';
 import CloudFormation from '../lib/aws/cloudformation.js';
-import LayerDeploy from '../lib/aws/layer-deploy.js';
 import Style, { StyleContainer } from '../../common/style.js';
 import Filter, { FilterContainer } from '../../common/filter.js';
 import Alarm from '../lib/aws/alarm.js';
@@ -13,6 +12,7 @@ import type ConfigStateless from '../config.js';
 import Schedule from '../../common/schedule.js';
 import LayerControl from '../lib/control/layer.js';
 import CommonLayerControl from '../../common/control/layer.js';
+import ConnectionControl from '../../common/control/connection.js';
 import { Param } from '@openaddresses/batch-generic';
 import { sql, eq } from 'drizzle-orm';
 import type { InferInsertModel } from 'drizzle-orm';
@@ -39,23 +39,9 @@ const EmailSenders = Type.Array(Type.String({
     description: 'Addresses or @domains allowed to email the Layer - empty allows any sender',
 });
 
-function normalizeSenders(senders?: Array<string>): Array<string> | undefined {
-    if (!senders) return undefined;
-    return Array.from(new Set(senders.map(sender => sender.trim().toLowerCase())));
-}
-
-function isSystemAdmin(auth: AuthResource | AuthUser): boolean {
-    return auth instanceof AuthUser && auth.access === AuthUserAccess.ADMIN;
-}
-
 export default async function router(schema: Schema, config: ConfigStateless) {
     const alarm = new Alarm(config.StackName);
     const layerControl = new LayerControl(config);
-
-    async function deployLayer(layer: Static<typeof LayerResponse>): Promise<void> {
-        const stack = Lambda.generate(config, layer);
-        await LayerDeploy.apply(config, layer.id, stack);
-    }
 
     await schema.post('/layer/redeploy', {
         name: 'Redeploy Layers',
@@ -75,7 +61,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 for (const layer of list.items) {
                     try {
-                        await deployLayer(layer);
+                        await layerControl.deploy(layer);
 
                         await setTimeout(50); // Otherwise AWS will throw Throttling exceptions
                     } catch (err) {
@@ -157,7 +143,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const { connection } = await Auth.is_connection(config, req, {
                     resources,
                 }, req.params.connectionid);
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
             }
 
             const list = await config.models.Layer.augmented_list({
@@ -287,11 +273,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+                ConnectionControl.assertWritable(connection);
 
                 username = auth instanceof AuthUser ? auth.email : null;
 
-                if (req.body.vpc && !isSystemAdmin(auth)) {
+                if (req.body.vpc && !(auth instanceof AuthUser && auth.is_admin())) {
                     throw new Err(403, null, 'Only a System Admin can enable VPC access');
                 }
             }
@@ -305,7 +291,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const { incoming, outgoing, ...body } = req.body;
 
-            if (incoming) incoming.email_senders = normalizeSenders(incoming.email_senders);
+            if (incoming) incoming.email_senders = LayerControl.normalizeSenders(incoming.email_senders);
 
             const layer = await layerControl.generate({
                 ...body,
@@ -397,7 +383,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const incoming = await config.models.LayerIncoming.generate({
                 layer: layer.id,
                 ...req.body,
-                email_senders: normalizeSenders(req.body.email_senders),
+                email_senders: LayerControl.normalizeSenders(req.body.email_senders),
             });
 
             layer = await layerControl.from(connection, req.params.layerid);
@@ -405,7 +391,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await config.hub.eventSet(layer.id, incoming.cron && !Schedule.is_aws(incoming.cron) && layer.enabled ? incoming.cron : null);
 
             try {
-                await deployLayer(layer);
+                await layerControl.deploy(layer);
             } catch (err) {
                 console.error(err);
             }
@@ -471,9 +457,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 layer = await layerControl.from(connection, req.params.layerid);
             }
 
-            if (connection && layer.connection !== connection.id) {
-                throw new Err(400, null, 'Layer does not belong to this connection');
-            } else if (!layer.incoming) {
+            if (!layer.incoming) {
                 throw new Err(400, null, 'Layer does not have incoming config');
             }
 
@@ -509,7 +493,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 Schedule.is_valid(req.body.cron);
             }
 
-            req.body.email_senders = normalizeSenders(req.body.email_senders);
+            req.body.email_senders = LayerControl.normalizeSenders(req.body.email_senders);
 
             let changed = false;
             // Avoid Updating CF unless necessary as it blocks further updates until deployed
@@ -538,7 +522,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (changed) {
                 try {
-                    await deployLayer({ ...layer, incoming });
+                    await layerControl.deploy({ ...layer, incoming });
                 } catch (err) {
                     console.error(err);
                 }
@@ -611,7 +595,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             layer = await layerControl.from(connection, req.params.layerid);
 
             try {
-                await deployLayer(layer);
+                await layerControl.deploy(layer);
             } catch (err) {
                 console.error(err);
             }
@@ -678,7 +662,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             layer = await layerControl.from(connection, req.params.layerid);
 
             try {
-                await deployLayer(layer);
+                await layerControl.deploy(layer);
             } catch (err) {
                 console.error(err);
             }
@@ -806,7 +790,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             layer = await layerControl.from(connection, req.params.layerid);
 
             try {
-                await deployLayer(layer);
+                await layerControl.deploy(layer);
             } catch (err) {
                 console.error(err);
             }
@@ -904,7 +888,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 connection = auth.connection;
                 layer = await layerControl.from(connection, req.params.layerid);
 
-                if (req.body.vpc !== undefined && req.body.vpc !== layer.vpc && !isSystemAdmin(auth.auth)) {
+                if (req.body.vpc !== undefined && req.body.vpc !== layer.vpc && !(auth.auth instanceof AuthUser && auth.auth.is_admin())) {
                     throw new Err(403, null, 'Only a System Admin can change VPC access');
                 }
             }
@@ -967,7 +951,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (changed) {
                 try {
-                    await deployLayer(layer);
+                    await layerControl.deploy(layer);
                 } catch (err) {
                     console.error(err);
                 }
@@ -1039,8 +1023,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     resources,
                 }, req.params.connectionid);
 
-                if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
-
                 layer = await layerControl.from(connection, req.params.layerid);
             }
 
@@ -1104,7 +1086,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (!status.endsWith('_COMPLETE')) throw new Err(400, null, 'Layer is still Deploying, Wait for Deploy to succeed before updating');
 
             try {
-                await deployLayer(layer);
+                await layerControl.deploy(layer);
             } catch (err) {
                 console.error(err);
             }

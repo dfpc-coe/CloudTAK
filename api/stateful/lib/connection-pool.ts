@@ -1,5 +1,4 @@
 import Err from '@openaddresses/batch-error';
-import fs from 'node:fs';
 import path from 'node:path';
 import ImportControl, { ImportSourceEnum } from '../../common/control/import.js';
 import type ConfigStateful from '../config.js';
@@ -13,10 +12,8 @@ import { MachineConnConfig, ProfileConnConfig, AdminConnConfig, isCoreEntitySubm
 import { ChatMessageStatus, WebSocket_Event } from '../../common/enums.js';
 import ChatControl from '../../common/control/chat.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import { version } from '../../common/version.js';
 
-const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf-8')) as {
-    version: string;
-};
 
 /**
  * Chat Receipt CoTs reference an existing message via `chat.messageId` and
@@ -275,7 +272,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                     client.ws.send(JSON.stringify({
                         type: 'status',
                         data: {
-                            version: pkg.version,
+                            version,
                             time: new Date().toISOString(),
                             broadcast,
                         },

@@ -1,5 +1,5 @@
 import { Type, Static } from '@sinclair/typebox';
-import { sql, eq, asc, desc, getTableColumns } from 'drizzle-orm';
+import { getTableColumns } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
@@ -66,34 +66,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_user(config, req);
 
-            const columns = getTableColumns(Profile);
-            const column = columns[req.query.sort as keyof typeof columns];
-            if (!column) throw new Err(400, null, `Invalid sort: ${req.query.sort}`);
+            const list = await config.models.Profile.listUsers({
+                filter: req.query.filter,
+                disabled: req.query.disabled,
+                sort: req.query.sort,
+                order: req.query.order,
+                limit: req.query.limit,
+                page: req.query.page,
+            });
 
-            // Users that have never logged in (SCIM provisioned) sort after every real login
-            let orderBy = req.query.order === 'desc' ? desc(column) : asc(column);
-            if (req.query.sort === 'last_login') {
-                orderBy = req.query.order === 'desc' ? sql`${column} DESC NULLS LAST` : sql`${column} ASC NULLS FIRST`;
-            }
-
-            const pgres = await config.models.Profile.pool.select({
-                count: sql<string>`count(*) OVER()`.as('count'),
-                profile: Profile,
-            })
-                .from(Profile)
-                .where(sql`
-                    (username ~* ${req.query.filter} OR name ~* ${req.query.filter})
-                    ${req.query.disabled === undefined ? sql`` : sql`AND disabled = ${req.query.disabled}`}
-                `)
-                .orderBy(orderBy)
-                .limit(req.query.limit)
-                .offset(req.query.page * req.query.limit);
-
-            const profiles = pgres.map(row => row.profile);
+            const profiles = list.items;
             const presence = await config.hub.wsPresence(profiles.map(user => user.username));
 
             res.json({
-                total: pgres.length ? parseInt(pgres[0].count) : 0,
+                total: list.total,
                 items: profiles.map((user) => {
                     return {
                         active: presence[user.username].active,
@@ -286,12 +272,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'Only a System Administrator can list login sessions for another user');
             }
 
-            const list = await config.models.ProfileSession.list({
+            const list = await config.models.ProfileSession.listFor(req.params.username, {
                 limit: req.query.limit,
                 page: req.query.page,
                 sort: req.query.sort,
                 order: req.query.order,
-                where: eq(ProfileSession.username, req.params.username),
             });
 
             const presence = await config.hub.wsPresence([req.params.username]);

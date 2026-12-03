@@ -1,7 +1,8 @@
 import Err from '@openaddresses/batch-error';
 import type { Static } from '@sinclair/typebox';
 import { Basemap_Type } from '../../../common/enums.js';
-import { BasemapProtocol, TileJSONActions } from '../interface-basemap.js';
+import { BasemapProtocol } from '../interface-basemap.js';
+import { TileJSONActions } from '../../../common/types.js';
 import FeatureServerBasemap from './featureserver.js';
 
 /**

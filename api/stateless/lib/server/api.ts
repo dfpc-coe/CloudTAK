@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { version } from '../../../common/version.js';
 import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
@@ -9,8 +9,6 @@ import '../../../common/error.js';
 import { StandardResponse } from '../../../common/types.js';
 import { identityOf, securityHandlers, SECURITY_SCHEMES } from '../../../common/auth.js';
 import type Config from '../../../common/config.js';
-
-const pkg = JSON.parse(String(fs.readFileSync(new URL('../../../package.json', import.meta.url))));
 
 export default async function buildApi(config: Config): Promise<express.Application> {
     const app = express();
@@ -38,7 +36,7 @@ export default async function buildApi(config: Config): Promise<express.Applicat
         openapi: {
             info: {
                 title: 'CloudTAK API',
-                version: pkg.version,
+                version,
             },
             components: {
                 securitySchemes: SECURITY_SCHEMES,
@@ -75,7 +73,7 @@ export default async function buildApi(config: Config): Promise<express.Applicat
 
     app.get('/api', (req, res) => {
         res.json({
-            version: pkg.version,
+            version,
         });
     });
 

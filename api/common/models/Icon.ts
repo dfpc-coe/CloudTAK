@@ -1,7 +1,10 @@
-import Modeler, { GenericListInput } from '@openaddresses/batch-generic';
+import Modeler, { GenericListInput, Param } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as pgschema from '../schema.js';
 import { sql, eq, asc, desc } from 'drizzle-orm';
+import type { InferSelectModel } from 'drizzle-orm';
+import IconsetModel from './Iconset.js';
+import type { ResourceCreationScope } from '../auth.js';
 
 export type Icon = {
     id: number;
@@ -69,5 +72,70 @@ export default class IconModel extends Modeler<typeof pgschema.Icon> {
                 }),
             };
         }
+    }
+
+    /** Icons of the given Iconset, or when omitted of Server Iconsets and those owned by the user */
+    async filtered(query: Omit<GenericListInput, 'where'> & {
+        filter: string;
+        username: string;
+        iconset?: string;
+        scope?: `${ResourceCreationScope}`;
+    }): Promise<IconList> {
+        const { filter, username, iconset, scope, ...list } = query;
+
+        return await this.list({
+            ...list,
+            where: sql`
+                icons.name ~* ${filter}
+                AND (${Param(iconset)}::TEXT IS NULL OR ${Param(iconset)}::TEXT = iconset)
+                AND (${Param(iconset)}::TEXT IS NOT NULL OR username IS NULL OR username = ${username})
+                AND ${IconsetModel.scope(scope)}
+            `,
+        });
+    }
+
+    async listByIconset(iconset: string): Promise<IconList> {
+        return await this.list({
+            limit: Infinity,
+            where: sql`iconset = ${iconset}`,
+        });
+    }
+
+    async fromIconset(iconset: string, id: number | string): Promise<InferSelectModel<typeof pgschema.Icon>> {
+        return await this.from(sql`${iconset} = iconset AND id = ${id}`);
+    }
+
+    /** Find an Icon by its full path, or by its extensionless path or name when the format matches or is omitted */
+    async fromPath(iconset: string, icon: {
+        path: string;
+        pathNoExt: string;
+        name: string;
+        format: string;
+    }): Promise<InferSelectModel<typeof pgschema.Icon>> {
+        return await this.from(sql`
+            iconset = ${iconset}
+            AND (
+                path = ${icon.path}
+                OR (
+                    path = ${icon.pathNoExt}
+                    AND (${icon.format} = '' OR format = ${icon.format})
+                )
+                OR (
+                    name = ${icon.name}
+                    AND (${icon.format} = '' OR format = ${icon.format})
+                )
+            )
+        `);
+    }
+
+    async deleteFromIconset(iconset: string, id: number): Promise<void> {
+        await this.delete(sql`
+            iconset = ${iconset}
+            AND id = ${id}
+        `);
+    }
+
+    async deleteByIconset(iconset: string): Promise<void> {
+        await this.delete(sql`iconset = ${iconset}`);
     }
 }

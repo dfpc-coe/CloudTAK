@@ -12,6 +12,7 @@ import { StandardResponse, LayerMappingResponse } from '../../common/types.js';
 import Mapping from '../../common/mapping.js';
 import { connectionMemberChannels, ensureMemberChannels } from '../../common/control/tak-channels.js';
 import { uniqueViolation } from '../lib/pg-error.js';
+import LayerControl from '../lib/control/layer.js';
 import * as Default from '../lib/limits.js';
 
 const MappingQuery = Type.Union([Type.Null(), Type.String({ minLength: 1 })], {
@@ -42,6 +43,8 @@ const MappingParams = Type.Composite([LayerParams, Type.Object({
 })]);
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const layerControl = new LayerControl(config);
+
     async function layerAccess(req: Parameters<typeof Auth.is_connection>[1], connectionid: number, layerid: number) {
         const { connection } = await Auth.is_connection(config, req, {
             resources: [
@@ -50,13 +53,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             ],
         }, connectionid);
 
-        if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+        const layer = await layerControl.from(connection, layerid);
 
-        const layer = await config.models.Layer.augmented_from(layerid);
-
-        if (layer.connection !== connection.id) {
-            throw new Err(400, null, 'Layer does not belong to this connection');
-        } else if (!layer.incoming) {
+        if (!layer.incoming) {
             throw new Err(400, null, 'Layer does not have incoming config');
         }
 

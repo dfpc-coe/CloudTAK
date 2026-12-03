@@ -1,92 +1,13 @@
 import { Type, Static } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
-import { GenerateUpsert } from '@openaddresses/batch-generic';
 import ProfileControl, { DefaultUnits } from '../lib/control/profile.js';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { FullConfig } from '../../common/types.js';
-import { FullConfigDefaults } from '../../common/defaults.js';
+import { PublicConfigKeys, UserConfigKeys, GeofenceConfigKeys } from '../../common/defaults.js';
 import { vpcAddresses } from '../lib/aws/lambda.js';
 import process from 'node:process';
-
-export { FullConfigDefaults };
-
-// Allows Unauthenticated Access to these Config Keys
-export const PublicConfigKeys: (keyof Static<typeof FullConfig>)[] = [
-    'media::url',
-    'login::signup',
-    'login::forgot',
-    'login::name',
-    'login::username',
-    'login::brand::enabled',
-    'login::brand::logo',
-    'login::background::enabled',
-    'login::background::color',
-    'login::logo',
-    'oidc::enabled',
-    'oidc::enforced',
-    'oidc::name',
-    'oidc::discovery',
-    'oidc::logo',
-    'passkey::enabled',
-];
-
-// Allow Authenticated but Non-Admin Access to these Config Keys
-export const UserConfigKeys: (keyof Static<typeof FullConfig>)[] = [
-    'notification::enabled',
-    'notification::email::enabled',
-    'notification::email::service',
-    'notification::sms::enabled',
-    'notification::sms::service',
-    'notification::push::enabled',
-    'notification::push::service',
-    'map::center',
-    'map::pitch',
-    'map::bearing',
-    'map::zoom',
-    'map::basemap',
-    'map::basemap::favs',
-    'map::terrain',
-    'group::Yellow',
-    'group::Cyan',
-    'group::Green',
-    'group::Red',
-    'group::Purple',
-    'group::Orange',
-    'group::Blue',
-    'group::Magenta',
-    'group::White',
-    'group::Maroon',
-    'group::Dark Blue',
-    'group::Teal',
-    'group::Dark Green',
-    'group::Brown',
-    'external::applications',
-    'core::event::types'];
-
-const GeofenceConfigKeys = new Set<keyof Static<typeof FullConfig>>([
-    'geofence::enabled',
-    'geofence::url',
-    'geofence::password',
-]);
-
-function serializeConfigValue<K extends keyof Static<typeof FullConfig>>(
-    key: K,
-    value: Static<typeof FullConfig>[K],
-): string {
-    const schema: { type?: string; anyOf?: Array<Record<string, unknown>> } = FullConfig.properties[key];
-
-    if (schema.type === 'array' || schema.type === 'object') {
-        return JSON.stringify(value);
-    }
-
-    if (Array.isArray(schema.anyOf) && schema.anyOf.some(entry => entry.type === 'array' || entry.type === 'object')) {
-        return JSON.stringify(value);
-    }
-
-    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
-}
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const profileControl = new ProfileControl(config);
@@ -180,12 +101,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     return { key, value: null };
                 }
 
-                await config.models.Setting.generate({
-                    key: key,
-                    value: serializeConfigValue(key, req.body[key] as Static<typeof FullConfig>[typeof key]),
-                }, {
-                    upsert: GenerateUpsert.UPDATE,
-                });
+                await config.models.Setting.typedSet(key, req.body[key] as Static<typeof FullConfig>[typeof key]);
 
                 return {
                     key,

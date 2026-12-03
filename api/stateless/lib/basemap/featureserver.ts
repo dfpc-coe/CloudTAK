@@ -6,7 +6,8 @@ import { Basemap_FeatureAction } from '../../../common/enums.js';
 import { MultiGeoJSONFeatureCollection, MultiGeoJSONFeature } from '../../../common/types.js';
 import { EsriPolygon } from '../esri/types.js';
 import { esriToGeoJSON, parseFeatureSet } from '../esri/geojson.js';
-import { BasemapProtocol, TileJSONActions } from '../interface-basemap.js';
+import { BasemapProtocol } from '../interface-basemap.js';
+import { TileJSONActions } from '../../../common/types.js';
 
 /**
  * @class

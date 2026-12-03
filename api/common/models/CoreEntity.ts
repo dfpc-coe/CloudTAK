@@ -5,8 +5,8 @@ import { CoreEventResponse, GeoJSONFeatureGeometryPoint } from '../types.js';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { CoreEntity, CoreEntityEvent, CoreEntityDevice, CoreEntityChannel, CoreEntityExternal } from '../schema.js';
 import { LayerMapping_Destination } from '../enums.js';
-import type { PgInsertValue } from 'drizzle-orm/pg-core';
-import { SQL, is, sql, eq, and, asc, desc, getTableColumns } from 'drizzle-orm';
+import type { PgInsertValue, PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import { SQL, is, sql, eq, and, asc, desc, getTableColumns, getTableName } from 'drizzle-orm';
 
 /** kind is internal - keep it out of payloads */
 export const EntityColumns = Object.fromEntries(
@@ -33,6 +33,14 @@ export type CoreEntityEventUpdate = Partial<WithSQL<Omit<typeof CoreEntity.$infe
 /** Database or transaction the Entity writers run against */
 export type Writer = Pick<PostgresJsDatabase<Record<string, unknown>>, 'insert' | 'update' | 'delete'>;
 
+/** Transaction the Entity UPSERTs run inside */
+export type Transaction = Writer & Pick<PostgresJsDatabase<Record<string, unknown>>, 'select' | 'execute' | '$count'>;
+
+type Side = typeof CoreEntityEvent | typeof CoreEntityDevice;
+
+/** Who a list of Entities is scoped to - a Connection, a user and their active Channels, or null for every Entity */
+export type EntityScope = { connection: number } | { username: string; channels: number[] } | null;
+
 /** Channels of every Entity as a JSON array - left join against core_entity.id */
 export function channelsSubquery(pool: Pick<PostgresJsDatabase<Record<string, unknown>>, 'select'>) {
     return pool
@@ -55,6 +63,35 @@ export function sharedWith(channels: number[]): SQL {
         WHERE core_entity_channel.entity = core_entity.id
         AND core_entity_channel.channel IN ${channels}
     )`;
+}
+
+/** core_entity WHERE fragment of a name filtered list of Entities within a scope - channel narrows it to Entities shared with any of the given Channels */
+export function scopedWhere(filter: string, scope: EntityScope, channel: number[]): SQL {
+    const shared = channel.length === 0 ? sql`True` : sharedWith(channel);
+
+    if (scope === null) {
+        return sql`
+            name ~* ${filter}
+            AND ${shared}
+        `;
+    } else if ('connection' in scope) {
+        return sql`
+            name ~* ${filter}
+            AND connection = ${scope.connection}
+            AND ${shared}
+        `;
+    } else {
+        return sql`
+            name ~* ${filter}
+            AND (username = ${scope.username} OR ${sharedWith(scope.channels)})
+            AND ${shared}
+        `;
+    }
+}
+
+/** core_entity object column merged with the given properties */
+export function mergeObject(column: string, properties: Record<string, unknown>): SQL {
+    return sql`${sql.identifier(getTableName(CoreEntity))}.${sql.identifier(column)} || ${JSON.stringify(properties)}::text::jsonb`;
 }
 
 /** System a submitted record's external ID is filed under when its Map names none */
@@ -162,6 +199,9 @@ const BOARDS = sql`COALESCE((
 /** An Event is active until its ended time - a future ended keeps it active until then */
 export const ACTIVE = sql<boolean>`(${CoreEntityEvent.ended} IS NULL OR ${CoreEntityEvent.ended} > Now())`;
 
+/** Ending an Event now never moves an end time that has already passed */
+export const END_NOW = sql`LEAST(COALESCE(${CoreEntityEvent.ended}, Now()), Now())`;
+
 /** Seconds until an Entity stops being broadcast - NULL for an Entity that never expires */
 export const REMAINING = sql<number | null>`EXTRACT(EPOCH FROM (${CoreEntity.updated} + ${CoreEntity.stale} * INTERVAL '1 second' - Now()))::FLOAT8`;
 
@@ -218,6 +258,105 @@ export default class CoreEntityModel extends Modeler<typeof CoreEntity> {
             await tx.update(CoreEntityEvent)
                 .set(event)
                 .where(eq(CoreEntityEvent.id, id));
+        }
+    }
+
+    /** Create an Event with its Channels & external ID in a single transaction - returns the new id */
+    async createEvent(values: CoreEntityEventInsert & { connection: number | null }, channels: number[], external?: ExternalId): Promise<string> {
+        return await this.pool.transaction(async (tx) => {
+            const id = await this.generateEvent(values, tx);
+
+            await setChannels(tx, id, channels);
+
+            if (external !== undefined) await setExternalId(tx, { id, kind: LayerMapping_Destination.COREEVENT, connection: values.connection }, external);
+
+            return id;
+        });
+    }
+
+    /** Update an Event and its external ID in a single transaction */
+    async updateEvent(event: { id: string; connection: number | null }, values: CoreEntityEventUpdate, external?: ExternalId): Promise<void> {
+        await this.pool.transaction(async (tx) => {
+            await this.commitEvent(event.id, values, tx);
+
+            if (external !== undefined) await setExternalId(tx, { id: event.id, kind: LayerMapping_Destination.COREEVENT, connection: event.connection }, external);
+        });
+    }
+
+    /** Replace the Channels an Entity is shared with */
+    async setChannels(id: string, channels: number[], tx: Writer = this.pool): Promise<void> {
+        await setChannels(tx, id, channels);
+    }
+
+    /** Share an Entity with further Channels */
+    async addChannels(id: string, channels: number[], tx: Writer = this.pool): Promise<void> {
+        await tx.insert(CoreEntityChannel).values(channels.map(channel => ({ entity: id, channel: BigInt(channel) })));
+    }
+
+    /** Number of Channels an Entity is shared with */
+    async countChannels(id: string, tx: Pick<Transaction, '$count'> = this.pool): Promise<number> {
+        return await tx.$count(CoreEntityChannel, eq(CoreEntityChannel.entity, id));
+    }
+
+    /**
+     * UPSERT the core_entity half of a record on its external ID within the
+     * Connection & kind - an advisory lock serialises concurrent submissions of
+     * the same ID so exactly one of them inserts
+     */
+    async upsertByExternal(
+        kind: LayerMapping_Destination,
+        connection: number,
+        external: ExternalId | null,
+        values: Record<string, unknown>,
+        set: Record<string, unknown>,
+        tx: Transaction,
+    ): Promise<{ id: string; inserted: boolean }> {
+        if (external) {
+            await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${connection}:${kind}:${external.system}:${external.value}`}::text))`);
+
+            const [existing] = await tx.select({ id: CoreEntityExternal.entity })
+                .from(CoreEntityExternal)
+                .where(and(
+                    eq(CoreEntityExternal.connection, connection),
+                    eq(CoreEntityExternal.kind, kind),
+                    eq(CoreEntityExternal.system, external.system),
+                    eq(CoreEntityExternal.value, external.value),
+                ));
+
+            if (existing) {
+                await tx.update(CoreEntity)
+                    .set(set as PgUpdateSetSource<typeof CoreEntity>)
+                    .where(eq(CoreEntity.id, existing.id));
+
+                return { id: existing.id, inserted: false };
+            }
+        }
+
+        const [row] = await tx.insert(CoreEntity)
+            .values({ ...values, kind } as PgInsertValue<typeof CoreEntity>)
+            .returning({ id: CoreEntity.id });
+
+        if (external) await setExternalId(tx, { id: row.id, kind, connection }, external);
+
+        return { id: row.id, inserted: true };
+    }
+
+    /** UPSERT the side table half of a record of the given kind on the shared primary key */
+    async upsertSide(kind: LayerMapping_Destination, id: string, values: Record<string, unknown>, set: Record<string, unknown>, tx: Writer): Promise<void> {
+        if (kind === LayerMapping_Destination.COREDEVICE) {
+            await this.#side(CoreEntityDevice, id, values, set, tx);
+        } else {
+            await this.#side(CoreEntityEvent, id, values, set, tx);
+        }
+    }
+
+    async #side<T extends Side>(table: T, id: string, values: Record<string, unknown>, set: Record<string, unknown>, tx: Writer): Promise<void> {
+        const insert = tx.insert(table).values({ ...values, id } as PgInsertValue<T>);
+
+        if (Object.keys(set).length) {
+            await insert.onConflictDoUpdate({ target: table.id, set: set as PgUpdateSetSource<T> });
+        } else {
+            await insert.onConflictDoNothing({ target: table.id });
         }
     }
 
