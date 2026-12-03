@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { version } from './version.js';
+import { version } from '../../common/version.js';
 import tar from 'tar-stream';
 import semver from 'semver';
 import { Busboy } from '@fastify/busboy';

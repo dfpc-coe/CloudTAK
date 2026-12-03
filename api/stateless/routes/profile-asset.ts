@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { Type } from '@sinclair/typebox';
 import { StandardResponse, ProfileFileResponse } from '../../common/types.js';
-import { sql } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
@@ -49,30 +48,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
             const channels = [...await userChannels(config, user.email)];
-            const where = channels.length
-                ? sql`
-                    name ~* ${req.query.filter}
-                    AND (
-                        username = ${user.email}
-                        OR EXISTS (
-                            SELECT 1
-                            FROM profile_file_channel
-                            WHERE profile_file_channel.file = profile_files.id
-                            AND profile_file_channel.channel IN ${channels}
-                        )
-                    )
-                `
-                : sql`
-                    name ~* ${req.query.filter}
-                    AND username = ${user.email}
-                `;
 
-            const list = await config.models.ProfileFile.augmented_list({
+            const list = await config.models.ProfileFile.visible({
                 limit: req.query.limit,
                 page: req.query.page,
                 order: req.query.order,
                 sort: req.query.sort,
-                where,
+                filter: req.query.filter,
+                username: user.email,
+                channels,
             });
 
             res.json({
@@ -106,28 +90,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'You do not have permission to delete this asset');
             }
 
-            const files = [file, ...await config.models.ProfileFile.descendants(file.id)];
-
-            await config.models.ProfileFile.delete(req.params.asset);
-
-            if (file.iconset) {
-                const iconset = await config.models.Iconset.from(file.iconset);
-
-                const shared = await config.models.ProfileFile.count({
-                    where: sql`
-                      iconset = ${file.iconset}
-                    `,
-                }) > 0;
-
-                if (!shared && iconset.username_internal && iconset.username && iconset.username === user.email) {
-                    await config.models.Icon.delete(sql`iconset = ${file.iconset}`);
-                    await config.models.Iconset.delete(String(file.iconset));
-                }
-            }
-
-            await Promise.all(files.map(child => S3.del(`profile/${child.username}/${child.id}`, {
-                recurse: true,
-            })));
+            await profileFileControl.delete(file, user.email);
 
             res.json({
                 status: 200,

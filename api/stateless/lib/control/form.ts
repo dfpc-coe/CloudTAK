@@ -1,13 +1,10 @@
 import type { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import { Ajv } from 'ajv';
-import { sql, and, eq, inArray } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
+import type { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import type { AuthUser } from '../../../common/auth.js';
 import type { CoreFormResponse, CoreFormResponseResponse } from '../../../common/types.js';
-import {
-    CoreFormResponse as CoreFormResponseTable,
-    CoreEventResponse as CoreEventResponseTable,
-} from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
 import { userChannels } from '../../../common/control/tak-channels.js';
 import EntityControl from './entity.js';
@@ -29,6 +26,24 @@ export default class FormControl {
     /** Is the requester the author of the Form - the user that created it or a System Admin */
     isFormAuthor(user: AuthUser, form: Static<typeof CoreFormResponse>): boolean {
         return user.is_admin() || form.username === user.email;
+    }
+
+    /** List the Forms visible to the requester - all for System Admins, otherwise their own and those shared with their active channels */
+    async list(user: AuthUser, query: Omit<GenericListInput, 'where'> & {
+        filter: string;
+        channels?: number[];
+    }): Promise<GenericList<Static<typeof CoreFormResponse>>> {
+        if (user.is_admin()) {
+            return await this.config.models.CoreForm.filtered(query);
+        }
+
+        return await this.config.models.CoreForm.filtered({
+            ...query,
+            visible: {
+                username: user.email,
+                channels: [...await userChannels(this.config, user.email)],
+            },
+        });
     }
 
     /**
@@ -113,26 +128,12 @@ export default class FormControl {
 
         if (!required.items.length) return [];
 
-        const satisfied = await this.config.pg
-            .select({ form: CoreFormResponseTable.form })
-            .from(CoreFormResponseTable)
-            .innerJoin(CoreEventResponseTable, eq(CoreEventResponseTable.response, CoreFormResponseTable.id))
-            .where(and(
-                inArray(CoreFormResponseTable.form, required.items.map(r => r.form)),
-                eq(CoreEventResponseTable.event, event),
-            ));
-
-        const have = new Set(satisfied.map(s => s.form));
+        const have = await this.config.models.CoreFormResponse.answered(required.items.map(r => r.form), event);
         const missing = required.items.filter(r => !have.has(r.form));
 
         if (!missing.length) return [];
 
-        const forms = await this.config.models.CoreForm.augmented_list({
-            limit: missing.length,
-            where: sql`id IN ${missing.map(m => m.form)}`,
-        });
-
-        return forms.items;
+        return await this.config.models.CoreForm.augmented_in(missing.map(m => m.form));
     }
 
     /** Refuse a Form schema that is not a compilable JSON Schema */

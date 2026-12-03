@@ -916,14 +916,16 @@ export const BasemapResponse = Type.Object({
     snapping_layer: Type.Optional(Type.Union([Type.Null(), Type.String()])),
 });
 
+export const TileJSONActions = Type.Object({
+    feature: Type.Array(Type.Enum(Basemap_FeatureAction)),
+});
+
 export const AugmentedBasemapResponse = Type.Composite([
     Type.Omit(BasemapResponse, ['bounds', 'center']),
     Type.Object({
         bounds: Type.Optional(Type.Array(Type.Number(), { minItems: 4, maxItems: 4 })),
         center: Type.Optional(Type.Array(Type.Number())),
-        actions: Type.Object({
-            feature: Type.Array(Type.Enum(Basemap_FeatureAction)),
-        }),
+        actions: TileJSONActions,
     }),
 ]);
 

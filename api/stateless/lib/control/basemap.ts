@@ -235,7 +235,7 @@ export default class BasemapControl {
             throw new Err(400, new Error(await tjres.text()), 'Unable to fetch TileJSON from source URL');
         }
 
-        const tjtext = (await tjres.text()).replace(/^﻿/, '').trim();
+        const tjtext = (await tjres.text()).replace(/^\uFEFF/, '').trim();
 
         if (tjtext.startsWith('<')) {
             if (isWMTSCapabilities(tjtext)) {

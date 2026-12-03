@@ -1,5 +1,5 @@
 import { Type, Static } from '@sinclair/typebox';
-import { eq, getTableColumns } from 'drizzle-orm';
+import { getTableColumns } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
@@ -272,12 +272,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'Only a System Administrator can list login sessions for another user');
             }
 
-            const list = await config.models.ProfileSession.list({
+            const list = await config.models.ProfileSession.listFor(req.params.username, {
                 limit: req.query.limit,
                 page: req.query.page,
                 sort: req.query.sort,
                 order: req.query.order,
-                where: eq(ProfileSession.username, req.params.username),
             });
 
             const presence = await config.hub.wsPresence([req.params.username]);

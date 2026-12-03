@@ -1,4 +1,5 @@
 import Modeler from '@openaddresses/batch-generic';
+import type { GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { sql, eq, inArray } from 'drizzle-orm';
 import { ProfileSession } from '../schema.js';
@@ -8,6 +9,13 @@ export default class ProfileSessionModel extends Modeler<typeof ProfileSession> 
         pool: PostgresJsDatabase<Record<string, unknown>>,
     ) {
         super(pool, ProfileSession);
+    }
+
+    async listFor(username: string, query: Omit<GenericListInput, 'where'> = {}) {
+        return await this.list({
+            ...query,
+            where: eq(this.generic.username, username),
+        });
     }
 
     async idsFor(username: string): Promise<string[]> {

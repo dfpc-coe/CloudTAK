@@ -8,12 +8,12 @@ import S3 from '../aws/s3.js';
 import { ProfileOverlay } from '../schema.js';
 import type { Basemap } from '../schema.js';
 import TAKServerControl, { profileUid } from './takserver.js';
+import type { Db } from '../models/utils.js';
 
 export type ProfileOverlayRow = InferSelectModel<typeof ProfileOverlay>;
 export type BasemapRow = InferSelectModel<typeof Basemap>;
 
 /** Either the pool or a transaction on it */
-type Db = Pick<Config['pg'], 'update' | 'delete'>;
 
 export type ProfileOverlayPatch = {
     pos?: number;

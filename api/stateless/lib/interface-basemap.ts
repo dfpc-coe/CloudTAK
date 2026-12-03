@@ -2,19 +2,15 @@ import { InferSelectModel } from 'drizzle-orm';
 import type { BBox } from 'geojson';
 import Config from '../../common/config.js';
 import { Basemap } from '../../common/schema.js';
-import { Static, Type } from '@sinclair/typebox';
+import { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
-import { Basemap_FeatureAction, Basemap_Protocol } from '../../common/enums.js';
+import { Basemap_Protocol } from '../../common/enums.js';
 import { StyleSpecification, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import pointOnFeature from '@turf/point-on-feature';
 import { bboxPolygon } from '@turf/bbox-polygon';
 import { Feature } from '@tak-ps/node-cot';
-import { MultiGeoJSONFeatureCollection, MultiGeoJSONFeature, TileJSON, TileJSON_VectorLayer } from '../../common/types.js';
-import BasemapControl from '../../common/control/basemap.js';
-
-export const TileJSONActions = Type.Object({
-    feature: Type.Array(Type.Enum(Basemap_FeatureAction)),
-});
+import { MultiGeoJSONFeatureCollection, MultiGeoJSONFeature, TileJSON, TileJSON_VectorLayer, TileJSONActions } from '../../common/types.js';
+import { applyTileArgs } from './tile-args.js';
 
 export interface TileJSONInterface {
     name: string;
@@ -125,11 +121,11 @@ export class BasemapProtocol implements BasemapProtocolInterface {
             || basemap.protocol === Basemap_Protocol.ImageServer
             || basemap.protocol === Basemap_Protocol.Hosted
         ) {
-            const shared = BasemapControl.applyTileArgs(`${config.BASEMAP_TILES_URL}/${basemap.id}/tiles/{$z}/{$x}/{$y}`, basemap.args);
+            const shared = applyTileArgs(`${config.BASEMAP_TILES_URL}/${basemap.id}/tiles/{$z}/{$x}/{$y}`, basemap.args);
             return `${shared}${shared.includes('?') ? '&' : '?'}token=${basemap.sharing_token}`;
         }
 
-        return BasemapControl.applyTileArgs(basemap.url, basemap.args);
+        return applyTileArgs(basemap.url, basemap.args);
     }
 
     /**

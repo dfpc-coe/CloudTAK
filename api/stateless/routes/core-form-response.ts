@@ -5,7 +5,6 @@ import {
     CoreFormResponseResponse,
     CoreEventFormResponse,
 } from '../../common/types.js';
-import { sql } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
@@ -47,31 +46,17 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             await formControl.ensureEventAccess(user, event);
 
-            const list = await config.models.CoreFormResponse.augmented_list({
+            const list = await config.models.CoreFormResponse.filtered({
                 limit: req.query.limit,
                 page: req.query.page,
                 order: req.query.order,
                 sort: req.query.sort,
-                where: sql`
-                    EXISTS (
-                        SELECT 1
-                        FROM core_entity_response
-                        WHERE core_entity_response.response = core_form_response.id
-                        AND core_entity_response.event = ${event.id}
-                    )
-                `,
+                event: event.id,
             });
 
             const forms = new Map<string, Static<typeof CoreFormResponseType>>();
-            if (list.items.length) {
-                const formList = await config.models.CoreForm.augmented_list({
-                    limit: list.items.length,
-                    where: sql`id IN ${[...new Set(list.items.map(r => r.form))]}`,
-                });
-
-                for (const form of formList.items) {
-                    forms.set(form.id, form);
-                }
+            for (const form of await config.models.CoreForm.augmented_in([...new Set(list.items.map(r => r.form))])) {
+                forms.set(form.id, form);
             }
 
             const items: Array<Static<typeof CoreEventFormResponse>> = [];
@@ -133,22 +118,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const form = await formControl.formAccess(user, req.params.form);
 
-            const list = await config.models.CoreFormResponse.augmented_list({
+            const list = await config.models.CoreFormResponse.filtered({
                 limit: req.query.limit,
                 page: req.query.page,
                 order: req.query.order,
                 sort: req.query.sort,
-                where: req.query.event === undefined
-                    ? sql`form = ${form.id}`
-                    : sql`
-                        form = ${form.id}
-                        AND EXISTS (
-                            SELECT 1
-                            FROM core_entity_response
-                            WHERE core_entity_response.response = core_form_response.id
-                            AND core_entity_response.event = ${req.query.event}
-                        )
-                    `,
+                form: form.id,
+                event: req.query.event,
             });
 
             res.json(list);
@@ -265,9 +241,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.body.response !== undefined) {
                 formControl.validateResponse(form, req.body.response);
 
-                await config.models.CoreFormResponse.commit(response.id, {
+                await config.models.CoreFormResponse.update(response.id, {
                     response: req.body.response,
-                    updated: sql`Now()`,
                 });
             }
 

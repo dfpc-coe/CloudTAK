@@ -2,6 +2,7 @@ import Modeler from '@openaddresses/batch-generic';
 import Err from '@openaddresses/batch-error';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { sql, eq, or, inArray, asc, desc, count, getTableColumns } from 'drizzle-orm';
+import type { Db } from './utils.js';
 import {
     Profile, ProfileSession, ProfileSetting, ProfileFile, Chatroom, ChatroomMember, ChatMessage, ChatReaction,
     ProfileVideo, ProfileFeature, ProfileFusionSource, ProfileToken, ProfileInterest, ProfilePaging,
@@ -10,7 +11,6 @@ import {
 } from '../schema.js';
 
 /** Either the pool or a transaction on it */
-type Db = Pick<PostgresJsDatabase<Record<string, unknown>>, 'select' | 'update' | 'delete'>;
 
 export default class ProfileModel extends Modeler<typeof Profile> {
     constructor(

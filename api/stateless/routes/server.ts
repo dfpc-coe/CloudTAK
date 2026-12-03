@@ -1,4 +1,4 @@
-import { version } from '../lib/version.js';
+import { version } from '../../common/version.js';
 import { Static, Type } from '@sinclair/typebox';
 import { certificateMetadata } from '../lib/certificate.js';
 import Schema from '@openaddresses/batch-schema';

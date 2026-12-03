@@ -1,4 +1,4 @@
-import { version } from '../version.js';
+import { version } from '../../../common/version.js';
 import path from 'node:path';
 import cors from 'cors';
 import express from 'express';

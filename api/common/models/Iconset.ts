@@ -1,16 +1,66 @@
 import Modeler from '@openaddresses/batch-generic';
+import type { GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { eq, inArray } from 'drizzle-orm';
-import { Iconset, Icon, ProfileFile, BasemapVector } from '../schema.js';
+import { sql, eq, inArray } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
+import { Iconset, Icon, ProfileFile, ProfileFileChannel, BasemapVector } from '../schema.js';
+import type { ResourceCreationScope } from '../auth.js';
+import type { Db } from './utils.js';
 
 /** Either the pool or a transaction on it */
-type Db = Pick<PostgresJsDatabase<Record<string, unknown>>, 'select' | 'update' | 'delete'>;
 
 export default class IconsetModel extends Modeler<typeof Iconset> {
     constructor(
         pool: PostgresJsDatabase<Record<string, unknown>>,
     ) {
         super(pool, Iconset);
+    }
+
+    /** Limit to Server (unowned) or User (owned) resources */
+    static scope(scope?: `${ResourceCreationScope}`): SQL {
+        if (scope === 'server') {
+            return sql`username IS NULL`;
+        } else if (scope === 'user') {
+            return sql`username IS NOT NULL`;
+        }
+
+        return sql`True`;
+    }
+
+    /** Selectable Iconsets: Server Iconsets and those owned by the user, excluding internal ones */
+    async filtered(query: Omit<GenericListInput, 'where'> & {
+        filter: string;
+        username: string;
+        scope?: `${ResourceCreationScope}`;
+    }) {
+        const { filter, username, scope, ...list } = query;
+
+        return await this.list({
+            ...list,
+            where: sql`
+                name ~* ${filter}
+                AND (username IS NULL OR username = ${username})
+                AND username_internal = False
+                AND ${IconsetModel.scope(scope)}
+            `,
+        });
+    }
+
+    async touch(uid: string) {
+        return await this.commit(uid, {
+            updated: sql`Now()`,
+        });
+    }
+
+    /** Channels that Files using the Iconset are shared with */
+    async sharedChannels(uid: string): Promise<bigint[]> {
+        const shared = await this.pool
+            .selectDistinct({ channel: ProfileFileChannel.channel })
+            .from(ProfileFileChannel)
+            .innerJoin(ProfileFile, eq(ProfileFile.id, ProfileFileChannel.file))
+            .where(eq(ProfileFile.iconset, uid));
+
+        return shared.map(row => row.channel);
     }
 
     async uidsFor(username: string, db: Db = this.pool): Promise<string[]> {

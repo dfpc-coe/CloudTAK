@@ -83,6 +83,44 @@ export default class ProfileFileModel extends Modeler<typeof ProfileFile> {
         }
     }
 
+    /** Files owned by the user or shared with one of the given channels */
+    async visible(query: Omit<GenericListInput, 'where'> & {
+        filter: string;
+        username: string;
+        channels: number[];
+    }): Promise<GenericList<Static<typeof ProfileFileResponse>>> {
+        const { filter, username, channels, ...list } = query;
+
+        return await this.augmented_list({
+            ...list,
+            where: channels.length
+                ? sql`
+                    name ~* ${filter}
+                    AND (
+                        username = ${username}
+                        OR EXISTS (
+                            SELECT 1
+                            FROM profile_file_channel
+                            WHERE profile_file_channel.file = profile_files.id
+                            AND profile_file_channel.channel IN ${channels}
+                        )
+                    )
+                `
+                : sql`
+                    name ~* ${filter}
+                    AND username = ${username}
+                `,
+        });
+    }
+
+    async countByIconset(iconset: string): Promise<number> {
+        return await this.count({
+            where: sql`
+              iconset = ${iconset}
+            `,
+        });
+    }
+
     /** Every File beneath the given File in the parent tree */
     async descendants(id: string): Promise<Array<InferSelectModel<typeof ProfileFile>>> {
         const files: Array<InferSelectModel<typeof ProfileFile>> = [];

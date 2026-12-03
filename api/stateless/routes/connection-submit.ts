@@ -11,6 +11,7 @@ import type { MappingRow } from '../../common/mapping.js';
 import { LayerMapping } from '../../common/schema.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
 import SubmitControl from '../lib/control/submit.js';
+import ConnectionControl from '../../common/control/connection.js';
 import { connectionChannels, connectionMemberChannels } from '../../common/control/tak-channels.js';
 import { archiveCots } from '../lib/control/feature.js';
 import type ConfigStateless from '../config.js';
@@ -91,7 +92,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }, req.params.connectionid);
 
             if (!req.headers['content-type']) throw new Err(400, null, 'Content-Type not set');
-            if (connection.readonly) throw new Err(400, null, 'Connection is Read-Only mode');
+            ConnectionControl.assertWritable(connection);
 
             // 1.0 Layers predate per-Layer permissions so only 1.1 Layers are held to feature:submit
             if (layer && layer.schema === StaticCapabilities.versions.V1_1 && !hasScope(layer.permissions, 'feature:submit')) {

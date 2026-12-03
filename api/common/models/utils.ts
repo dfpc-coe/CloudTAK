@@ -1,6 +1,10 @@
 import type { SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { sql } from 'drizzle-orm';
+
+/** The pool or a transaction on it */
+export type Db = Pick<PostgresJsDatabase<Record<string, unknown>>, 'select' | 'update' | 'delete'>;
 
 /**
  * @param shape Potential for SQL injections, so you shouldn't allow user-specified key names

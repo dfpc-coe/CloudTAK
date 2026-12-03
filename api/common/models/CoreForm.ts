@@ -82,6 +82,73 @@ export default class CoreFormModel extends Modeler<typeof CoreForm> {
         }
     }
 
+    /**
+     * List Forms by name, optionally narrowed to those shared with any of the given
+     * channels and to those visible to a user - their own or shared with their channels
+     */
+    async filtered(query: Omit<GenericListInput, 'where'> & {
+        filter: string;
+        channels?: number[];
+        visible?: {
+            username: string;
+            channels: number[];
+        };
+    }): Promise<GenericList<Static<typeof CoreFormResponse>>> {
+        const { filter, channels, visible, ...list } = query;
+
+        const where: SQL[] = [sql`name ~* ${filter}`];
+
+        if (visible && visible.channels.length) {
+            where.push(sql`(
+                username = ${visible.username}
+                OR EXISTS (
+                    SELECT 1
+                    FROM core_form_channel
+                    WHERE core_form_channel.form = core_form.id
+                    AND core_form_channel.channel IN ${visible.channels}
+                )
+            )`);
+        } else if (visible) {
+            where.push(sql`username = ${visible.username}`);
+        }
+
+        if (channels && channels.length) {
+            where.push(sql`EXISTS (
+                SELECT 1
+                FROM core_form_channel
+                WHERE core_form_channel.form = core_form.id
+                AND core_form_channel.channel IN ${channels}
+            )`);
+        }
+
+        return await this.augmented_list({
+            ...list,
+            where: sql.join(where, sql` AND `),
+        });
+    }
+
+    async augmented_in(ids: string[]): Promise<Array<Static<typeof CoreFormResponse>>> {
+        if (!ids.length) return [];
+
+        const list = await this.augmented_list({
+            limit: ids.length,
+            where: sql`id IN ${ids}`,
+        });
+
+        return list.items;
+    }
+
+    async update(id: string, input: {
+        name?: string;
+        description?: string;
+        schema?: Record<string, unknown>;
+    }) {
+        return await this.commit(id, {
+            ...input,
+            updated: sql`Now()`,
+        });
+    }
+
     /** Replace the TAK Channels a Form is shared with */
     async setChannels(form: string, channels: number[]): Promise<void> {
         await this.pool.delete(CoreFormChannel)

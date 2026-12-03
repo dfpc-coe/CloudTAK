@@ -1,13 +1,11 @@
 import { Type } from '@sinclair/typebox';
 import { StandardResponse, CoreFormResponse } from '../../common/types.js';
-import { sql } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import { CoreForm } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import FormControl from '../lib/control/form.js';
-import { userChannels } from '../../common/control/tak-channels.js';
 import * as Default from '../lib/limits.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
@@ -45,51 +43,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 ? []
                 : Array.isArray(req.query.channel) ? req.query.channel : [req.query.channel];
 
-            const channel = filterChannels.length === 0
-                ? sql`True`
-                : sql`EXISTS (
-                    SELECT 1
-                    FROM core_form_channel
-                    WHERE core_form_channel.form = core_form.id
-                    AND core_form_channel.channel IN ${filterChannels}
-                )`;
-
-            let where;
-            if (user.is_admin()) {
-                where = sql`
-                    name ~* ${req.query.filter}
-                    AND ${channel}
-                `;
-            } else {
-                const channels = [...await userChannels(config, user.email)];
-
-                where = channels.length
-                    ? sql`
-                        name ~* ${req.query.filter}
-                        AND (
-                            username = ${user.email}
-                            OR EXISTS (
-                                SELECT 1
-                                FROM core_form_channel
-                                WHERE core_form_channel.form = core_form.id
-                                AND core_form_channel.channel IN ${channels}
-                            )
-                        )
-                        AND ${channel}
-                    `
-                    : sql`
-                        name ~* ${req.query.filter}
-                        AND username = ${user.email}
-                        AND ${channel}
-                    `;
-            }
-
-            const list = await config.models.CoreForm.augmented_list({
+            const list = await formControl.list(user, {
                 limit: req.query.limit,
                 page: req.query.page,
                 order: req.query.order,
                 sort: req.query.sort,
-                where,
+                filter: req.query.filter,
+                channels: filterChannels,
             });
 
             res.json(list);
@@ -150,9 +110,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 username: user.email,
             });
 
-            if (channels.length > 0) {
-                await config.models.CoreForm.setChannels(form.id, channels);
-            }
+            await config.models.CoreForm.setChannels(form.id, channels);
 
             res.json(await config.models.CoreForm.augmented_from(form.id));
         } catch (err) {
@@ -198,10 +156,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (Object.keys(body).length > 0) {
-                await config.models.CoreForm.commit(req.params.form, {
-                    ...body,
-                    updated: sql`Now()`,
-                });
+                await config.models.CoreForm.update(req.params.form, body);
             }
 
             if (channels !== undefined) {

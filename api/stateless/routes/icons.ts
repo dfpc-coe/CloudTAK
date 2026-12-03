@@ -9,8 +9,6 @@ import type ConfigStateless from '../config.js';
 import Sprites from '../lib/sprites.js';
 import { ZipArchive } from '@archiver/archiver';
 import xmljs from 'xml-js';
-import { Param } from '@openaddresses/batch-generic';
-import { sql } from 'drizzle-orm';
 import { StandardResponse, IconResponse, IconsetResponse } from '../../common/types.js';
 import { Icon, Iconset } from '../../common/schema.js';
 import IconsetControl from '../../common/control/iconset.js';
@@ -61,24 +59,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            let scope = sql`True`;
-            if (req.query.scope === ResourceCreationScope.SERVER) {
-                scope = sql`username IS NULL`;
-            } else if (req.query.scope === ResourceCreationScope.USER) {
-                scope = sql`username IS NOT NULL`;
-            }
-
-            const list = await config.models.Iconset.list({
+            const list = await config.models.Iconset.filtered({
                 limit: req.query.limit === 0 ? Infinity : req.query.limit,
                 page: req.query.page,
                 order: req.query.order,
                 sort: req.query.sort,
-                where: sql`
-                    name ~* ${req.query.filter}
-                    AND (username IS NULL OR username = ${user.email})
-                    AND username_internal = False
-                    AND ${scope}
-                `,
+                filter: req.query.filter,
+                username: user.email,
+                scope: req.query.scope,
             });
 
             res.json(list);
@@ -154,11 +142,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const existing = await config.models.Iconset.from(req.params.iconset);
 
-            if (existing.username && existing.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!existing.username && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(400, null, 'Only System Admin can edit Server Resource');
-            }
+            iconsetControl.ensureWritePermission(existing, user);
 
             const { public: isPublic, ...body } = req.body;
 
@@ -241,10 +225,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 const original = req.query.variant === IconsetExportEnum.CLOUDTAK;
 
-                for (const icon of (await config.models.Icon.list({
-                    limit: Infinity,
-                    where: sql`iconset = ${String(req.params.iconset)}`,
-                })).items) {
+                for (const icon of (await config.models.Icon.listByIconset(String(req.params.iconset))).items) {
                     let buffer = Buffer.from(icon.data.split(',')[1], 'base64');
                     let ext = icon.format;
 
@@ -291,11 +272,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const iconset = await config.models.Iconset.from(req.params.iconset);
 
-            if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!iconset.username && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(400, null, 'Only System Admin can edit Server Resource');
-            }
+            iconsetControl.ensureWritePermission(iconset, user);
 
             await Sprites.regen(config, iconset.uid);
 
@@ -322,11 +299,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const iconset = await config.models.Iconset.from(req.params.iconset);
 
-            if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!iconset.username && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(400, null, 'Only System Admin can edit Server Resource');
-            }
+            iconsetControl.ensureWritePermission(iconset, user);
 
             await iconsetControl.delete(req.params.iconset);
 
@@ -364,11 +337,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const iconset = await config.models.Iconset.from(req.params.iconset);
 
-            if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!iconset.username && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(400, null, 'Only Server Admins can create Server scoped icons');
-            }
+            iconsetControl.ensureWritePermission(iconset, user, 'Only Server Admins can create Server scoped icons');
 
             await Sprites.validate({
                 name: req.body.name,
@@ -390,9 +359,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 iconset: iconset.uid,
             });
 
-            await config.models.Iconset.commit(iconset.uid, {
-                updated: sql`Now()`,
-            });
+            await config.models.Iconset.touch(iconset.uid);
 
             res.json(icon);
 
@@ -427,26 +394,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             req.query.filter = req.query.filter.toLowerCase();
 
-            let scope = sql`True`;
-            if (req.query.scope === ResourceCreationScope.SERVER) scope = sql`username IS NULL`;
-            else if (req.query.scope === ResourceCreationScope.USER) scope = sql`username IS NOT NULL`;
-
             if (req.query.iconset) {
                 const iconset = await config.models.Iconset.from(req.query.iconset);
                 await iconsetControl.ensureReadPermission(iconset, user);
             }
 
-            const list = await config.models.Icon.list({
+            const list = await config.models.Icon.filtered({
                 limit: req.query.limit === 0 ? Infinity : req.query.limit,
                 page: req.query.page,
                 order: req.query.order,
                 sort: req.query.sort,
-                where: sql`
-                    icons.name ~* ${req.query.filter}
-                    AND (${Param(req.query.iconset)}::TEXT IS NULL OR ${Param(req.query.iconset)}::TEXT = iconset)
-                    AND (${Param(req.query.iconset)}::TEXT IS NOT NULL OR username IS NULL OR username = ${user.email})
-                    AND ${scope}
-                `,
+                filter: req.query.filter,
+                username: user.email,
+                iconset: req.query.iconset,
+                scope: req.query.scope,
             });
 
             res.json(list);
@@ -471,35 +432,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const iconset = await config.models.Iconset.from(req.params.iconset);
             await iconsetControl.ensureReadPermission(iconset, user);
 
-            if (isNaN(Number(req.params.icon))) {
-                const decoded = decodeURIComponent(String(req.params.icon)).replace(/^\/+/, '');
-                const { name, dir, ext } = path.posix.parse(decoded);
-                const iconName = dir ? `${dir}/${name}` : name;
-                const iconPath = `${req.params.iconset}/${decoded}`;
-                const iconPathNoExt = `${req.params.iconset}/${iconName}`;
-                const format = ext.toLowerCase();
-
-                const icon = await config.models.Icon.from(sql`
-                    iconset = ${req.params.iconset}
-                    AND (
-                        path = ${iconPath}
-                        OR (
-                            path = ${iconPathNoExt}
-                            AND (${format} = '' OR format = ${format})
-                        )
-                        OR (
-                            name = ${iconName}
-                            AND (${format} = '' OR format = ${format})
-                        )
-                    )
-                `);
-
-                return res.json(icon);
-            } else {
-                const icon = await config.models.Icon.from(sql`${req.params.iconset} = iconset AND id = ${req.params.icon}`);
-
-                res.json(icon);
-            }
+            res.json(await iconsetControl.icon(req.params.iconset, req.params.icon));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -525,16 +458,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const iconset = await config.models.Iconset.from(req.params.iconset);
 
-            if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!iconset.username && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(400, null, 'Only System Admin can edit Server Resource');
-            }
+            iconsetControl.ensureWritePermission(iconset, user);
 
-            let icon = await config.models.Icon.from(sql`
-                iconset = ${req.params.iconset}
-                AND id = ${req.params.icon}
-            `);
+            let icon = await config.models.Icon.fromIconset(req.params.iconset, req.params.icon);
 
             let rename: { name: string; format: string; path: string } | undefined;
             if (req.body.name) {
@@ -562,9 +488,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 ...rename,
             });
 
-            await config.models.Iconset.commit(iconset.uid, {
-                updated: sql`Now()`,
-            });
+            await config.models.Iconset.touch(iconset.uid);
 
             res.json(icon);
 
@@ -589,20 +513,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const iconset = await config.models.Iconset.from(req.params.iconset);
 
-            if (iconset.username && iconset.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!iconset.username && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(400, null, 'Only System Admin can edit Server Resource');
-            }
+            iconsetControl.ensureWritePermission(iconset, user);
 
-            await config.models.Icon.delete(sql`
-                iconset = ${req.params.iconset}
-                AND id = ${req.params.icon}
-            `);
+            await config.models.Icon.deleteFromIconset(req.params.iconset, req.params.icon);
 
-            await config.models.Iconset.commit(iconset.uid, {
-                updated: sql`Now()`,
-            });
+            await config.models.Iconset.touch(iconset.uid);
 
             res.json({
                 status: 200,

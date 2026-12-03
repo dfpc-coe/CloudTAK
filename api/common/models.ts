@@ -66,12 +66,8 @@ export default class Models {
     Profile: Profile;
     ProfileConfig: ProfileConfig;
     Chatroom: Chatroom;
-    ChatroomExternal: Modeler<typeof pgtypes.ChatroomExternal>;
     ChatroomMember: ChatroomMember;
     ChatMessage: ChatMessage;
-    ChatMessageExternal: Modeler<typeof pgtypes.ChatMessageExternal>;
-    ChatMessageReceipt: Modeler<typeof pgtypes.ChatMessageReceipt>;
-    ChatReaction: Modeler<typeof pgtypes.ChatReaction>;
     ProfileToken: Modeler<typeof pgtypes.ProfileToken>;
     ProfileInterest: Modeler<typeof pgtypes.ProfileInterest>;
     ProfileFeature: Modeler<typeof pgtypes.ProfileFeature>;
@@ -112,12 +108,8 @@ export default class Models {
         this.CoreFormResponse = new CoreFormResponse(pg);
         this.CoreEventResponse = new Modeler(pg, pgtypes.CoreEventResponse);
         this.Chatroom = new Chatroom(pg);
-        this.ChatroomExternal = new Modeler(pg, pgtypes.ChatroomExternal);
         this.ChatroomMember = new ChatroomMember(pg);
         this.ChatMessage = new ChatMessage(pg);
-        this.ChatMessageExternal = new Modeler(pg, pgtypes.ChatMessageExternal);
-        this.ChatMessageReceipt = new Modeler(pg, pgtypes.ChatMessageReceipt);
-        this.ChatReaction = new Modeler(pg, pgtypes.ChatReaction);
         this.Icon = new Icon(pg);
 
         this.Errors = new Modeler(pg, pgtypes.Errors);

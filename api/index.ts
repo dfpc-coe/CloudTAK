@@ -9,6 +9,7 @@ import type { ServerMode } from './common/config.js';
 import ConfigStateful from './stateful/config.js';
 import ConfigStateless from './stateless/config.js';
 import ServerManager from './common/server.js';
+import { version } from './common/version.js';
 import process from 'node:process';
 
 type CliArgs = {
@@ -58,7 +59,6 @@ const args: CliArgs = {
     env: parsedArgs.env,
 };
 
-const pkg = JSON.parse(String(fs.readFileSync(new URL('./package.json', import.meta.url))));
 
 process.on('uncaughtExceptionMonitor', (exception, origin) => {
     console.trace('FATAL', exception, origin);
@@ -132,7 +132,7 @@ export default async function server(configs: ServerConfigs): Promise<ServerMana
         app.disable('x-powered-by');
         app.get('/api', (req, res) => {
             res.json({
-                version: pkg.version,
+                version,
             });
         });
     } else {
