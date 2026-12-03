@@ -10,8 +10,6 @@ import {
     CoreEntity, CoreForm, CoreFormResponse, Connection, Layer, Data,
 } from '../schema.js';
 
-/** Either the pool or a transaction on it */
-
 export default class ProfileModel extends Modeler<typeof Profile> {
     constructor(
         pool: PostgresJsDatabase<Record<string, unknown>>,

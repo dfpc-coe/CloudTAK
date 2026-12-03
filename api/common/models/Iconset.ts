@@ -7,8 +7,6 @@ import { Iconset, Icon, ProfileFile, ProfileFileChannel, BasemapVector } from '.
 import type { ResourceCreationScope } from '../auth.js';
 import type { Db } from './utils.js';
 
-/** Either the pool or a transaction on it */
-
 export default class IconsetModel extends Modeler<typeof Iconset> {
     constructor(
         pool: PostgresJsDatabase<Record<string, unknown>>,

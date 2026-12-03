@@ -13,8 +13,6 @@ import type { Db } from '../models/utils.js';
 export type ProfileOverlayRow = InferSelectModel<typeof ProfileOverlay>;
 export type BasemapRow = InferSelectModel<typeof Basemap>;
 
-/** Either the pool or a transaction on it */
-
 export type ProfileOverlayPatch = {
     pos?: number;
     name?: string;

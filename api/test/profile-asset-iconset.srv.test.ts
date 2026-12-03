@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
 import Sinon from 'sinon';
-import { ProfileFileChannel } from '../common/schema.js';
+import { eq } from 'drizzle-orm';
+import { ProfileFileChannel, ProfileOverlay, Basemap, BasemapVector } from '../common/schema.js';
 import {
     S3Client,
     HeadObjectCommand,
@@ -445,6 +446,112 @@ test('PROFILE: deleting an asset keeps an iconset other assets still use', async
         }, false);
 
         assert.equal(unused.status, 404);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        stub?.restore();
+        Sinon.restore();
+    }
+});
+
+test('PROFILE: deleting an asset detaches its iconset from overlays and vector basemaps', async () => {
+    const referenced = 'referenced-iconset';
+    const asset = '0f6f2f0e-7c3a-4d43-9a61-0f1b6f1f6a05';
+
+    let stub: Sinon.SinonStub | undefined;
+
+    try {
+        await flight.fetch('/api/iconset', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                uid: referenced,
+                version: 1,
+                name: 'Referenced Iconset',
+                internal: true,
+                scope: 'user',
+            },
+        }, true);
+
+        await flight.fetch(`/api/iconset/${referenced}/icon?regen=false`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'camera.png',
+                data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            },
+        }, true);
+
+        await flight.config!.models.ProfileFile.generate({
+            id: asset,
+            username: 'admin@example.com',
+            path: '/',
+            name: 'referenced.kmz',
+            iconset: referenced,
+            size: 1,
+            artifacts: [],
+        });
+
+        const [overlay] = await flight.config!.pg.insert(ProfileOverlay).values({
+            name: 'Referenced Overlay',
+            username: 'admin@example.com',
+            mode: 'profile',
+            url: `/api/profile/asset/${asset}.pmtiles/tile`,
+            iconset: referenced,
+        }).returning();
+
+        const [basemap] = await flight.config!.pg.insert(Basemap).values({
+            name: 'Referenced Basemap',
+            url: 'https://example.com/{z}/{x}/{y}.mvt',
+        }).returning();
+
+        await flight.config!.pg.insert(BasemapVector).values({
+            basemap: basemap.id,
+            iconset: referenced,
+        });
+
+        stub = Sinon.stub(S3Client.prototype, 'send').callsFake((command) => {
+            if (command instanceof ListObjectsV2Command) {
+                return Promise.resolve({
+                    Contents: [],
+                });
+            }
+
+            throw new Error(`Unknown S3 Command: ${command.constructor.name}`);
+        });
+
+        const res = await flight.fetch(`/api/profile/asset/${asset}`, {
+            method: 'DELETE',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+
+        assert.deepEqual(res.body, {
+            status: 200,
+            message: 'Asset Deleted',
+        });
+
+        const iconset = await flight.fetch(`/api/iconset/${referenced}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(iconset.status, 404);
+
+        const overlays = await flight.config!.pg.select().from(ProfileOverlay).where(eq(ProfileOverlay.id, overlay.id));
+        assert.equal(overlays.length, 1);
+        assert.equal(overlays[0].iconset, null);
+
+        const vectors = await flight.config!.pg.select().from(BasemapVector).where(eq(BasemapVector.basemap, basemap.id));
+        assert.equal(vectors.length, 1);
+        assert.equal(vectors[0].iconset, null);
     } catch (err) {
         assert.ifError(err);
     } finally {
