@@ -130,7 +130,7 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import PropertySection from '../util/PropertySection.vue';
 import GroupSelect from '../../util/GroupSelect.vue';
 import GroupManager from '../../../base/group.ts';
@@ -187,10 +187,6 @@ const canSave = computed(() => {
 onMounted(async () => {
     channels.value = await GroupManager.list();
     loading.value = false;
-});
-
-watch(() => props.modelValue, () => {
-    editing.value = false;
 });
 
 /** Open the Event Board page focused on the given Board in a new tab */
