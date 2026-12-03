@@ -5,6 +5,7 @@ import { ProfileFileResponse } from '../types.js';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { ProfileFile, ProfileFileChannel } from '../schema.js';
 import { SQL, is, sql, eq, asc, desc } from 'drizzle-orm';
+import type { InferSelectModel } from 'drizzle-orm';
 
 export default class ProfileFileModel extends Modeler<typeof ProfileFile> {
     constructor(
@@ -79,6 +80,36 @@ export default class ProfileFileModel extends Modeler<typeof ProfileFile> {
                     } as Static<typeof ProfileFileResponse>;
                 }),
             };
+        }
+    }
+
+    /** Every File beneath the given File in the parent tree */
+    async descendants(id: string): Promise<Array<InferSelectModel<typeof ProfileFile>>> {
+        const files: Array<InferSelectModel<typeof ProfileFile>> = [];
+
+        const parents = [id];
+        for (let index = 0; index < parents.length; index++) {
+            const children = await this.pool.select().from(ProfileFile)
+                .where(eq(ProfileFile.parent, parents[index]));
+
+            files.push(...children);
+            parents.push(...children.map(child => child.id));
+        }
+
+        return files;
+    }
+
+    /** Replace the TAK Channels a File is shared with */
+    async setChannels(id: string, channels: number[]): Promise<void> {
+        await this.pool.delete(ProfileFileChannel)
+            .where(eq(ProfileFileChannel.file, id));
+
+        if (channels.length > 0) {
+            await this.pool.insert(ProfileFileChannel)
+                .values(channels.map(ch => ({
+                    file: id,
+                    channel: BigInt(ch),
+                })));
         }
     }
 }

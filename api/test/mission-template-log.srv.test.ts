@@ -172,6 +172,32 @@ test('PATCH: /template/mission/:mission/log/:log - update', async () => {
     }
 });
 
+test('PATCH: /template/mission/:mission/log/:log - schema with $id can be saved repeatedly', async () => {
+    try {
+        const schema = {
+            $id: 'https://example.com/schemas/mission-template-log.json',
+            type: 'object',
+            properties: {
+                field1: { type: 'number' },
+            },
+        };
+
+        for (let i = 0; i < 2; i++) {
+            const res = await flight.fetch(`/api/template/mission/${templateId}/log/${logId}`, {
+                method: 'PATCH',
+                auth: {
+                    bearer: flight.token.admin,
+                },
+                body: { schema },
+            }, true);
+
+            assert.deepEqual(res.body.schema, schema);
+        }
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('DELETE: /template/mission/:mission/log/:log - delete', async () => {
     try {
         const res = await flight.fetch(`/api/template/mission/${templateId}/log/${logId}`, {

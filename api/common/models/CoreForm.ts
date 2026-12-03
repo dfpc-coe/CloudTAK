@@ -81,4 +81,18 @@ export default class CoreFormModel extends Modeler<typeof CoreForm> {
             };
         }
     }
+
+    /** Replace the TAK Channels a Form is shared with */
+    async setChannels(form: string, channels: number[]): Promise<void> {
+        await this.pool.delete(CoreFormChannel)
+            .where(eq(CoreFormChannel.form, form));
+
+        if (channels.length > 0) {
+            await this.pool.insert(CoreFormChannel)
+                .values(channels.map(ch => ({
+                    form,
+                    channel: BigInt(ch),
+                })));
+        }
+    }
 }

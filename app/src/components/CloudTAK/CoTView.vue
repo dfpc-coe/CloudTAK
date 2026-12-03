@@ -222,6 +222,19 @@
                             </MenuDropdownItem>
 
                             <MenuDropdownItem
+                                v-if='canOrthogonalize'
+                                label='Orthogonalize'
+                                @click='orthogonalizeGeometry'
+                            >
+                                <template #icon>
+                                    <IconBorderCornerSquare
+                                        :size='18'
+                                        stroke='1.5'
+                                    />
+                                </template>
+                            </MenuDropdownItem>
+
+                            <MenuDropdownItem
                                 v-if='cot.geometry.type === "LineString" && !cot.is_route'
                                 label='Convert to Route'
                                 @click='cot.toRoute()'
@@ -567,6 +580,7 @@
 <script setup lang='ts'>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
+import turfOrthogonalize from '@turf/orthogonalize';
 import BufferInput from './Inputs/BufferInput.vue';
 import MenuTemplate from './util/MenuTemplate.vue';
 import type COT from '../../base/cot.ts';
@@ -635,6 +649,7 @@ import {
     IconPaperclip,
     IconFence,
     IconAdjustments,
+    IconBorderCornerSquare,
     IconLock,
     IconLockOpen,
     IconNavigation,
@@ -846,6 +861,13 @@ const hasGeoJSONTransforms = computed(() => {
     return !!cot.value && cot.value.geometry.type !== 'GeometryCollection';
 });
 
+const canOrthogonalize = computed(() => {
+    return !!cot.value
+        && is_editable.value
+        && cot.value.geometry.type === 'Polygon'
+        && !cot.value.properties.shape?.ellipse;
+});
+
 const canChat = computed(() => {
     return !!cot.value && !!cot.value.properties.group && !cot.value.is_self;
 });
@@ -1025,6 +1047,14 @@ async function editGeometry() {
 function openBufferInput(): void {
     if (!cot.value) return;
     bufferCotId.value = cot.value.properties.id || String(cot.value.id);
+}
+
+function orthogonalizeGeometry(): void {
+    if (!cot.value || cot.value.geometry.type !== 'Polygon') return;
+
+    void cot.value.update({
+        geometry: turfOrthogonalize(cot.value.geometry)
+    });
 }
 
 async function fetchType() {

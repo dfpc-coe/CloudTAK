@@ -10,6 +10,8 @@ import {
 } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
 import { userChannels } from '../../../common/control/tak-channels.js';
+import EntityControl from './entity.js';
+import type { SharedEntity } from './entity.js';
 
 /**
  * Access control and JSON Schema validation shared by the Core Form &
@@ -17,9 +19,11 @@ import { userChannels } from '../../../common/control/tak-channels.js';
  */
 export default class FormControl {
     config: ConfigStateless;
+    eventControl: EntityControl;
 
     constructor(config: ConfigStateless) {
         this.config = config;
+        this.eventControl = new EntityControl(config, 'Event');
     }
 
     /** Is the requester the author of the Form - the user that created it or a System Admin */
@@ -74,6 +78,27 @@ export default class FormControl {
     /** May the requester edit or delete a Response - the submitter, the Form author, or a System Admin */
     canEditResponse(user: AuthUser, form: Static<typeof CoreFormResponse>, response: Static<typeof CoreFormResponseResponse>): boolean {
         return this.isFormAuthor(user, form) || response.username === user.email;
+    }
+
+    /**
+     * An Event's Responses are visible under the same rule as the Event
+     * itself - its creator, System Admins, and any user with an active
+     * channel the Event has been shared with
+     */
+    async ensureEventAccess(user: AuthUser, event: SharedEntity): Promise<void> {
+        await this.eventControl.ensureAccess(user, event, null);
+    }
+
+    /**
+     * Refuse Event links pointing at Events that don't exist or that the
+     * caller cannot access - linking surfaces the Response to the Event's
+     * viewers, so it requires the same access as reading the Event
+     */
+    async ensureEvents(user: AuthUser, events: string[]): Promise<void> {
+        for (const event of events) {
+            const augmented = await this.config.models.CoreEntity.augmented_from(event);
+            await this.ensureEventAccess(user, augmented);
+        }
     }
 
     /**

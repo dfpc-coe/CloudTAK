@@ -1,265 +1,26 @@
-import path from 'node:path';
-import jwt from 'jsonwebtoken';
 import Err from '@openaddresses/batch-error';
-import { bbox } from '@turf/bbox';
-import { TileJSONActions } from '../lib/interface-basemap.js';
 import { fromProtocol } from '../lib/factory-basemap.js';
-import Auth, { AuthUserAccess, AuthUser, AuthResource, ResourceCreationScope, AuthResourceAccess } from '../../common/auth.js';
+import Auth, { AuthUserAccess, AuthUser, ResourceCreationScope, AuthResourceAccess } from '../../common/auth.js';
 import { Busboy } from '@fastify/busboy';
 import type ConfigStateless from '../config.js';
 import { Response } from 'express';
 import stream2buffer from '../lib/stream.js';
 import bboxPolygon from '@turf/bbox-polygon';
-import { Param } from '@openaddresses/batch-generic';
-import { sql } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import { validateTemplate, renderTemplate } from '../../common/style.js';
 import { Geometry, BBox } from 'geojson';
 import { Static, Type } from '@sinclair/typebox';
-import { StandardResponse, BasemapResponse, BasemapArgs, BasemapStyle, TileJSON, MultiGeoJSONFeature, MultiGeoJSONFeatureCollection } from '../../common/types.js';
-import { BasemapCollection, type BasemapListRow } from '../../common/models/Basemap.js';
+import { StandardResponse, BasemapArgs, MultiGeoJSONFeature, MultiGeoJSONFeatureCollection, AugmentedBasemapResponse, AugmentedBasemapWithChildrenResponse, OptionalTileJSON, BasemapImportRequest } from '../../common/types.js';
+import { BasemapCollection } from '../../common/models/Basemap.js';
 import { Basemap as BasemapParser, Feature } from '@tak-ps/node-cot';
 import { Basemap } from '../../common/schema.js';
-import { toEnum, Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type, Basemap_FeatureAction, AllBoolean, AllBooleanCast, BasemapTerrain_Encoding } from '../../common/enums.js';
-import { EsriBase, EsriProxyLayer } from '../lib/esri.js';
-import { isWMTSCapabilities, isWMSCapabilities, parseWMTSCapabilities } from '../lib/wmts.js';
-import { isEsriLayerURL } from '../lib/tilejson.js';
-import { isSafeUrl } from '@tak-ps/node-safeurl';
+import { Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type, Basemap_FeatureAction, AllBoolean, AllBooleanCast, BasemapTerrain_Encoding } from '../../common/enums.js';
+import BasemapControl from '../lib/control/basemap.js';
 import * as Default from '../lib/limits.js';
 
-const AugmentedBasemapResponse = Type.Composite([
-    Type.Omit(BasemapResponse, ['bounds', 'center']),
-    Type.Object({
-        bounds: Type.Optional(Type.Array(Type.Number(), { minItems: 4, maxItems: 4 })),
-        center: Type.Optional(Type.Array(Type.Number())),
-        actions: TileJSONActions,
-    }),
-]);
-
-const AugmentedBasemapWithChildrenResponse = Type.Composite([
-    AugmentedBasemapResponse,
-    Type.Object({
-        children: Type.Array(AugmentedBasemapResponse, {
-            description: 'Child Basemaps/Overlays of this Basemap - only a single level of nesting is supported',
-        }),
-    }),
-]);
-
-const OptionalTileJSON = Type.Composite([
-    Type.Partial(TileJSON),
-    Type.Object({
-        style: Type.Optional(BasemapStyle),
-    }),
-]);
-
-const BasemapImportAuth = Type.Object({
-    username: Type.Optional(Type.String()),
-    password: Type.Optional(Type.String()),
-    referer: Type.Optional(Type.String()),
-    expiration: Type.Optional(Type.Integer()),
-});
-
-const BasemapImportRequest = Type.Object({
-    type: Type.String(),
-    url: Type.String(),
-    auth: Type.Optional(BasemapImportAuth),
-});
-
-function augmentBasemap<T extends BasemapListRow>(basemap: T) {
-    return {
-        ...basemap,
-        bounds: basemap.bounds ? bbox(basemap.bounds) : undefined,
-        center: basemap.center ?? undefined,
-        actions: fromProtocol(basemap.protocol, basemap).actions(),
-    };
-}
-
-async function listChildren(
-    config: ConfigStateless,
-    parent: number,
-    user?: { email: string; access: AuthUserAccess },
-): Promise<Array<ReturnType<typeof augmentBasemap>>> {
-    const where = !user || user.access === AuthUserAccess.ADMIN
-        ? sql`parent = ${Param(parent)}::INT`
-        : sql`parent = ${Param(parent)}::INT AND (username IS NULL OR username = ${Param(user.email)}::TEXT)`;
-
-    const children = await config.models.Basemap.list({
-        limit: Default.Limit.maximum,
-        where,
-    });
-
-    return children.items.map(child => augmentBasemap(child));
-}
-
-async function validateParent(
-    config: ConfigStateless,
-    parentid: number,
-    user: { email: string; access: AuthUserAccess },
-): Promise<void> {
-    let parent;
-    try {
-        parent = await config.models.Basemap.from(parentid);
-    } catch (err) {
-        if (err && typeof err === 'object' && 'status' in err && err.status === 404) {
-            throw new Err(400, null, 'Parent Basemap does not exist');
-        }
-
-        throw err;
-    }
-
-    if (parent.username && parent.username !== user.email && user.access === AuthUserAccess.USER) {
-        throw new Err(400, null, 'You don\'t have permission to access the parent resource');
-    }
-
-    if (parent.parent !== null) {
-        throw new Err(400, null, 'Basemaps can only be nested a single level deep');
-    }
-}
-
-/**
- * Users may read server basemaps and their own; admins may read any.
- * Basemap sharing tokens may read only the basemap they were minted for while sharing stays enabled.
- */
-function assertBasemapAccess(
-    auth: AuthUser | AuthResource,
-    basemap: { name: string; username: string | null; sharing_enabled: boolean; sharing_token: string | null },
-): void {
-    if (auth instanceof AuthUser) {
-        if (basemap.username && basemap.username !== auth.email && auth.access === AuthUserAccess.USER) {
-            throw new Err(400, null, 'You don\'t have permission to access this resource');
-        }
-    } else if (auth instanceof AuthResource) {
-        if (basemap.sharing_enabled === false) {
-            throw new Err(400, null, `Sharing for ${basemap.name} is disabled`);
-        } else if (basemap.sharing_token !== auth.token) {
-            throw new Err(400, null, 'You don\'t have permission to access this resource');
-        }
-    }
-}
-
-function normalizeBasemapFormat(value: string): string {
-    return value === 'jpg' ? 'jpeg' : value;
-}
-
-async function importBasemapURL(
-    config: ConfigStateless,
-    rawURL: string,
-    auth?: Static<typeof BasemapImportAuth>,
-): Promise<Static<typeof OptionalTileJSON>> {
-    const imported: Static<typeof OptionalTileJSON> = {
-        type: Basemap_Type.RASTER,
-    };
-
-    // Strip quotes from URL if present (can happen when URL is passed as JSON string)
-    const cleanURL = String(rawURL).replace(/^"|"$/g, '').replace(/^'|'$/g, '');
-
-    let url: URL;
-    try {
-        url = new URL(cleanURL);
-    } catch (err) {
-        throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid URL');
-    }
-
-    // Skip isSafeUrl check when StackName=test (test mode)
-    // In production, these URLs would be blocked for SSRF protection
-    if (process.env.StackName !== 'test') {
-        const { safe, reason } = await isSafeUrl(cleanURL);
-        if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
-    }
-
-    if (isEsriLayerURL(String(url))) {
-        const esriAuth = auth?.username && auth?.password
-            ? {
-                    username: auth.username,
-                    password: auth.password,
-                    referer: auth.referer || config.API_URL,
-                    expiration: auth.expiration,
-                }
-            : undefined;
-
-        const base = await EsriBase.from(url, esriAuth);
-        const layer = new EsriProxyLayer(base);
-        const tilejson = await layer.tilejson();
-
-        if (tilejson.type !== Basemap_Type.VECTOR) return tilejson;
-
-        return {
-            ...tilejson,
-            style: await layer.style(),
-        };
-    }
-
-    const tjres = await fetch(url);
-    if (!tjres.ok) {
-        throw new Err(400, new Error(await tjres.text()), 'Unable to fetch TileJSON from source URL');
-    }
-
-    const tjtext = (await tjres.text()).replace(/^\uFEFF/, '').trim();
-
-    if (tjtext.startsWith('<')) {
-        if (isWMTSCapabilities(tjtext)) {
-            return parseWMTSCapabilities(tjtext, { layer: url.searchParams.get('layer') });
-        } else if (isWMSCapabilities(tjtext)) {
-            throw new Err(400, null, 'WMS services are not supported - provide a TileJSON, WMTS capabilities, or ArcGIS service URL');
-        }
-
-        throw new Err(400, null, 'URL returned XML instead of TileJSON - only TileJSON and WMTS capabilities documents are supported');
-    }
-
-    let tjbody: {
-        name?: string;
-        attribution?: string;
-        maxzoom?: number;
-        minzoom?: number;
-        tileSize?: number;
-        vector_layers?: unknown;
-        tiles?: unknown;
-        encoding?: string;
-        [key: string]: unknown;
-    };
-    try {
-        tjbody = JSON.parse(tjtext);
-    } catch (err) {
-        throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'URL did not return a valid TileJSON document');
-    }
-
-    if (!tjbody || typeof tjbody !== 'object' || Array.isArray(tjbody)) {
-        throw new Err(400, null, 'URL did not return a valid TileJSON document');
-    }
-
-    if (tjbody.name) imported.name = tjbody.name;
-    if (tjbody.attribution) imported.attribution = tjbody.attribution;
-    if (tjbody.maxzoom !== undefined) imported.maxzoom = tjbody.maxzoom;
-    if (tjbody.minzoom !== undefined) imported.minzoom = tjbody.minzoom;
-    else if (tjbody.tileSize !== undefined) imported.tileSize = tjbody.tileSize;
-    if (Array.isArray(tjbody.vector_layers)) imported.vector_layers = tjbody.vector_layers;
-    if (Array.isArray(tjbody.tiles) && tjbody.tiles.length) {
-        imported.tiles = [tjbody.tiles[0]
-            .replace('{z}', '{$z}')
-            .replace('{x}', '{$x}')
-            .replace('{y}', '{$y}')];
-    }
-
-    if (imported.tiles && imported.tiles.length) {
-        const tileURL = new URL(imported.tiles[0]);
-        imported.format = toEnum.fromString(
-            Type.Enum(Basemap_Format),
-            normalizeBasemapFormat(path.parse(tileURL.pathname).ext.replace('.', '')),
-        );
-    }
-
-    if (tjbody.encoding) {
-        const encoding = toEnum.fromString(Type.Enum(BasemapTerrain_Encoding), String(tjbody.encoding));
-        if (encoding) {
-            imported.encoding = encoding;
-            imported.type = Basemap_Type.TERRAIN;
-        }
-    }
-
-    return imported;
-}
-
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const basemapControl = new BasemapControl(config);
+
     await schema.put('/basemap', {
         name: 'Import Basemaps',
         group: 'BaseMap',
@@ -282,21 +43,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contentType = req.headers['content-type'];
 
             if (contentType && contentType.startsWith('multipart/form-data')) {
-                const imported: {
-                    name?: string;
-                    type: Basemap_Type;
-                    tiles?: string[];
-                    attribution?: string;
-                    bounds?: [number, number, number, number];
-                    center?: number[];
-                    minzoom?: number;
-                    maxzoom?: number;
-                    format?: Basemap_Format;
-                    serverParts?: string;
-                } = {
-                    type: Basemap_Type.RASTER,
-                };
-
                 const bb = new Busboy({
                     headers: {
                         'content-type': contentType,
@@ -317,31 +63,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                         }
 
                         const buffer = await filePromise;
-                        const b = BasemapParser.parse(buffer.toString('utf8'));
 
-                        if (!b.raw.customMapSource) {
-                            res.json(imported);
-                        } else {
-                            const map = b.raw.customMapSource;
-
-                            imported.name = map.name._text;
-                            imported.minzoom = map.minZoom._text;
-                            imported.maxzoom = map.maxZoom._text;
-                            if (map.url) imported.tiles = [map.url._text];
-
-                            if (map.serverParts?._text) {
-                                imported.serverParts = map.serverParts._text;
-                            }
-
-                            if (map.tileType) {
-                                imported.format = toEnum.fromString(
-                                    Type.Enum(Basemap_Format),
-                                    normalizeBasemapFormat(map.tileType._text.replace(/^image\//, '')),
-                                );
-                            }
-
-                            res.json(imported);
-                        }
+                        res.json(basemapControl.importXML(buffer.toString('utf8')));
                     } catch (err) {
                         Err.respond(err, res);
                     }
@@ -349,14 +72,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 req.pipe(bb);
             } else if (contentType && contentType.startsWith('text/plain')) {
-                const imported = await importBasemapURL(config, String(req.body));
+                const imported = await basemapControl.import(String(req.body));
                 res.json(imported);
             } else if (contentType && contentType.startsWith('application/json')) {
                 if (!req.body || typeof req.body !== 'object' || !('url' in req.body) || typeof (req.body as Record<string, unknown>).url !== 'string') {
                     throw new Err(400, null, 'Invalid import request');
                 }
 
-                const imported = await importBasemapURL(config, (req.body as Static<typeof BasemapImportRequest>).url, (req.body as Static<typeof BasemapImportRequest>).auth);
+                const imported = await basemapControl.import((req.body as Static<typeof BasemapImportRequest>).url, (req.body as Static<typeof BasemapImportRequest>).auth);
                 res.json(imported);
             } else {
                 throw new Err(400, null, 'Unsupported Content-Type');
@@ -402,138 +125,35 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
     }, async (req, res) => {
         try {
-            let list;
-            let collections: Array<Static<typeof BasemapCollection>> = [];
-
-            let scope = sql`True`;
-            if (req.query.scope === ResourceCreationScope.SERVER) {
-                scope = sql`username IS NULL`;
-            } else if (req.query.scope === ResourceCreationScope.USER) {
-                scope = sql`username IS NOT NULL`;
-            }
-
-            const hidden = AllBooleanCast(req.query.hidden);
-
-            const types: Array<Basemap_Type> = Array.isArray(req.query.type)
-                ? req.query.type
-                : (req.query.type
-                        ? [req.query.type]
-                        : [
-                                Basemap_Type.RASTER, Basemap_Type.VECTOR, Basemap_Type.TERRAIN,
-                            ]);
+            const query = {
+                limit: req.query.limit,
+                page: req.query.page,
+                order: req.query.order,
+                sort: req.query.sort,
+                filter: req.query.filter,
+                type: req.query.type,
+                collection: req.query.collection,
+                overlay: req.query.overlay,
+                hidden: AllBooleanCast(req.query.hidden),
+                snapping: req.query.snapping,
+                scope: req.query.scope,
+            };
 
             if (req.query.impersonate) {
                 await Auth.as_user(config, req, { admin: true });
 
-                const impersonate: string | null = req.query.impersonate === true ? null : req.query.impersonate;
-
-                list = await config.models.Basemap.list({
-                    limit: req.query.limit,
-                    page: req.query.page,
-                    order: req.query.order,
-                    sort: req.query.sort,
-                    where: sql`
-                        name ~* ${Param(req.query.filter)}
-                        AND parent IS NULL
-                        AND (${Param(req.query.overlay)}::BOOLEAN = overlay)
-                        AND (${Param(hidden)}::BOOLEAN IS NULL OR ${Param(hidden)}::BOOLEAN = hidden)
-                        AND (
-                            ${Param(req.query.snapping)}::BOOLEAN IS NULL OR
-                            (${Param(req.query.snapping)}::BOOLEAN = true AND "basemaps"."id" IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true)) OR
-                            (${Param(req.query.snapping)}::BOOLEAN = false AND "basemaps"."id" NOT IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true))
-                        )
-                        AND type = ANY(${sql.raw(`ARRAY[${types.map(c => `'${c}'`).join(', ')}]`)}::TEXT[])
-                        AND (
-                                (${Param(req.query.collection)}::TEXT IS NULL AND collection IS NULL)
-                                OR ${Param(req.query.collection)}::TEXT = collection
-                            )
-                        AND ${scope}
-                        AND (${impersonate}::TEXT IS NULL OR username = ${impersonate}::TEXT)
-                    `,
-                });
-
-                if (!req.query.collection) {
-                    collections = await config.models.Basemap.collections({
-                        order: req.query.order,
-                        sort: req.query.sort,
-                        where: sql`
-                            collection ~* ${Param(req.query.filter)}
-                            AND parent IS NULL
-                            AND (${Param(req.query.overlay)}::BOOLEAN = overlay)
-                            AND (${Param(hidden)}::BOOLEAN IS NULL OR ${Param(hidden)}::BOOLEAN = hidden)
-                            AND (
-                                ${Param(req.query.snapping)}::BOOLEAN IS NULL OR
-                                (${Param(req.query.snapping)}::BOOLEAN = true AND "basemaps"."id" IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true)) OR
-                                (${Param(req.query.snapping)}::BOOLEAN = false AND "basemaps"."id" NOT IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true))
-                            )
-                            AND type = ANY(${sql.raw(`ARRAY[${types.map(c => `'${c}'`).join(', ')}]`)}::TEXT[])
-                            AND ${scope}
-                            AND (${impersonate}::TEXT IS NULL OR username = ${impersonate}::TEXT)
-                        `,
-                    });
-                }
+                res.json(await basemapControl.list({
+                    ...query,
+                    username: req.query.impersonate === true ? null : req.query.impersonate,
+                }));
             } else {
                 const user = await Auth.as_user(config, req);
 
-                list = await config.models.Basemap.list({
-                    limit: req.query.limit,
-                    page: req.query.page,
-                    order: req.query.order,
-                    sort: req.query.sort,
-                    where: sql`
-                        name ~* ${Param(req.query.filter)}
-                        AND parent IS NULL
-                        AND (${Param(req.query.overlay)}::BOOLEAN = overlay)
-                        AND (${Param(hidden)}::BOOLEAN IS NULL OR ${Param(hidden)}::BOOLEAN = hidden)
-                        AND (
-                            ${Param(req.query.snapping)}::BOOLEAN IS NULL OR
-                            (${Param(req.query.snapping)}::BOOLEAN = true AND "basemaps"."id" IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true)) OR
-                            (${Param(req.query.snapping)}::BOOLEAN = false AND "basemaps"."id" NOT IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true))
-                        )
-                        AND (username IS NULL OR username = ${user.email})
-                        AND type = ANY(${sql.raw(`ARRAY[${types.map(c => `'${c}'`).join(', ')}]`)}::TEXT[])
-                        AND (
-                                (${Param(req.query.collection)}::TEXT IS NULL AND collection IS NULL)
-                                OR ${Param(req.query.collection)}::TEXT = collection
-                            )
-                        AND ${scope}
-                    `,
-                });
-
-                if (!req.query.collection) {
-                    collections = await config.models.Basemap.collections({
-                        order: req.query.order,
-                        sort: req.query.sort,
-                        where: sql`
-                            collection ~* ${Param(req.query.filter)}
-                            AND parent IS NULL
-                            AND (${Param(req.query.overlay)}::BOOLEAN = overlay)
-                            AND (${Param(hidden)}::BOOLEAN IS NULL OR ${Param(hidden)}::BOOLEAN = hidden)
-                            AND (
-                                ${Param(req.query.snapping)}::BOOLEAN IS NULL OR
-                                (${Param(req.query.snapping)}::BOOLEAN = true AND "basemaps"."id" IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true)) OR
-                                (${Param(req.query.snapping)}::BOOLEAN = false AND "basemaps"."id" NOT IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true))
-                            )
-                            AND (username IS NULL OR username = ${user.email})
-                            AND type = ANY(${sql.raw(`ARRAY[${types.map(c => `'${c}'`).join(', ')}]`)}::TEXT[])
-                            AND ${scope}
-                        `,
-                    });
-                }
+                res.json(await basemapControl.list({
+                    ...query,
+                    visible: user.email,
+                }));
             }
-
-            res.json({
-                total: list.total,
-                collections,
-                items: list.items.map((basemap) => {
-                    return {
-                        ...basemap,
-                        bounds: basemap.bounds ? bbox(basemap.bounds) : undefined,
-                        center: basemap.center ?? undefined,
-                        actions: fromProtocol(basemap.protocol, basemap).actions(),
-                    };
-                }),
-            });
         } catch (err) {
             Err.respond(err, res);
         }
@@ -598,7 +218,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 : await Auth.as_user(config, req);
 
             if (req.body.parent !== undefined) {
-                await validateParent(config, req.body.parent, user);
+                await basemapControl.validateParent(req.body.parent, user);
             }
 
             let bounds: Geometry | undefined = undefined;
@@ -612,16 +232,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.body.title) validateTemplate(req.body.title);
 
             if (req.body.protocol === Basemap_Protocol.MapServer && !req.body.type) {
-                // Skip isSafeUrl check when StackName=test (test mode)
-                if (process.env.StackName !== 'test') {
-                    const { safe: metaSafe, reason: metaReason } = await isSafeUrl(req.body.url);
-                    if (!metaSafe) throw new Err(400, null, `Blocked URL: ${metaReason}`);
-                }
-                const metaURL = new URL(req.body.url);
-                metaURL.searchParams.set('f', 'json');
-                const metaRes = await fetch(metaURL);
-                const meta = await metaRes.json() as { geometryType?: string };
-                req.body.type = meta.geometryType ? Basemap_Type.VECTOR : Basemap_Type.RASTER;
+                req.body.type = await basemapControl.mapServerType(req.body.url);
             }
 
             const collection = req.body.collection === '' ? null : req.body.collection;
@@ -653,16 +264,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (req.body.sharing_enabled) {
                 basemap = await config.models.Basemap.commit(basemap.id, {
-                    sharing_token: `etl.${jwt.sign({ id: basemap.id, access: 'basemap', internal: true, t: +new Date() }, config.SigningSecret)}`,
+                    sharing_token: basemapControl.sharingToken(basemap.id),
                 });
             }
 
-            res.json({
-                ...basemap,
-                bounds: basemap.bounds ? bbox(basemap.bounds) : undefined,
-                center: basemap.center ?? undefined,
-                actions: fromProtocol(basemap.protocol, basemap).actions(),
-            });
+            res.json(basemapControl.augment(basemap));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -734,14 +340,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'A Basemap cannot be its own parent');
                 }
 
-                await validateParent(config, req.body.parent, user);
+                await basemapControl.validateParent(req.body.parent, user);
 
-                const children = await config.models.Basemap.list({
-                    limit: 1,
-                    where: sql`parent = ${Param(req.params.basemapid)}::INT`,
-                });
-
-                if (children.total > 0) {
+                if (await basemapControl.hasChildren(req.params.basemapid)) {
                     throw new Err(400, null, 'Basemaps can only be nested a single level deep');
                 }
             }
@@ -785,9 +386,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             }
 
-            let basemap = await config.models.Basemap.commit(req.params.basemapid, {
+            let basemap = await config.models.Basemap.update(req.params.basemapid, {
                 username,
-                updated: sql`Now()`,
                 ...req.body,
                 collection,
                 bounds,
@@ -796,7 +396,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.body.sharing_enabled !== undefined) {
                 if (req.body.sharing_enabled) {
                     basemap = await config.models.Basemap.commit(basemap.id, {
-                        sharing_token: basemap.sharing_token || `etl.${jwt.sign({ id: basemap.id, access: 'basemap', internal: true, t: +new Date() }, config.SigningSecret)}`,
+                        sharing_token: basemap.sharing_token || basemapControl.sharingToken(basemap.id),
                     });
                 } else {
                     basemap = await config.models.Basemap.commit(basemap.id, {
@@ -805,12 +405,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             }
 
-            res.json({
-                ...basemap,
-                bounds: basemap.bounds ? bbox(basemap.bounds) : undefined,
-                center: basemap.center ?? undefined,
-                actions: fromProtocol(basemap.protocol, basemap).actions(),
-            });
+            res.json(basemapControl.augment(basemap));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -840,7 +435,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 
-            assertBasemapAccess(auth, basemap);
+            basemapControl.assertAccess(auth, basemap);
 
             if (req.query.download) {
                 res.setHeader('Content-Disposition', `attachment; filename="${basemap.name}.${req.query.format}"`);
@@ -864,8 +459,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 res.send(xml);
             } else {
                 res.json({
-                    ...augmentBasemap(basemap),
-                    children: auth instanceof AuthUser ? await listChildren(config, basemap.id, auth) : [],
+                    ...basemapControl.augment(basemap),
+                    children: auth instanceof AuthUser ? await basemapControl.children(basemap.id, auth) : [],
                 });
             }
         } catch (err) {

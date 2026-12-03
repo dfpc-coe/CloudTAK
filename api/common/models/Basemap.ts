@@ -1,9 +1,10 @@
-import Modeler, { GenericListInput } from '@openaddresses/batch-generic';
+import Modeler, { GenericListInput, Param } from '@openaddresses/batch-generic';
 import { Static, Type } from '@sinclair/typebox';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { Basemap, BasemapVector, BasemapRaster, BasemapTerrain } from '../schema.js';
-import { desc, eq, sql, type InferInsertModel, type InferSelectModel } from 'drizzle-orm';
+import { desc, eq, sql, type SQL, type InferInsertModel, type InferSelectModel } from 'drizzle-orm';
 import { Basemap_Type } from '../enums.js';
+import type { ResourceCreationScope } from '../auth.js';
 import type { PgInsertValue, PgUpdateSetSource } from 'drizzle-orm/pg-core';
 
 export const BasemapCollection = Type.Object({
@@ -24,6 +25,20 @@ export type BasemapRow = InferSelectModel<typeof Basemap>
 export type BasemapListRow = InferSelectModel<typeof Basemap>
     & Partial<Omit<InferSelectModel<typeof BasemapVector>, 'id' | 'basemap'>>
     & Partial<Omit<InferSelectModel<typeof BasemapTerrain>, 'id' | 'basemap'>>;
+
+export type BasemapFilter = {
+    filter: string;
+    overlay: boolean;
+    hidden?: boolean | null;
+    snapping?: boolean;
+    types: Array<Basemap_Type>;
+    collection?: string;
+    scope?: `${ResourceCreationScope}`;
+    /** Limit to Server Basemaps and those owned by this user */
+    visible?: string;
+    /** Limit to Basemaps owned by this user */
+    username?: string | null;
+};
 
 export default class BasemapModel extends Modeler<typeof Basemap> {
     constructor(
@@ -251,6 +266,76 @@ export default class BasemapModel extends Modeler<typeof Basemap> {
                 };
             }),
         };
+    }
+
+    #filter(query: BasemapFilter, match: SQL): SQL {
+        let scope = sql`True`;
+        if (query.scope === 'server') {
+            scope = sql`username IS NULL`;
+        } else if (query.scope === 'user') {
+            scope = sql`username IS NOT NULL`;
+        }
+
+        return sql`
+            ${match}
+            AND parent IS NULL
+            AND (${Param(query.overlay)}::BOOLEAN = overlay)
+            AND (${Param(query.hidden)}::BOOLEAN IS NULL OR ${Param(query.hidden)}::BOOLEAN = hidden)
+            AND (
+                ${Param(query.snapping)}::BOOLEAN IS NULL OR
+                (${Param(query.snapping)}::BOOLEAN = true AND "basemaps"."id" IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true)) OR
+                (${Param(query.snapping)}::BOOLEAN = false AND "basemaps"."id" NOT IN (SELECT basemap FROM basemaps_vector WHERE snapping_enabled = true))
+            )
+            AND type = ANY(ARRAY[${sql.join(query.types.map(type => sql`${type}`), sql`, `)}]::TEXT[])
+            AND ${scope}
+            AND (${Param(query.visible)}::TEXT IS NULL OR username IS NULL OR username = ${Param(query.visible)}::TEXT)
+            AND (${Param(query.username)}::TEXT IS NULL OR username = ${Param(query.username)}::TEXT)
+        `;
+    }
+
+    async filtered(query: Omit<GenericListInput, 'where'> & BasemapFilter): Promise<{ total: number; items: Array<BasemapListRow> }> {
+        return await this.list({
+            limit: query.limit,
+            page: query.page,
+            order: query.order,
+            sort: query.sort,
+            where: this.#filter(query, sql`
+                name ~* ${Param(query.filter)}
+                AND (
+                    (${Param(query.collection)}::TEXT IS NULL AND collection IS NULL)
+                    OR ${Param(query.collection)}::TEXT = collection
+                )
+            `),
+        });
+    }
+
+    async filteredCollections(query: Omit<GenericListInput, 'where'> & BasemapFilter): Promise<Array<Static<typeof BasemapCollection>>> {
+        return await this.collections({
+            order: query.order,
+            sort: query.sort,
+            where: this.#filter(query, sql`collection ~* ${Param(query.filter)}`),
+        });
+    }
+
+    async children(parent: number, query: {
+        limit?: number;
+        /** Limit to Server Basemaps and those owned by this user */
+        visible?: string;
+    } = {}): Promise<{ total: number; items: Array<BasemapListRow> }> {
+        return await this.list({
+            limit: query.limit,
+            where: sql`
+                parent = ${Param(parent)}::INT
+                AND (${Param(query.visible)}::TEXT IS NULL OR username IS NULL OR username = ${Param(query.visible)}::TEXT)
+            `,
+        });
+    }
+
+    async update(id: number, input: BasemapPatch): Promise<BasemapRow> {
+        return await this.commit(id, {
+            updated: sql`Now()`,
+            ...input,
+        });
     }
 
     async collections(query: GenericListInput = {}): Promise<Array<Static<typeof BasemapCollection>>> {

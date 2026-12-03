@@ -1,9 +1,10 @@
 import Err from '@openaddresses/batch-error';
-import { eq } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
 import type Config from '../config.js';
 import { AuthUserAccess } from '../auth.js';
 import { ProfileFile, ProfileFileChannel } from '../schema.js';
 import { userChannels } from './tak-channels.js';
+import ProfileOverlayControl from './profile-overlay.js';
 
 export default class IconsetControl {
     config: Config;
@@ -40,5 +41,13 @@ export default class IconsetControl {
         }
 
         throw new Err(400, null, 'You don\'t have permission to access this resource');
+    }
+
+    /** Delete an Iconset and its Icons, clearing every reference to it */
+    async delete(uid: string): Promise<void> {
+        await this.config.models.Icon.delete(sql`iconset = ${uid}`);
+        await this.config.models.Iconset.detach([uid]);
+        await new ProfileOverlayControl(this.config).detachIconsets([uid]);
+        await this.config.models.Iconset.delete(uid);
     }
 }

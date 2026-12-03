@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import fs from 'node:fs';
+import { version } from './version.js';
 import tar from 'tar-stream';
 import semver from 'semver';
 import { Busboy } from '@fastify/busboy';
@@ -11,8 +11,6 @@ import Err from '@openaddresses/batch-error';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import * as Default from './limits.js';
-
-const pkg = JSON.parse(String(fs.readFileSync(new URL('../../package.json', import.meta.url)))) as { version: string };
 
 export const PLUGIN_API_VERSION = 1;
 const BUNDLE_MAX_BYTES = 25 * 1024 * 1024;
@@ -91,8 +89,8 @@ function parseManifest(raw: Buffer): Static<typeof PluginManifest> {
             throw new Err(400, null, `Invalid ${MANIFEST}: /cloudtak is not a semver range`);
         }
 
-        if (!semver.satisfies(pkg.version, manifest.cloudtak, { includePrerelease: true })) {
-            throw new Err(400, null, `Plugin requires CloudTAK ${manifest.cloudtak} but this server is ${pkg.version}`);
+        if (!semver.satisfies(version, manifest.cloudtak, { includePrerelease: true })) {
+            throw new Err(400, null, `Plugin requires CloudTAK ${manifest.cloudtak} but this server is ${version}`);
         }
     }
 

@@ -11,11 +11,6 @@ import * as Default from '../lib/limits.js';
 import { isSafeUrl } from '@tak-ps/node-safeurl';
 import { StaticCapabilitiesSchema } from '@tak-ps/etl';
 
-export enum IntegrationSchemaEnum {
-    OUTPUT = 'schema:output',
-    INPUT = 'schema:input',
-}
-
 export default async function router(schema: Schema, config: ConfigStateless) {
     /** Whether any Layer runs the given version of a registered Integration */
     async function deployed(prefix: string, version: string): Promise<boolean> {

@@ -1,7 +1,9 @@
 import Err from '@openaddresses/batch-error';
+import type { SQL } from 'drizzle-orm';
 import { AuthUser, AuthResourceAccess } from '../../../common/auth.js';
 import type { AuthResource } from '../../../common/auth.js';
 import type ConfigStateless from '../../config.js';
+import { scopedWhere, END_NOW } from '../../../common/models/CoreEntity.js';
 import { userChannels, connectionChannels, userMemberChannels, connectionMemberChannels, ensureMemberChannels } from '../../../common/control/tak-channels.js';
 
 export type EntityKind = 'Event' | 'Device';
@@ -54,6 +56,38 @@ export default class EntityControl {
         } else {
             return connection !== null && entity.connection === connection;
         }
+    }
+
+    /**
+     * WHERE of a list of the Entities visible to the requester - those of the
+     * Connection of a Connection/Layer token, every Entity for System Admins,
+     * and for any other user the ones they created or that are shared with one
+     * of their active channels
+     */
+    async listWhere(auth: AuthUser | AuthResource, query: { filter: string; channel?: number | number[] }): Promise<SQL> {
+        const channel = query.channel === undefined
+            ? []
+            : Array.isArray(query.channel) ? query.channel : [query.channel];
+
+        if (!(auth instanceof AuthUser)) {
+            return scopedWhere(query.filter, { connection: await this.resourceConnection(auth) }, channel);
+        } else if (auth.is_admin()) {
+            return scopedWhere(query.filter, null, channel);
+        } else {
+            return scopedWhere(query.filter, { username: auth.email, channels: [...await userChannels(this.config, auth.email)] }, channel);
+        }
+    }
+
+    /**
+     * The ended time an update sets on an Event - active is a convenience over
+     * ended where false ends the Event now and true clears ended, an explicit
+     * ended always wins. Undefined leaves ended as it is
+     */
+    ended(active: boolean | undefined, ended: string | null | undefined): string | null | SQL | undefined {
+        if (ended !== undefined) return ended;
+        if (active === false) return END_NOW;
+        if (active === true) return null;
+        return undefined;
     }
 
     /**

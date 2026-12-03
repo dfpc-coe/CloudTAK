@@ -7,10 +7,12 @@ import type { InferInsertModel } from 'drizzle-orm';
 import Lambda from '../aws/lambda.js';
 import ECR from '../aws/ecr.js';
 import CloudFormation from '../aws/cloudformation.js';
+import LayerDeploy from '../aws/layer-deploy.js';
 import Config from '../../../common/config.js';
 import { LayerResponse, LayerUpdateManagementItemResponse } from '../../../common/types.js';
 import { Layer, LayerIncoming, LayerOutgoing } from '../../../common/schema.js';
 import CommonLayerControl from '../../../common/control/layer.js';
+import ConnectionControl from '../../../common/control/connection.js';
 import type { StaticCapabilitiesDocument } from '@tak-ps/etl';
 
 export default class LayerControl {
@@ -30,9 +32,7 @@ export default class LayerControl {
             connection = await this.config.models.Connection.from(connection);
         }
 
-        if (connection && connection.readonly) {
-            throw new Err(400, null, 'Connection is Read-Only mode');
-        }
+        if (connection) ConnectionControl.assertWritable(connection);
 
         const layer = await this.config.models.Layer.augmented_from(layerid);
 
@@ -41,6 +41,16 @@ export default class LayerControl {
         }
 
         return layer;
+    }
+
+    static normalizeSenders(senders?: Array<string>): Array<string> | undefined {
+        if (!senders) return undefined;
+        return Array.from(new Set(senders.map(sender => sender.trim().toLowerCase())));
+    }
+
+    async deploy(layer: Static<typeof LayerResponse>): Promise<void> {
+        const stack = Lambda.generate(this.config, layer);
+        await LayerDeploy.apply(this.config, layer.id, stack);
     }
 
     async listUpdates(): Promise<Array<Static<typeof LayerUpdateManagementItemResponse>>> {

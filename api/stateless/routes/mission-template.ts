@@ -11,11 +11,11 @@ import { MissionTemplateSingleResponse } from '../../common/models/MissionTempla
 import { PaletteFeatureStyle } from '../lib/palette.js';
 import { BasicGeometryType } from '../../common/enums.js';
 import * as Default from '../lib/limits.js';
-import { Ajv } from 'ajv';
-
-const ajv = new Ajv();
+import FormControl from '../lib/control/form.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const formControl = new FormControl(config);
+
     await schema.get('/template/mission', {
         name: 'List Templates',
         group: 'MissionTemplate',
@@ -274,11 +274,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 });
             }
 
-            try {
-                ajv.compile(req.body.schema);
-            } catch (err) {
-                throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid Schema');
-            }
+            formControl.ensureValidSchema(req.body.schema);
 
             const log = await config.models.MissionTemplateLog.generate({
                 ...req.body,
@@ -320,11 +316,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.schema) {
-                try {
-                    ajv.compile(req.body.schema);
-                } catch (err) {
-                    throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid Schema');
-                }
+                formControl.ensureValidSchema(req.body.schema);
             }
 
             const log = await config.models.MissionTemplateLog.commit(req.params.log, {

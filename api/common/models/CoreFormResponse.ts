@@ -81,4 +81,15 @@ export default class CoreFormResponseModel extends Modeler<typeof CoreFormRespon
             };
         }
     }
+
+    /** Replace the Core Events a Response is linked to */
+    async setEvents(response: string, events: string[]): Promise<void> {
+        await this.pool.delete(CoreEventResponse)
+            .where(eq(CoreEventResponse.response, response));
+
+        if (events.length > 0) {
+            await this.pool.insert(CoreEventResponse)
+                .values(events.map(event => ({ event, response })));
+        }
+    }
 }

@@ -8,7 +8,7 @@ import { Capabilities, InvocationType } from '@tak-ps/etl';
 import { CoreEventSchema, CoreDeviceSchema, CoreEntityLinkSchema, CoreEntityStyleSchema, withoutHints } from './core-schema.js';
 import { AugmentedData } from './models/Data.js';
 import { AugmentedLayer, AugmentedLayerIncoming, AugmentedLayerOutgoing } from './models/Layer.js';
-import { Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type, BasemapTerrain_Encoding } from './enums.js';
+import { Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type, Basemap_FeatureAction, BasemapTerrain_Encoding } from './enums.js';
 import { Feature } from '@tak-ps/node-cot';
 
 export const LayerResponse = AugmentedLayer;
@@ -914,6 +914,46 @@ export const BasemapResponse = Type.Object({
     title: Type.Optional(Type.String()),
     snapping_enabled: Type.Optional(Type.Boolean()),
     snapping_layer: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+});
+
+export const AugmentedBasemapResponse = Type.Composite([
+    Type.Omit(BasemapResponse, ['bounds', 'center']),
+    Type.Object({
+        bounds: Type.Optional(Type.Array(Type.Number(), { minItems: 4, maxItems: 4 })),
+        center: Type.Optional(Type.Array(Type.Number())),
+        actions: Type.Object({
+            feature: Type.Array(Type.Enum(Basemap_FeatureAction)),
+        }),
+    }),
+]);
+
+export const AugmentedBasemapWithChildrenResponse = Type.Composite([
+    AugmentedBasemapResponse,
+    Type.Object({
+        children: Type.Array(AugmentedBasemapResponse, {
+            description: 'Child Basemaps/Overlays of this Basemap - only a single level of nesting is supported',
+        }),
+    }),
+]);
+
+export const OptionalTileJSON = Type.Composite([
+    Type.Partial(TileJSON),
+    Type.Object({
+        style: Type.Optional(BasemapStyle),
+    }),
+]);
+
+export const BasemapImportAuth = Type.Object({
+    username: Type.Optional(Type.String()),
+    password: Type.Optional(Type.String()),
+    referer: Type.Optional(Type.String()),
+    expiration: Type.Optional(Type.Integer()),
+});
+
+export const BasemapImportRequest = Type.Object({
+    type: Type.String(),
+    url: Type.String(),
+    auth: Type.Optional(BasemapImportAuth),
 });
 
 export const FullConfig = Type.Object({

@@ -1,10 +1,10 @@
 import { Type } from '@sinclair/typebox';
 import { StandardResponse, CoreFormResponse } from '../../common/types.js';
-import { sql, eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
-import { CoreForm, CoreFormChannel } from '../../common/schema.js';
+import { CoreForm } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import FormControl from '../lib/control/form.js';
 import { userChannels } from '../../common/control/tak-channels.js';
@@ -151,11 +151,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             });
 
             if (channels.length > 0) {
-                await config.pg.insert(CoreFormChannel)
-                    .values(channels.map(ch => ({
-                        form: form.id,
-                        channel: BigInt(ch),
-                    })));
+                await config.models.CoreForm.setChannels(form.id, channels);
             }
 
             res.json(await config.models.CoreForm.augmented_from(form.id));
@@ -209,16 +205,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (channels !== undefined) {
-                await config.pg.delete(CoreFormChannel)
-                    .where(eq(CoreFormChannel.form, req.params.form));
-
-                if (channels.length > 0) {
-                    await config.pg.insert(CoreFormChannel)
-                        .values(channels.map(ch => ({
-                            form: req.params.form,
-                            channel: BigInt(ch),
-                        })));
-                }
+                await config.models.CoreForm.setChannels(req.params.form, channels);
             }
 
             res.json(await config.models.CoreForm.augmented_from(req.params.form));

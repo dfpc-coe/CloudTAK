@@ -7,7 +7,7 @@ import { Layer_Priority } from '../enums.js';
 import { Static, Type } from '@sinclair/typebox';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { Connection, Integration, Layer, LayerIncoming, LayerOutgoing } from '../schema.js';
-import { sql, eq, asc, desc, is, SQL } from 'drizzle-orm';
+import { sql, eq, asc, desc, is, inArray, SQL } from 'drizzle-orm';
 
 export const Layer_Config = Type.Object({
     timezone: Type.Optional(Type.Object({
@@ -105,6 +105,17 @@ export default class LayerModel extends Modeler<typeof Layer> {
             .innerJoin(Integration, eq(Layer.task, Integration.id));
 
         return pgres.map(t => t.prefix);
+    }
+
+    /** Names of the given Layers keyed by id - Layers that do not exist are omitted */
+    async names(ids: number[]): Promise<Map<number, string>> {
+        const names = new Map<number, string>();
+        if (!ids.length) return names;
+
+        const layers = await this.pool.select({ id: Layer.id, name: Layer.name }).from(Layer).where(inArray(Layer.id, ids));
+        for (const l of layers) names.set(l.id, l.name);
+
+        return names;
     }
 
     parse(input: Omit<Static<typeof AugmentedLayer>, 'template'>): Static<typeof AugmentedLayer> {

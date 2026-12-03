@@ -10,17 +10,11 @@ import Sprites from '../lib/sprites.js';
 import { ZipArchive } from '@archiver/archiver';
 import xmljs from 'xml-js';
 import { Param } from '@openaddresses/batch-generic';
-import { sql, eq } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { StandardResponse, IconResponse, IconsetResponse } from '../../common/types.js';
-import { Icon, Iconset, ProfileFile, BasemapVector } from '../../common/schema.js';
-import ProfileOverlayControl from '../../common/control/profile-overlay.js';
+import { Icon, Iconset } from '../../common/schema.js';
 import IconsetControl from '../../common/control/iconset.js';
 import * as Default from '../lib/limits.js';
-
-export type SpriteRecord = {
-    json: object;
-    image: Buffer;
-};
 
 export enum IconsetFormatEnum {
     JSON = 'json',
@@ -33,7 +27,6 @@ export enum IconsetExportEnum {
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
-    const overlayControl = new ProfileOverlayControl(config);
     const iconsetControl = new IconsetControl(config);
     const DefaultSprite = {
         json: JSON.parse(String(await fs.readFile(new URL('../../icons/generator.json', import.meta.url)))),
@@ -335,19 +328,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'Only System Admin can edit Server Resource');
             }
 
-            await config.models.Icon.delete(sql`iconset = ${req.params.iconset}`);
-
-            await config.pg.update(ProfileFile)
-                .set({ iconset: null })
-                .where(eq(ProfileFile.iconset, req.params.iconset));
-
-            await config.pg.update(BasemapVector)
-                .set({ iconset: null })
-                .where(eq(BasemapVector.iconset, req.params.iconset));
-
-            await overlayControl.detachIconsets([req.params.iconset]);
-
-            await config.models.Iconset.delete(String(req.params.iconset));
+            await iconsetControl.delete(req.params.iconset);
 
             res.json({
                 status: 200,
