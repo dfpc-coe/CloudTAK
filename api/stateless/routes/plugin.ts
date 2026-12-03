@@ -1,51 +1,15 @@
-import Stream from 'node:stream';
-import { randomUUID } from 'node:crypto';
 import { Type } from '@sinclair/typebox';
-import { sql, eq, and, ne } from 'drizzle-orm';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import { Param } from '@openaddresses/batch-generic';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
-import S3 from '../../common/aws/s3.js';
+import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
-import { Plugin, PluginSetting } from '../../common/schema.js';
+import { Plugin } from '../../common/schema.js';
 import { PluginResponse, PluginSettingKey, PluginSettingSummary, PluginSettingResponse, StandardResponse } from '../../common/types.js';
 import * as Default from '../lib/limits.js';
-import { readUpload, PLUGIN_API_VERSION } from '../lib/plugin-bundle.js';
-
-function bundleKey(id: string, version: string): string {
-    return `plugin/${id}/${version}/index.js`;
-}
-
-const SETTING_MAX_BYTES = 1024 * 1024;
-const SETTINGS_MAX_BYTES = 5 * 1024 * 1024;
-const SETTINGS_MAX_KEYS = 1000;
-
-const settingSummary = {
-    key: PluginSetting.key,
-    created: PluginSetting.created,
-    updated: PluginSetting.updated,
-    size: PluginSetting.size,
-    username: PluginSetting.username,
-};
-
-// Selected as text because the jsonb column type re-parses string values
-const settingColumns = {
-    ...settingSummary,
-    value: sql<string>`${PluginSetting.value}::TEXT`,
-};
+import PluginControl from '../lib/control/plugins.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
-    async function visiblePlugin(req: Parameters<typeof Auth.as_user>[1], id: string) {
-        const user = await Auth.as_user(config, req);
-        const plugin = await config.models.Plugin.from(id);
-
-        if (!plugin.enabled && user.access !== AuthUserAccess.ADMIN) {
-            throw new Err(404, null, 'Plugin Not Found');
-        }
-
-        return { user, plugin };
-    }
+    const pluginControl = new PluginControl(config);
 
     await schema.get('/plugin', {
         name: 'List Plugins',
@@ -72,20 +36,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const enabled = user.access === AuthUserAccess.ADMIN ? req.query.enabled : true;
-
-            const list = await config.models.Plugin.list({
-                limit: req.query.limit,
-                page: req.query.page,
-                order: req.query.order,
-                sort: req.query.sort,
-                where: sql`
-                    name ~* ${req.query.filter}
-                    AND (${Param(enabled)}::BOOLEAN IS NULL OR ${Param(enabled)}::BOOLEAN = enabled)
-                `,
-            });
-
-            res.json(list);
+            res.json(await pluginControl.list(user, req.query));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -103,13 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const plugin = await config.models.Plugin.from(req.params.plugin);
-
-            if (!plugin.enabled && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(404, null, 'Plugin Not Found');
-            }
-
-            res.json(plugin);
+            res.json(await pluginControl.from(user, req.params.plugin));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -131,18 +76,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_user(config, req);
 
-            const existing = await config.models.Plugin.from(req.params.plugin);
-
-            if (req.body.enabled && !existing.sha256) {
-                throw new Err(400, null, 'A bundle must be uploaded before a Plugin can be enabled');
-            }
-
-            const plugin = await config.models.Plugin.commit(existing.id, {
-                ...req.body,
-                updated: sql`Now()`,
-            });
-
-            res.json(plugin);
+            res.json(await pluginControl.enable(req.params.plugin, req.body.enabled));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -161,10 +95,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_user(config, req);
 
-            const plugin = await config.models.Plugin.from(req.params.plugin);
-
-            await S3.del(`plugin/${plugin.id}/`, { recurse: true });
-            await config.models.Plugin.delete(plugin.id);
+            await pluginControl.delete(req.params.plugin);
 
             res.json({
                 status: 200,
@@ -188,49 +119,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { manifest, index } = await readUpload(req);
-
-            const existing = (await config.models.Plugin.list({
-                limit: 1,
-                where: sql`name = ${manifest.name}`,
-            })).items[0];
-
-            if (existing?.version === manifest.version) {
-                throw new Err(400, null, `${manifest.name} ${manifest.version} has already been uploaded`);
-            }
-
-            const id = existing?.id ?? randomUUID();
-            const key = bundleKey(id, manifest.version);
-
-            const fields = {
-                description: manifest.description ?? '',
-                author: manifest.author ?? '',
-                license: manifest.license ?? '',
-                homepage: manifest.homepage ?? '',
-                logo: manifest.logo ?? null,
-                api_version: manifest.api_version ?? PLUGIN_API_VERSION,
-                cloudtak: manifest.cloudtak ?? null,
-                version: manifest.version,
-                sha256: manifest.sha256,
-                size: index.length,
-                username: user.email,
-            };
-
-            await S3.put(key, Stream.Readable.from([index]));
-
-            let plugin;
-            try {
-                plugin = existing
-                    ? await config.models.Plugin.commit(id, { ...fields, updated: sql`Now()` })
-                    : await config.models.Plugin.generate({ id, name: manifest.name, ...fields });
-            } catch (err) {
-                await S3.del(key);
-                throw err;
-            }
-
-            if (existing?.version) await S3.del(bundleKey(id, existing.version));
-
-            res.json(plugin);
+            res.json(await pluginControl.upload(user, req));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -252,29 +141,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const plugin = await config.models.Plugin.from(req.params.plugin);
+            const plugin = await pluginControl.from(user, req.params.plugin);
+            const bundle = await pluginControl.bundle(plugin, req.query.sha256);
 
-            if (!plugin.enabled && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(404, null, 'Plugin Not Found');
-            }
-
-            if (!plugin.version || !plugin.sha256) {
-                throw new Err(404, null, 'Plugin has no bundle');
-            }
-
-            if (req.query.sha256 && req.query.sha256 !== plugin.sha256) {
-                throw new Err(404, null, 'Plugin bundle has changed');
-            }
-
-            res.set('ETag', `"${plugin.sha256}"`);
+            res.set('ETag', `"${bundle.sha256}"`);
             res.set('Cache-Control', req.query.sha256 ? 'private, max-age=31536000, immutable' : 'private, no-cache');
 
-            if (req.headers['if-none-match'] === `"${plugin.sha256}"`) {
+            if (req.headers['if-none-match'] === `"${bundle.sha256}"`) {
                 res.status(304).end();
                 return;
             }
 
-            const object = await S3.getObject(bundleKey(plugin.id, plugin.version));
+            const object = await bundle.get();
 
             if (object.contentLength !== undefined) res.set('Content-Length', String(object.contentLength));
             res.set('Content-Type', 'text/javascript; charset=utf-8');
@@ -300,19 +178,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
     }, async (req, res) => {
         try {
-            const { plugin } = await visiblePlugin(req, req.params.plugin);
+            const user = await Auth.as_user(config, req);
 
-            const items = await config.pg.select(settingSummary)
-                .from(PluginSetting)
-                .where(eq(PluginSetting.plugin, plugin.id))
-                .orderBy(PluginSetting.key);
+            const plugin = await pluginControl.from(user, req.params.plugin);
 
-            res.json({
-                total: items.length,
-                size: items.reduce((size, item) => size + item.size, 0),
-                limit: SETTINGS_MAX_BYTES,
-                items,
-            });
+            res.json(await pluginControl.settings(plugin));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -329,18 +199,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: PluginSettingResponse,
     }, async (req, res) => {
         try {
-            const { plugin } = await visiblePlugin(req, req.params.plugin);
+            const user = await Auth.as_user(config, req);
 
-            const [setting] = await config.pg.select(settingColumns)
-                .from(PluginSetting)
-                .where(and(
-                    eq(PluginSetting.plugin, plugin.id),
-                    eq(PluginSetting.key, req.params.key),
-                ));
+            const plugin = await pluginControl.from(user, req.params.plugin);
 
-            if (!setting) throw new Err(404, null, 'Plugin Setting Not Found');
-
-            res.json({ ...setting, value: JSON.parse(setting.value) });
+            res.json(await pluginControl.setting(plugin, req.params.key));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -361,60 +224,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            const { user, plugin } = await visiblePlugin(req, req.params.plugin);
+            const user = await Auth.as_user(config, req);
 
-            const value = JSON.stringify(req.body.value);
-            if (value === undefined) throw new Err(400, null, 'A value is required');
+            const plugin = await pluginControl.from(user, req.params.plugin);
 
-            const size = Buffer.byteLength(value);
-            if (size > SETTING_MAX_BYTES) {
-                throw new Err(400, null, `Value is ${size} bytes, the limit is ${SETTING_MAX_BYTES} bytes`);
-            }
-
-            const setting = await config.pg.transaction(async (tx) => {
-                await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`plugin_setting:${plugin.id}`}::TEXT))`);
-
-                const [used] = await tx.select({
-                    keys: sql<number>`Count(*)::INT`,
-                    size: sql<number>`Coalesce(Sum(${PluginSetting.size}), 0)::INT`,
-                })
-                    .from(PluginSetting)
-                    .where(and(
-                        eq(PluginSetting.plugin, plugin.id),
-                        ne(PluginSetting.key, req.params.key),
-                    ));
-
-                if (used.keys >= SETTINGS_MAX_KEYS) {
-                    throw new Err(400, null, `A Plugin can store at most ${SETTINGS_MAX_KEYS} keys`);
-                }
-
-                if (used.size + size > SETTINGS_MAX_BYTES) {
-                    throw new Err(400, null, `Value would bring the Plugin to ${used.size + size} bytes, the limit is ${SETTINGS_MAX_BYTES} bytes`);
-                }
-
-                const [row] = await tx.insert(PluginSetting)
-                    .values({
-                        plugin: plugin.id,
-                        key: req.params.key,
-                        value: sql`${value}::TEXT::JSONB`,
-                        size,
-                        username: user.email,
-                    })
-                    .onConflictDoUpdate({
-                        target: [PluginSetting.plugin, PluginSetting.key],
-                        set: {
-                            value: sql`${value}::TEXT::JSONB`,
-                            size,
-                            username: user.email,
-                            updated: sql`Now()`,
-                        },
-                    })
-                    .returning(settingColumns);
-
-                return row;
-            });
-
-            res.json({ ...setting, value: JSON.parse(setting.value) });
+            res.json(await pluginControl.putSetting(user, plugin, req.params.key, req.body.value));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -432,16 +246,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            const { plugin } = await visiblePlugin(req, req.params.plugin);
+            const user = await Auth.as_user(config, req);
 
-            const deleted = await config.pg.delete(PluginSetting)
-                .where(and(
-                    eq(PluginSetting.plugin, plugin.id),
-                    eq(PluginSetting.key, req.params.key),
-                ))
-                .returning({ key: PluginSetting.key });
+            const plugin = await pluginControl.from(user, req.params.plugin);
 
-            if (!deleted.length) throw new Err(404, null, 'Plugin Setting Not Found');
+            await pluginControl.deleteSetting(plugin, req.params.key);
 
             res.json({
                 status: 200,

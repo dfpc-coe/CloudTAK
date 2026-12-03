@@ -15,6 +15,8 @@ import ProfileConfig from './models/ProfileConfig.js';
 import ProfilePasskey from './models/ProfilePasskey.js';
 import ProfileFile from './models/ProfileFile.js';
 import Icon from './models/Icon.js';
+import Plugin from './models/Plugin.js';
+import PluginSetting from './models/PluginSetting.js';
 import * as pgtypes from './schema.js';
 
 export default class Models {
@@ -51,7 +53,8 @@ export default class Models {
     MissionTemplate: MissionTemplate;
     MissionTemplateLog: MissionTemplateLog;
 
-    Plugin: Modeler<typeof pgtypes.Plugin>;
+    Plugin: Plugin;
+    PluginSetting: PluginSetting;
 
     Profile: Modeler<typeof pgtypes.Profile>;
     ProfileConfig: ProfileConfig;
@@ -120,7 +123,8 @@ export default class Models {
         this.MissionTemplate = new MissionTemplate(pg);
         this.MissionTemplateLog = new MissionTemplateLog(pg);
 
-        this.Plugin = new Modeler(pg, pgtypes.Plugin);
+        this.Plugin = new Plugin(pg);
+        this.PluginSetting = new PluginSetting(pg);
 
         this.Profile = new Modeler(pg, pgtypes.Profile);
         this.ProfileConfig = new ProfileConfig(pg);
