@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.8.1 - 2026-12-04
+
 - :bug: Stack updates no longer reset the API & Events services to their starting task count: `DesiredCount` is left to autoscaling and `ApiDesiredCount` is the autoscaling minimum
 - :rocket: API ELB health check tolerates a busy task: 10s timeout, 5 consecutive failures before a task is replaced
 
