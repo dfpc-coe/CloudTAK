@@ -29,10 +29,12 @@ class FakeWorker extends EventTarget {
 
 describe('mapStore worker', () => {
     afterEach(() => {
+        useMapStore().channel.close();
         vi.unstubAllGlobals();
     });
 
     it('tears down a started worker without overflowing the stack', async () => {
+        FakeWorker.destroyed = 0;
         vi.stubGlobal('Worker', FakeWorker);
         setActivePinia(createPinia());
         const mapStore = useMapStore();
@@ -40,7 +42,7 @@ describe('mapStore worker', () => {
         mapStore.startWorker();
         expect(mapStore.worker).toBeDefined();
 
-        // A failed map boot runs this before it retries or shows the error
+        // A failed map boot runs this before it retries
         await mapStore.destroy();
 
         expect(FakeWorker.destroyed).toBe(1);
