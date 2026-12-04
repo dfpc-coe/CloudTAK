@@ -49,6 +49,24 @@
                 </TablerIconButton>
 
                 <TablerIconButton
+                    v-if='device.geometry'
+                    :title='isNavigating ? "End Navigation" : "Navigate"'
+                    @click='toggleNavigation'
+                >
+                    <IconNavigationFilled
+                        v-if='isNavigating'
+                        :size='actionIconSize'
+                        stroke='1'
+                        class='text-blue'
+                    />
+                    <IconNavigation
+                        v-else
+                        :size='actionIconSize'
+                        stroke='1'
+                    />
+                </TablerIconButton>
+
+                <TablerIconButton
                     v-if='is_editable && device.geometry'
                     title='Move Marker'
                     @click='editGeometry'
@@ -292,6 +310,8 @@ import {
 import {
     IconPencil,
     IconZoomPan,
+    IconNavigation,
+    IconNavigationFilled,
     IconBarcode,
     IconVersions,
     IconHeartbeat,
@@ -316,6 +336,7 @@ import type { CoreDevice } from '../../types.ts';
 import { server } from '../../std.ts';
 import { db, liveQuery } from '../../database.ts';
 import { useMapStore } from '../../stores/map.ts';
+import { useNavigationStore } from '../../plugins/routes/navigation.ts';
 import { useEntityAccess } from '../../utils/entity-access.ts';
 import { useRouteTab } from '../../utils/route-tab.ts';
 import { entityMarkerProperties, entityAppearance } from '../../utils/core-entity.ts';
@@ -323,6 +344,7 @@ import { entityMarkerProperties, entityAppearance } from '../../utils/core-entit
 const route = useRoute();
 const router = useRouter();
 const mapStore = useMapStore();
+const navigation = useNavigationStore();
 
 const deviceKey = computed(() => String(route.params.device || ''));
 const actionIconSize = 28;
@@ -502,6 +524,29 @@ function flyTo(): void {
         center: [device.value.geometry.coordinates[0], device.value.geometry.coordinates[1]],
         zoom: Math.max(mapStore.map.getZoom(), 14),
     });
+}
+
+const isNavigating = computed(() => {
+    if (!navigation.active || !device.value) return false;
+    if (navigation.cotId) return navigation.cotId === device.value.id;
+
+    const coords = device.value.geometry?.coordinates;
+    return !!coords
+        && !!navigation.destination
+        && navigation.destination[0] === coords[0]
+        && navigation.destination[1] === coords[1];
+});
+
+async function toggleNavigation(): Promise<void> {
+    if (!device.value || !device.value.geometry) return;
+
+    if (isNavigating.value) {
+        navigation.stop();
+    } else if (await mapStore.worker.db.get(device.value.id)) {
+        await navigation.start(device.value.id);
+    } else {
+        navigation.to(device.value.geometry.coordinates.slice(0, 2), device.value.name);
+    }
 }
 
 // The geometry change is synced back to the Device API by the Atlas Database

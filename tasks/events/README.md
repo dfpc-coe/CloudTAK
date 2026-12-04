@@ -43,6 +43,7 @@ variable.
 | Input | Processing | Derived artifacts |
 | --- | --- | --- |
 | `.kml`, `.kmz` | Converts KML features and icons. KMZ files with a root KML are treated as a single geospatial asset. | `.geojsonld`, `.parquet`, `.pmtiles`, and optionally an iconset |
+| `.gpx` | Tracks and Routes are imported as TAK Routes and Waypoints as Points, saved as profile features and broadcast to the user's connected clients. | None |
 | `.geojson`, `.json` | Accepts a Feature, FeatureCollection, or line-delimited GeoJSON. Invalid lines are skipped. | `.geojsonld`, `.parquet`, `.pmtiles` |
 | `.geojsonld` | Normalizes valid line-delimited features. | `.geojsonld`, `.parquet`, `.pmtiles` |
 | `.shp` | Must be delivered in `<filename>.zip` format with (at least) necessary supporting files: `.dbf`, `.prj`, `.shx`. Uses GDAL to convert a complete shapefile to GeoJSON sequence. | `.geojsonld`, `.parquet`, `.pmtiles` |
