@@ -104,8 +104,7 @@ export async function startNativeTiles(asset: ProfileFile): Promise<void> {
         notification: 'progress',
         title: asset.name,
         description: 'Downloading for offline use',
-        iosContinuedProcessingTitle: asset.name,
-        iosContinuedProcessingSubtitle: 'Downloading for offline use',
+        iosContinuedProcessing: true,
         downloadCompletedNotificationText: `${asset.name} is available offline`
     });
 }
