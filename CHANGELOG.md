@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.8.0 - 2026-12-04
+
 - :tada: Importing an ArcGIS FeatureServer or MapServer layer as a basemap returns the images its style draws with as an Iconset, and the style's `icon-image` & `fill-pattern` reference them as `<iconset uid>:<icon name>`
 - :tada: `POST /api/basemap` accepts an Iconset with its Icons in `iconset` and creates it alongside a Vector basemap, removing it again if the basemap cannot be created
 - :tada: The basemap editor previews the icons that will be imported with a basemap
