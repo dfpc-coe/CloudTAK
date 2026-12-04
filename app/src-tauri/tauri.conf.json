@@ -26,6 +26,13 @@
             "icons/icon.icns",
             "icons/icon.ico"
         ],
+        "linux": {
+            "deb": {
+                "files": {
+                    "/usr/lib/udev/rules.d/70-cloudtak-garmin.rules": "udev/70-cloudtak-garmin.rules"
+                }
+            }
+        },
         "macOS": {
             "infoPlist": "Info.plist"
         }

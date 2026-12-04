@@ -59,6 +59,7 @@ pub struct Gps {
     source: Mutex<Source>,
     generation: AtomicU64,
     receiver: Mutex<Option<Receiver>>,
+    garmin_error: Mutex<Option<String>>,
 }
 
 struct Port {
@@ -176,6 +177,7 @@ impl Gps {
             source: Mutex::new(source),
             generation: AtomicU64::new(0),
             receiver: Mutex::new(None),
+            garmin_error: Mutex::new(None),
         })
     }
 
@@ -213,6 +215,7 @@ impl Gps {
                 "kind": "USB",
                 "detail": unit.as_ref().map(garmin::detail),
                 "connected": unit.is_some(),
+                "error": unit.as_ref().and(self.garmin_error.lock().unwrap().clone()),
             }));
         }
 
@@ -276,9 +279,18 @@ impl Gps {
             return false;
         };
 
-        self.track(app, garmin::NAME, None, |on_record| {
+        let mut error = None;
+
+        let locked = self.track(app, garmin::NAME, None, |on_record| {
             garmin::read(&unit, || self.generation.load(Ordering::Relaxed) == generation, on_record)
-        })
+                .unwrap_or_else(|err| {
+                    error = Some(err);
+                    false
+                })
+        });
+
+        *self.garmin_error.lock().unwrap() = error;
+        locked
     }
 
     pub fn spawn(self: &Arc<Self>, app: AppHandle) {

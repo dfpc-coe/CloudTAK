@@ -74,6 +74,10 @@
         font-size: 12.5px;
     }
 
+    .status.error {
+        color: #cf222e;
+    }
+
     .status.live {
         color: var(--good);
     }
@@ -189,6 +193,8 @@
 
             if (receiving) {
                 lines.push(...fixLines(receiver));
+            } else if (port.error) {
+                lines.push(el('div', 'status error', `Could not open the receiver: ${port.error}`));
             } else if (!port.connected) {
                 lines.push(el('div', 'status', 'Not connected. System Location is used until it returns.'));
             } else if (state.selected === id) {

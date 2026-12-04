@@ -63,10 +63,17 @@ The shell backs standard browser APIs so the web app carries no desktop code:
   desktop window; external links go to the system browser.
 - `navigator.wakeLock` holds an OS display lock, driven by the existing
   Display → Wake Lock setting.
-- `File → Location Source…` lists System Location, Automatic and each serial
-  port with its USB details and live fix. A serial NMEA receiver feeds
+- `File → Location Source…` lists System Location, Automatic and each GPS
+  receiver with its USB details and live fix. A receiver feeds
   `navigator.geolocation`, falling back to system location whenever it is
-  silent for 15 seconds.
+  silent for 15 seconds. Serial NMEA receivers (including the Garmin GPS 18x
+  PC, LVC and 5Hz) and Garmin USB receivers (GPS 18x USB, binary protocol)
+  are supported.
+
+Garmin USB receivers are opened directly over USB. On Linux the `.deb`
+installs `src-tauri/udev/70-cloudtak-garmin.rules` to grant access; copy it
+to `/etc/udev/rules.d/` for the AppImage or `desktop:dev`. On Windows the
+receiver must use the WinUSB driver rather than Garmin's own.
 
 ### Customize configuration
 
