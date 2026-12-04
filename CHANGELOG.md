@@ -24,6 +24,12 @@
 
 ### Pending Release
 
+### v14.8.2 - 2026-12-04
+
+- :rocket: introduce true north angle to destination when navigating as the crow flies
+- :rocket: Add NavTo buttons on CoreEvent & CoreDevice
+- :rocket: Support GPX import in events processor
+
 ### v14.8.1 - 2026-12-04
 
 - :bug: Stack updates no longer reset the API & Events services to their starting task count: `DesiredCount` is left to autoscaling and `ApiDesiredCount` is the autoscaling minimum
