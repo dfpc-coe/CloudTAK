@@ -3,6 +3,7 @@
         <canvas
             v-if='supportedIcon'
             ref='imgCanvas'
+            class='cloudtak-icon-halo'
             :width='props.size'
             :height='props.size'
         />

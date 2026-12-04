@@ -11,7 +11,7 @@ import { ProfileFile } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import { userChannels } from '../../common/control/tak-channels.js';
 import { profileAssetTileJSON } from '../lib/tilejson.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const iconsetControl = new IconsetControl(config);

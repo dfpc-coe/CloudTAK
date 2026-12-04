@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
+import * as Default from './constants.js';
 import type ConfigStateless from '../config.js';
 import { TileJSON } from '../../common/types.js';
 import { BasemapProtocol } from './interface-basemap.js';
@@ -70,13 +71,16 @@ export async function basemapTileJSON(
             }
         }
 
-        const tj = await fetch(url);
+        const tj = await safeFetch(url, {
+            safeUrl: url.hostname !== pmtilesHost && process.env.StackName !== 'test',
+            maxBytes: Default.ExternalResponseBytes,
+        });
 
         if (!tj.ok) {
             throw new Err(400, null, 'Unable to fetch TileJSON from source URL');
         }
 
-        const json = await tj.json();
+        const json = await tj.json() as Static<typeof TileJSON>;
 
         return {
             ...json,
@@ -96,11 +100,14 @@ export async function basemapTileJSON(
         }
         tilejsonUrl.searchParams.set('token', opts.upstreamToken);
 
-        const tj = await fetch(tilejsonUrl);
+        const tj = await safeFetch(tilejsonUrl, {
+            safeUrl: false,
+            maxBytes: Default.ExternalResponseBytes,
+        });
         if (!tj.ok) {
             throw new Err(400, null, 'Unable to fetch TileJSON from hosted basemap');
         }
-        const tjJson = await tj.json();
+        const tjJson = await tj.json() as Static<typeof TileJSON>;
 
         return {
             ...tjJson,
@@ -135,7 +142,7 @@ export async function profileAssetTileJSON(
     const url = new URL(`${config.PMTILES_URL}/tiles/profile/${opts.owner}/${opts.asset}`);
     url.searchParams.append('token', token);
 
-    const tilejson = await safeFetch(url);
+    const tilejson = await safeFetch(url, { maxBytes: Default.ExternalResponseBytes });
     if (!tilejson.ok) {
         throw new Err(tilejson.status, null, `Failed to retrieve TileJSON: ${await tilejson.text()}`);
     }

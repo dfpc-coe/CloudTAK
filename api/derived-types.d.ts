@@ -735,6 +735,9 @@ export interface paths {
          *                 Alternatively, if the Content-Type is a MultiPart upload, assume the input is a TAK XML document
          *
          *                 Both return as many BaseMap fields as possible to use in the creation of a new BaseMap
+         *
+         *                 When the upstream source styles features with images, they are returned as an unsaved "iconset"
+         *                 whose icons the returned style references as <iconset uid>:<icon name>
          */
         put: {
             parameters: {
@@ -817,6 +820,21 @@ export interface paths {
                                     [key: string]: unknown;
                                 };
                                 layers: unknown[];
+                            };
+                            /** @description Iconset the upstream source styles its features with - not yet persisted */
+                            iconset?: {
+                                uid: string;
+                                version: number;
+                                name: string;
+                                skip_resize: boolean;
+                                icons: {
+                                    name: string;
+                                    format: string;
+                                    iconset: string;
+                                    path: string;
+                                    data: string;
+                                    type2525b: string | null;
+                                }[];
                             };
                         };
                     };
@@ -948,7 +966,21 @@ export interface paths {
                         center?: number[];
                         styles?: unknown[];
                         title?: string;
-                        iconset?: null | string;
+                        /** @description UID of an existing Iconset, or an Iconset with its Icons to create alongside the Basemap */
+                        iconset?: null | string | {
+                            uid: string;
+                            version: number;
+                            name: string;
+                            skip_resize: boolean;
+                            icons: {
+                                name: string;
+                                format: string;
+                                iconset: string;
+                                path: string;
+                                data: string;
+                                type2525b: string | null;
+                            }[];
+                        };
                         tilejson?: string;
                         /** @description Query params the client appends to every tile request. A string is a single value, an array is a repeated param */
                         args?: {

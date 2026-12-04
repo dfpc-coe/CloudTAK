@@ -25,11 +25,10 @@ import {
 } from '../../common/types.js';
 import { LayerIncoming, LayerOutgoing, ConnectionFeature, VideoLease } from '../../common/schema.js';
 import DataMission from '../lib/data-mission.js';
-import { MAX_LAYERS_IN_DATA_SYNC } from '../lib/data-mission.js';
 import { Layer_Config } from '../../common/models/Layer.js';
 import { Layer_Priority } from '../../common/enums.js';
 import { Layer } from '../../common/schema.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 const EmailSenders = Type.Array(Type.String({
     maxLength: 128,
@@ -371,8 +370,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const data = await config.models.Data.from(req.body.data);
                 if (data.mission_diff && parseInt(String(await config.models.LayerIncoming.count({
                     where: eq(LayerIncoming.data, req.body.data),
-                }))) + 1 > MAX_LAYERS_IN_DATA_SYNC) {
-                    throw new Err(400, null, `Only ${MAX_LAYERS_IN_DATA_SYNC} layers can be added to a DataSync with Mission Diff Enabled`);
+                }))) + 1 > Default.DataSyncLayersMax) {
+                    throw new Err(400, null, `Only ${Default.DataSyncLayersMax} layers can be added to a DataSync with Mission Diff Enabled`);
                 }
 
                 if (data.connection !== req.params.connectionid) {
@@ -468,8 +467,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 if (data.mission_diff && parseInt(String(await config.models.LayerIncoming.count({
                     where: eq(LayerIncoming.data, req.body.data),
-                }))) + modifier > MAX_LAYERS_IN_DATA_SYNC) {
-                    throw new Err(400, null, `Only ${MAX_LAYERS_IN_DATA_SYNC} layers can be added to a DataSync with Mission Diff Enabled`);
+                }))) + modifier > Default.DataSyncLayersMax) {
+                    throw new Err(400, null, `Only ${Default.DataSyncLayersMax} layers can be added to a DataSync with Mission Diff Enabled`);
                 }
 
                 if (data.connection !== req.params.connectionid) {

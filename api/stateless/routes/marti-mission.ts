@@ -12,7 +12,7 @@ import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
 import { GenericMartiResponse, StandardResponse } from '../../common/types.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 import {
     MissionRole,
     Mission,
@@ -29,8 +29,6 @@ import {
 } from '@tak-ps/node-tak/lib/api/types';
 import MissionControl from '../lib/control/mission.js';
 import AttachmentControl from '../lib/control/attachment.js';
-
-const MISSION_COT_SUBMIT_MAX = 100;
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const missionControl = new MissionControl(config);
@@ -135,7 +133,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             and the TAK Server response is checked, so a 200 means every feature is in the Mission
         `,
         body: Type.Object({
-            features: Type.Array(Feature.InputFeature, { minItems: 1, maxItems: MISSION_COT_SUBMIT_MAX }),
+            features: Type.Array(Feature.InputFeature, { minItems: 1, maxItems: Default.MissionCotSubmitMax }),
         }),
         res: Type.Object({
             status: Type.Integer(),

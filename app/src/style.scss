@@ -49,6 +49,8 @@ html[data-bs-theme='dark'] {
      * reads as selected while a neighbour is hovered. */
     --cloudtak-active-bg: rgba(255, 255, 255, 0.14);
     --cloudtak-active-color: #ffffff;
+
+    --cloudtak-icon-halo: rgba(255, 255, 255, 0.85);
 }
 
 html[data-bs-theme='light'] {
@@ -67,6 +69,14 @@ html[data-bs-theme='light'] {
 
     --cloudtak-active-bg: rgba(15, 23, 42, 0.1);
     --cloudtak-active-color: var(--tblr-body-color);
+
+    --cloudtak-icon-halo: rgba(15, 23, 42, 0.85);
+}
+
+/* Outline for map icons drawn on a UI surface, so a white or black icon
+ * stays visible whichever theme it lands on */
+.cloudtak-icon-halo {
+    filter: drop-shadow(0 0 1px var(--cloudtak-icon-halo)) drop-shadow(0 0 1px var(--cloudtak-icon-halo));
 }
 
 /* -------------------------------------------------------------------------

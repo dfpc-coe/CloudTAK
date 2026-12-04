@@ -9,7 +9,7 @@ import type ConfigStateless from '../config.js';
 import DataMission from '../lib/data-mission.js';
 import { DataResponse, LayerResponse } from '../../common/types.js';
 import { Layer } from '../../common/schema.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const alarm = new Alarm(config.StackName);

@@ -938,10 +938,20 @@ export const AugmentedBasemapWithChildrenResponse = Type.Composite([
     }),
 ]);
 
+export const BasemapImportIcon = Type.Pick(IconResponse, ['name', 'format', 'iconset', 'path', 'data', 'type2525b']);
+
+export const BasemapImportIconset = Type.Composite([
+    Type.Pick(IconsetResponse, ['uid', 'version', 'name', 'skip_resize']),
+    Type.Object({
+        icons: Type.Array(BasemapImportIcon),
+    }),
+], { description: 'Iconset the upstream source styles its features with - not yet persisted' });
+
 export const OptionalTileJSON = Type.Composite([
     Type.Partial(TileJSON),
     Type.Object({
         style: Type.Optional(BasemapStyle),
+        iconset: Type.Optional(BasemapImportIconset),
     }),
 ]);
 

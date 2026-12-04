@@ -50,6 +50,8 @@ export interface EditingBasemap {
     encoding: 'mapbox' | 'terrarium' | null;
     /** Query params appended to every tile request, e.g. slope classes */
     args: Record<string, string | string[]>;
+    /** Unsaved Iconset returned by an import, created alongside the basemap */
+    iconset: BasemapImportIconset | null;
 }
 
 export interface VectorLayerFieldMap {
@@ -65,6 +67,8 @@ export type BasemapImport = paths['/api/basemap']['put']['responses']['200']['co
     vector_layers?: VectorLayerDescriptor[];
     tilesize?: number;
 };
+
+export type BasemapImportIconset = NonNullable<BasemapImport['iconset']>;
 
 export type BasemapSourceType = 'zxy' | 'imageserver' | 'mapserver' | 'featureserver' | 'tilejson' | 'upload' | 'hosted' | 'slope' | 'composite';
 
@@ -290,6 +294,7 @@ export function normalizeEditing(data: Basemap | BasemapImport | BasemapListItem
         tilejson: (() => { const v = String(('tilejson' in data ? data.tilejson : undefined) ?? ''); return (v.startsWith('http://') || v.startsWith('https://')) ? v : ''; })(),
         encoding: ('encoding' in data ? (data.encoding === 'mapbox' || data.encoding === 'terrarium' ? data.encoding : null) : null) ?? null,
         args: ('args' in data && data.args && typeof data.args === 'object') ? { ...data.args } : {},
+        iconset: ('iconset' in data && data.iconset && typeof data.iconset === 'object') ? data.iconset : null,
     };
 }
 

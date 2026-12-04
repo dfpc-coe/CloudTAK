@@ -16,13 +16,12 @@ import { CoreEventBoardColumn_Type } from '../../common/enums.js';
 import { ETLEventAction } from '../../common/etl-events.js';
 import type ConfigStateless from '../config.js';
 import BoardControl, {
-    MAX_LIST,
     boardResponse,
     columnResponse,
     placementResponse,
 } from '../lib/control/board.js';
 import FormControl from '../lib/control/form.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 /**
  * Route order matters - the literal /board/column & /board/event paths have
@@ -76,7 +75,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await boardControl.ensureChannelBoard(req.query.channel);
 
             const boards = await config.models.CoreEventBoard.list({
-                limit: MAX_LIST,
+                limit: Default.BoardListMax,
                 where: sql`channel = ${req.query.channel}`,
                 sort: 'name',
                 order: GenericListOrder.ASC,
@@ -150,7 +149,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await boardControl.ensureNominatedColumn(board);
 
             const columns = await config.models.CoreEventBoardColumn.list({
-                limit: MAX_LIST,
+                limit: Default.BoardListMax,
                 where: sql`board = ${board.id}`,
                 sort: 'position',
                 order: GenericListOrder.ASC,
@@ -331,7 +330,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const board = await boardControl.boardAccess(user, req.query.board);
 
             const placements = await config.models.CoreEventBoardEvent.list({
-                limit: MAX_LIST,
+                limit: Default.BoardListMax,
                 where: req.query.column === undefined
                     ? sql`board = ${board.id}`
                     : sql`board = ${board.id} AND "column" = ${req.query.column}`,

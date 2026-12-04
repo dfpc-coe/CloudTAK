@@ -10,7 +10,7 @@ import { MissionTemplateResponse, MissionTemplateLogResponse, PaletteFeatureResp
 import { MissionTemplateSingleResponse } from '../../common/models/MissionTemplate.js';
 import { PaletteFeatureStyle } from '../lib/palette.js';
 import { BasicGeometryType } from '../../common/enums.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 import FormControl from '../lib/control/form.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {

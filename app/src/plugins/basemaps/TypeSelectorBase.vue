@@ -85,6 +85,40 @@
         </div>
     </slot>
 
+    <div
+        v-if='editing.iconset'
+        class='col-12 mt-3'
+    >
+        <label class='form-label'>Imported Icons</label>
+        <div class='border rounded p-2'>
+            <div class='d-flex align-items-center mb-2'>
+                <IconPhoto
+                    :size='20'
+                    stroke='1'
+                />
+                <span
+                    class='mx-2 text-truncate'
+                    v-text='editing.iconset.name'
+                />
+                <TablerBadge
+                    class='ms-auto'
+                    text-color='var(--tblr-body-color)'
+                >
+                    {{ editing.iconset.icons.length }} {{ editing.iconset.icons.length === 1 ? 'icon' : 'icons' }}
+                </TablerBadge>
+            </div>
+            <div class='basemap-iconset-icons'>
+                <IconTile
+                    v-for='icon in editing.iconset.icons'
+                    :key='icon.path'
+                    :icon='icon'
+                    :src='icon.data'
+                    tabindex='-1'
+                />
+            </div>
+        </div>
+    </div>
+
     <label
         class='subheader mt-3 cursor-pointer'
         @click='advanced = !advanced'
@@ -266,9 +300,10 @@ import {
     TablerEnum,
     TablerInput,
 } from '@tak-ps/vue-tabler';
-import { IconChevronDown, IconMap, IconSquareChevronRight, IconStack2 } from '@tabler/icons-vue';
+import { IconChevronDown, IconMap, IconPhoto, IconSquareChevronRight, IconStack2 } from '@tabler/icons-vue';
 import HandleForm from '../../components/util/HandleForm.vue';
 import SelectBasemapCollection from '../../components/CloudTAK/util/SelectBasemapCollection.vue';
+import IconTile from '../../components/CloudTAK/util/IconTile.vue';
 import TypeSelectorSelected from './TypeSelectorSelected.vue';
 import { BasemapTypeConfig } from './types.ts';
 import type { BasemapErrors, BasemapScope } from './modes.ts';
@@ -334,3 +369,17 @@ const vectorLayerOptions = computed(() => {
     return Array.from(ids).sort();
 });
 </script>
+
+<style scoped>
+.basemap-iconset-icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    gap: 0.5rem;
+    max-height: 12rem;
+    overflow-y: auto;
+}
+
+.basemap-iconset-icons :deep(.icon-tile) {
+    cursor: default;
+}
+</style>

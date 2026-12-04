@@ -8,7 +8,7 @@ import { CoreEventAssignment } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import EntityControl from '../lib/control/entity.js';
 import { uniqueViolation } from '../lib/pg-error.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 /**
  * People assigned to manage a Core Event - a token needs both the Event scope

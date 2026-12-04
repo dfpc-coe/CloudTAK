@@ -24,6 +24,19 @@
 
 ### Pending Release
 
+- :tada: Importing an ArcGIS FeatureServer or MapServer layer as a basemap returns the images its style draws with as an Iconset, and the style's `icon-image` & `fill-pattern` reference them as `<iconset uid>:<icon name>`
+- :tada: `POST /api/basemap` accepts an Iconset with its Icons in `iconset` and creates it alongside a Vector basemap, removing it again if the basemap cannot be created
+- :tada: The basemap editor previews the icons that will be imported with a basemap
+- :tada: The feature view shows the Overlay or Basemap a feature was rendered from and links to it
+- :rocket: `/menu/overlays?overlay=<id>` opens the Overlays menu with that overlay expanded
+- :rocket: Icons shown in the UI are outlined so that white or black icons stay visible in both the light & dark themes
+- :rocket: Responses from external services (ArcGIS, TileJSON, Integration READMEs) are size limited and are fetched through `@tak-ps/node-safeurl`
+- :rocket: The ArcGIS token is only sent to image URLs on the same origin as the service
+- :rocket: API limits are collected in `api/stateless/lib/constants.ts`, renamed from `limits.ts`
+- :rocket: GeoPDF imports render the page once at a DPI matched to a web mercator zoom level and store tiles as WebP
+- :white_check_mark: Add tests for ESRI Iconset generation, basemap Iconset creation and ESRI auth header scoping
+- :arrow_up: Update `@tak-ps/node-safeurl` to `1.10.0`
+
 ### v14.7.0 - 2026-12-03
 
 - :arrow_up: Update MediaMTX to latest version 

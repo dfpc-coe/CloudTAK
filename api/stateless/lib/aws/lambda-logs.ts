@@ -4,6 +4,7 @@ import type { AugmentedLayer } from '../../../common/models/Layer.js';
 import Err from '@openaddresses/batch-error';
 import Config from '../../../common/config.js';
 import process from 'node:process';
+import * as Default from '../constants.js';
 
 /**
  * @class
@@ -17,8 +18,6 @@ export default class LogGroup {
         }));
     }
 
-    static DEFAULT_LINE_LIMIT = 150;
-
     static async list(config: Config, layer: Static<typeof AugmentedLayer>, opts: {
         limit?: number;
     } = {}): Promise<{
@@ -27,7 +26,7 @@ export default class LogGroup {
             timestamp: number;
         }>;
     }> {
-        const limit = opts.limit ?? LogGroup.DEFAULT_LINE_LIMIT;
+        const limit = opts.limit ?? Default.LogLinesDefault;
 
         const logs: Array<{ message: string; timestamp: number }> = [];
 

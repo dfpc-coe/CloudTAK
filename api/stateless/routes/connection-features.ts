@@ -11,7 +11,7 @@ import { StandardResponse, FeatureResponse, GeoJSONFeatureCollection, GeoJSONFea
 import { ExportFeatureFormat } from '../../common/enums.js';
 import { enabledGeofence } from '../lib/control/feature.js';
 import { sql } from 'drizzle-orm';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     await schema.get('/connection/:connectionid/feature', {

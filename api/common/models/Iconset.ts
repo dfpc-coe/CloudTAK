@@ -44,6 +44,12 @@ export default class IconsetModel extends Modeler<typeof Iconset> {
         });
     }
 
+    async exists(uid: string): Promise<boolean> {
+        const rows = await this.pool.select({ uid: Iconset.uid }).from(Iconset).where(eq(Iconset.uid, uid)).limit(1);
+
+        return rows.length > 0;
+    }
+
     async touch(uid: string) {
         return await this.commit(uid, {
             updated: sql`Now()`,

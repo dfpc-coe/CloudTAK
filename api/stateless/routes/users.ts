@@ -8,7 +8,7 @@ import { StandardResponse, ProfileResponse, ProfileListResponse, CertificateResp
 import type ConfigStateless from '../config.js';
 import { TAKRole, TAKGroup } from '@tak-ps/node-tak/lib/api/types';
 import { Profile, ProfileSession } from '../../common/schema.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 import ProfileControl from '../lib/control/profile.js';
 import UserControl from '../lib/control/user.js';
 import Provider from '../lib/provider.js';

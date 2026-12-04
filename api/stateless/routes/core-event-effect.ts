@@ -8,7 +8,7 @@ import { CoreEventEffect } from '../../common/schema.js';
 import { CoreEventEffect_Status } from '../../common/enums.js';
 import type ConfigStateless from '../config.js';
 import EntityControl from '../lib/control/entity.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 /**
  * Devices acting on a Core Event - a token needs both the Event scope and

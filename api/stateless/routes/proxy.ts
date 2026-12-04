@@ -6,8 +6,6 @@ import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import {
     ALLOWED_METHODS,
-    IMAGE_CACHE_SECONDS,
-    REQUEST_TIMEOUT,
     fetchProxyImage,
     readUpstreamBody,
     resolveProxyTarget,
@@ -15,6 +13,7 @@ import {
     sanitizeResponseHeaders,
     serializeRequestBody,
 } from '../lib/control/proxy.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     await schema.post('/proxy', {
@@ -55,7 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 headers,
                 body,
                 redirect: 'manual',
-                signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+                signal: AbortSignal.timeout(Default.ProxyTimeoutMs),
             });
 
             const response = await readUpstreamBody(upstream);
@@ -99,7 +98,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             res.setHeader('Content-Length', body.byteLength);
             res.setHeader('Content-Disposition', 'inline');
             res.setHeader('X-Content-Type-Options', 'nosniff');
-            res.setHeader('Cache-Control', `private, max-age=${IMAGE_CACHE_SECONDS}`);
+            res.setHeader('Cache-Control', `private, max-age=${Default.ProxyImageCacheSeconds}`);
             res.end(body);
         } catch (err) {
             Err.respond(err, res);

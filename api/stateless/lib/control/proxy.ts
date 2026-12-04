@@ -2,12 +2,7 @@ import Err from '@openaddresses/batch-error';
 import { fetch, Headers, Response } from 'undici';
 import { isSafeUrl } from '@tak-ps/node-safeurl';
 import type ConfigStateless from '../../config.js';
-
-const REQUEST_BODY_LIMIT = 256 * 1024;
-const RESPONSE_BODY_LIMIT = 1024 * 1024;
-const IMAGE_RESPONSE_BODY_LIMIT = 10 * 1024 * 1024;
-export const IMAGE_CACHE_SECONDS = 3600;
-export const REQUEST_TIMEOUT = 15_000;
+import * as Default from '../constants.js';
 
 export const ALLOWED_METHODS = ['GET', 'POST'] as const;
 
@@ -125,7 +120,7 @@ export function serializeRequestBody(method: typeof ALLOWED_METHODS[number], hea
         if (!headers.has('content-type')) headers.set('content-type', 'application/json');
     }
 
-    if (Buffer.byteLength(serialized) > REQUEST_BODY_LIMIT) {
+    if (Buffer.byteLength(serialized) > Default.ProxyRequestBytes) {
         throw new Err(400, null, 'Proxy request body exceeds the 256KB limit');
     }
 
@@ -174,7 +169,7 @@ export async function readUpstreamBody(response: Response): Promise<{
     encoding?: 'base64';
 }> {
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
-    const buf = await readResponseBodyWithLimit(response, RESPONSE_BODY_LIMIT, 'Proxy response body exceeds the 1MB limit');
+    const buf = await readResponseBodyWithLimit(response, Default.ProxyResponseBytes, 'Proxy response body exceeds the 1MB limit');
 
     if (contentType.includes('application/json') || contentType.endsWith('+json')) {
         return { body: JSON.parse(buf.toString('utf-8')) };
@@ -291,7 +286,7 @@ export async function fetchProxyImage(config: ConfigStateless, raw: string): Pro
         method: 'GET',
         headers: { accept: 'image/*' },
         redirect: 'manual',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+        signal: AbortSignal.timeout(Default.ProxyTimeoutMs),
     });
 
     if (!upstream.ok) {
@@ -299,7 +294,7 @@ export async function fetchProxyImage(config: ConfigStateless, raw: string): Pro
         throw new Err(502, null, `Proxy image upstream returned ${upstream.status}`);
     }
 
-    const body = await readResponseBodyWithLimit(upstream, IMAGE_RESPONSE_BODY_LIMIT, 'Proxy image exceeds the 10MB limit');
+    const body = await readResponseBodyWithLimit(upstream, Default.ProxyImageBytes, 'Proxy image exceeds the 10MB limit');
 
     // Servers (S3 in particular) commonly mislabel images as octet-stream so
     // trust the bytes first and the declared type second. SVG is never

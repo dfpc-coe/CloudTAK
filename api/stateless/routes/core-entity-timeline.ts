@@ -7,7 +7,7 @@ import { CoreEntityTimeline } from '../../common/schema.js';
 import { CoreEntityTimeline_Type } from '../../common/enums.js';
 import type ConfigStateless from '../config.js';
 import TimelineControl from '../lib/control/timeline.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 /**
  * Timeline entries of a Core Entity - a dated narrative of comments, CAD unit

@@ -91,7 +91,7 @@
                     <img
                         :src='urls.get(entry.name)'
                         :alt='iconLabel(entry)'
-                        class='icon-cell__img'
+                        class='icon-cell__img cloudtak-icon-halo'
                     >
                 </button>
             </div>

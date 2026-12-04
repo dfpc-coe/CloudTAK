@@ -83,6 +83,7 @@ export function blankEditing(overrides: Partial<EditingBasemap> = {}): EditingBa
         tilejson: '',
         encoding: null,
         args: {},
+        iconset: null,
         ...overrides,
     };
 }
@@ -93,6 +94,7 @@ export function beginMode(mode: BasemapSourceType, editing: EditingBasemap): Edi
         ...editing,
         ...BasemapTypeConfig[mode].defaults,
         url: '',
+        iconset: null,
     };
 }
 
@@ -158,7 +160,7 @@ export function toBasemapBody(
     editing: EditingBasemap,
     protocol: BasemapProtocol,
     scope: BasemapScope,
-): BasemapCreateBody {
+): Omit<BasemapCreateBody, 'iconset'> {
     return {
         scope,
         protocol,
@@ -185,4 +187,17 @@ export function toBasemapBody(
         ...(editing.type === 'vector' && editing.title.trim().length ? { title: editing.title } : {}),
         ...(editing.tilejson.trim().length ? { tilejson: editing.tilejson } : {}),
     };
+}
+
+/** POST body: an Iconset returned by the import is created alongside the basemap */
+export function toBasemapCreateBody(
+    editing: EditingBasemap,
+    protocol: BasemapProtocol,
+    scope: BasemapScope,
+): BasemapCreateBody {
+    const body = toBasemapBody(editing, protocol, scope);
+
+    return editing.iconset && editing.type === 'vector'
+        ? { ...body, iconset: editing.iconset }
+        : body;
 }
