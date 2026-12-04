@@ -28,7 +28,7 @@
                 </div>
                 <div class='small text-secondary'>
                     <template v-if='state'>
-                        <span v-text='`${remainingDisplay} to destination`' />
+                        <span v-text='`${remainingDisplay} · ${bearingDisplay} to destination`' />
                     </template>
                     <template v-else>
                         Acquiring location…
@@ -157,6 +157,11 @@ const totalRemaining = computed(() => {
 const remainingDisplay = computed(() => {
     if (!state.value) return '';
     return formatDistance(totalRemaining.value);
+});
+
+const bearingDisplay = computed(() => {
+    if (!state.value) return '';
+    return `${String(Math.round(state.value.bearing) % 360).padStart(3, '0')}°`;
 });
 
 // gpsSpeed is reported in meters/second.

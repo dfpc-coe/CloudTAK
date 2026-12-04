@@ -14,6 +14,8 @@ import { pipeline } from 'node:stream/promises';
 import { CoTParser, DataPackage, Iconset, Basemap } from '@tak-ps/node-cot';
 import { createImportResult } from './api.ts';
 import { fetch } from '@tak-ps/node-safeurl';
+import { gpxGen } from './togeojson/index.ts';
+import type { LineString, Point } from 'geojson';
 
 const SHAPEFILE_SIDECAR_EXTENSIONS = new Set(['.dbf', '.prj', '.qix', '.sbn', '.sbx', '.shx']);
 
@@ -251,6 +253,10 @@ export default class Worker extends EventEmitter {
         local: LocalMessage,
         transformLocal: LocalMessage = local,
     ): Promise<void> {
+        if (local.ext.toLowerCase() === '.gpx') {
+            return await this.processGPX(local);
+        }
+
         if (local.ext.toLowerCase() === '.xml') {
             try {
                 const xml = fs.readFileSync(local.raw, 'utf-8');
@@ -313,6 +319,82 @@ export default class Worker extends EventEmitter {
         );
 
         await transformer.run();
+    }
+
+    /**
+     * Imports a GPX file as CoT features that are saved to the user's profile and broadcast
+     * to their connected clients - Tracks & Routes become TAK Routes, Waypoints become Points
+     *
+     * @param local - Local File Information Object
+     */
+    async processGPX(local: LocalMessage): Promise<void> {
+        const folder = path.parse(local.name).name.replace(/\//g, '');
+
+        let imported = 0;
+
+        for (const feat of gpxGen(fs.readFileSync(local.raw, 'utf-8'))) {
+            const { coordinateProperties: _coordinateProperties, links: _links, ...properties } = feat.properties ?? {};
+
+            const geometries: Array<Point | LineString> = feat.geometry.type === 'MultiLineString'
+                ? feat.geometry.coordinates.map(coordinates => ({ type: 'LineString', coordinates }))
+                : [feat.geometry];
+
+            for (const [i, geometry] of geometries.entries()) {
+                const norm = await CoTParser.normalize_geojson({
+                    id: randomUUID(),
+                    type: 'Feature',
+                    properties,
+                    geometry,
+                });
+
+                const name = typeof properties.name === 'string' && properties.name ? properties.name : folder;
+                norm.properties.callsign = geometries.length > 1 ? `${name} (${i + 1})` : name;
+
+                for (const key of ['desc', 'cmt']) {
+                    const value = properties[key];
+                    if (typeof value === 'string' && value) {
+                        norm.properties.remarks = value;
+                        break;
+                    }
+                }
+
+                if (geometry.type === 'LineString') {
+                    norm.properties.type = 'b-m-r';
+                    norm.properties.how = 'm-g';
+                }
+
+                const url = new URL(`/api/profile/feature`, this.msg.api);
+                url.searchParams.append('broadcast', String(true));
+                const res = await fetch(url, {
+                    safeUrlAllow: [this.msg.api],
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        ...norm,
+                        path: `/${folder}/`,
+                    }),
+                });
+
+                if (!res.ok) {
+                    console.error(await res.text());
+                    continue;
+                }
+
+                const feature = await res.json() as ProfileFeature;
+                await createImportResult(this.msg, {
+                    name: norm.properties.callsign,
+                    type: 'Feature',
+                    type_id: String(feature.id),
+                });
+
+                imported++;
+            }
+        }
+
+        if (!imported) throw new Error(`No Tracks, Routes or Waypoints could be imported from ${local.name}`);
     }
 
     /**

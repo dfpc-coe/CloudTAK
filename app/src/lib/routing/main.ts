@@ -15,6 +15,8 @@ export interface NavigationState {
     offRoute: number;
     /** Total length of the route, in kilometers. */
     total: number;
+    /** True bearing from the user to the next point to head for, in degrees (0-360). */
+    bearing: number;
     /** The point on the route nearest the user (`[lng, lat]`). */
     snapped: Position;
     /** The destination coordinate the user is navigating towards (`[lng, lat]`). */
@@ -43,6 +45,18 @@ function kvPut(key: string, value: string): void {
 
 function kvDelete(key: string): void {
     KV.delete(key).catch((err) => console.warn(`Failed to remove persisted ${key}`, err));
+}
+
+function bearingTo(from: Position, to: Position): number {
+    const rad = Math.PI / 180;
+    const lat1 = from[1] * rad;
+    const lat2 = to[1] * rad;
+    const dLng = (to[0] - from[0]) * rad;
+
+    const y = Math.sin(dLng) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+
+    return (Math.atan2(y, x) / rad + 360) % 360;
 }
 
 function isPosition(pos: unknown): pos is Position {
@@ -280,6 +294,7 @@ export class RoutingControl implements IControl {
                 remaining,
                 offRoute: 0,
                 total: remaining,
+                bearing: bearingTo(userCoord, this.destination),
                 snapped: userCoord,
                 destination: this.destination,
                 direction: this.direction,
@@ -332,6 +347,7 @@ export class RoutingControl implements IControl {
             remaining,
             offRoute,
             total,
+            bearing: bearingTo(userCoord, remainingCoords[1]),
             snapped: snapCoord,
             destination,
             direction: this.direction,
