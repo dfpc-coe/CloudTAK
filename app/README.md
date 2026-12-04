@@ -57,6 +57,17 @@ npm run desktop:build   # installers under src-tauri/target/release/bundle
 
 `File → Change Server URL` clears all stored data and returns to Setup.
 
+The shell backs standard browser APIs so the web app carries no desktop code:
+
+- `window.open()` of an app URL (Video Wall, admin, forms) opens a second
+  desktop window; external links go to the system browser.
+- `navigator.wakeLock` holds an OS display lock, driven by the existing
+  Display → Wake Lock setting.
+- `File → Location Source…` lists System Location, Automatic and each serial
+  port with its USB details and live fix. A serial NMEA receiver feeds
+  `navigator.geolocation`, falling back to system location whenever it is
+  silent for 15 seconds.
+
 ### Customize configuration
 
 See [Configuration Reference](https://cli.vuejs.org/config/).

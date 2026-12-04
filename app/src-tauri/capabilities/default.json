@@ -1,7 +1,7 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "default",
-    "description": "The bundled web app needs no IPC; the shell is driven from Rust",
-    "windows": ["main"],
+    "description": "The web app calls no Tauri APIs; the shell backs browser APIs through its init script",
+    "windows": ["main", "popout-*"],
     "permissions": []
 }

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<title>Location Source</title>
+<style>
+    :root {
+        color-scheme: light dark;
+        --border: color-mix(in srgb, CanvasText 18%, transparent);
+        --muted: color-mix(in srgb, CanvasText 62%, transparent);
+        --accent: #1f6feb;
+        --good: #2da44e;
+    }
+
+    body {
+        margin: 0;
+        padding: 16px;
+        font: 14px/1.4 system-ui, sans-serif;
+        background: Canvas;
+        color: CanvasText;
+        user-select: none;
+    }
+
+    h1 {
+        margin: 0 0 4px;
+        font-size: 16px;
+    }
+
+    p.lead {
+        margin: 0 0 14px;
+        color: var(--muted);
+    }
+
+    label.source {
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    label.source.selected {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    label.source.missing .name {
+        color: var(--muted);
+    }
+
+    label.source input {
+        margin-top: 3px;
+    }
+
+    .name {
+        font-weight: 600;
+    }
+
+    .kind {
+        margin-left: 6px;
+        padding: 1px 6px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--muted);
+    }
+
+    .detail,
+    .status {
+        color: var(--muted);
+        font-size: 12.5px;
+    }
+
+    .status.live {
+        color: var(--good);
+    }
+
+    .fix {
+        font-variant-numeric: tabular-nums;
+        font-size: 12.5px;
+    }
+
+    h2 {
+        margin: 16px 0 8px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+    }
+
+    .empty {
+        padding: 10px 12px;
+        border: 1px dashed var(--border);
+        border-radius: 8px;
+        color: var(--muted);
+    }
+</style>
+</head>
+<body>
+<h1>Location Source</h1>
+<p class='lead'>Choose where CloudTAK gets this computer's position.</p>
+<div id='sources'></div>
+<script>
+    const root = document.getElementById('sources');
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function fixLines(receiver) {
+        const rate = receiver.baud ? ` at ${receiver.baud} baud` : '';
+
+        if (!receiver.fix) {
+            return [el('div', 'status', `Connected${rate}, waiting for a satellite fix`)];
+        }
+
+        const fix = receiver.fix;
+        const parts = [`${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)}`];
+        if (fix.altitude !== null) parts.push(`${fix.altitude.toFixed(0)} m`);
+        if (fix.accuracy !== null) parts.push(`±${fix.accuracy.toFixed(0)} m`);
+        if (fix.speed !== null) parts.push(`${fix.speed.toFixed(1)} m/s`);
+
+        const age = receiver.age <= 1 ? 'just now' : `${receiver.age} s ago`;
+
+        return [
+            el('div', 'status live', `Fix${rate}, ${age}`),
+            el('div', 'fix', parts.join('  ·  '))
+        ];
+    }
+
+    function source(state, id, name, lines, opts = {}) {
+        const label = el('label', 'source');
+        if (state.selected === id) label.classList.add('selected');
+        if (opts.missing) label.classList.add('missing');
+
+        const input = el('input');
+        input.type = 'radio';
+        input.name = 'source';
+        input.checked = state.selected === id;
+        input.addEventListener('change', async () => {
+            await fetch(`/select?source=${encodeURIComponent(id)}`);
+            await refresh();
+        });
+
+        const body = el('div');
+        const title = el('div', 'name', name);
+        if (opts.kind) title.append(el('span', 'kind', opts.kind));
+        body.append(title, ...lines);
+
+        label.append(input, body);
+        return label;
+    }
+
+    function render(state) {
+        const receiver = state.receiver;
+        const nodes = [];
+
+        nodes.push(source(state, 'system', 'System Location', [
+            el('div', 'detail', 'The operating system location service. On most computers this is estimated from Wi-Fi or the network and can be off by hundreds of metres.')
+        ]));
+
+        const auto = [el('div', 'detail', 'Use the first Garmin USB or NMEA serial GPS found on USB or Bluetooth, falling back to System Location when none is connected.')];
+        if (state.selected === 'auto') {
+            auto.push(receiver
+                ? el('div', 'status live', `Using ${receiver.port}`)
+                : el('div', 'status', 'Searching for a receiver…'));
+        }
+        nodes.push(source(state, 'auto', 'Automatic', auto));
+
+        nodes.push(el('h2', '', 'GPS receivers'));
+
+        if (!state.ports.length) {
+            nodes.push(el('div', 'empty', 'No receivers found. Plug in a USB GPS receiver and it will appear here.'));
+        }
+
+        for (const port of state.ports) {
+            const id = port.id;
+            const lines = [];
+
+            if (port.detail) lines.push(el('div', 'detail', port.detail));
+
+            const receiving = receiver && receiver.port === port.name;
+
+            if (receiving) {
+                lines.push(...fixLines(receiver));
+            } else if (!port.connected) {
+                lines.push(el('div', 'status', 'Not connected. System Location is used until it returns.'));
+            } else if (state.selected === id) {
+                lines.push(el('div', 'status', 'No data yet, still trying to connect…'));
+            }
+
+            nodes.push(source(state, id, port.name, lines, { kind: port.kind, missing: !port.connected && !receiving }));
+        }
+
+        root.replaceChildren(...nodes);
+    }
+
+    async function refresh() {
+        try {
+            render(await (await fetch('/sources')).json());
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    refresh();
+    setInterval(refresh, 1000);
+</script>
+</body>
+</html>
