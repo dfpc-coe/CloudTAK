@@ -602,7 +602,7 @@ export default class Subscription {
         if (error) throw new Error(error.message || 'Failed to invite user to mission');
     }
 
-    async changeRole(sub: { clientUid: string, username: string }, role: MissionRoleType): Promise<void> {
+    async changeRole(sub: { clientUid: string, username?: string }, role: MissionRoleType): Promise<void> {
         const { error } = await server.PUT('/api/marti/missions/{:guid}/role', {
             params: {
                 path: { ':guid': this.guid }
@@ -610,12 +610,12 @@ export default class Subscription {
             headers: Subscription.headers(this.missiontoken),
             body: {
                 clientUid: sub.clientUid,
-                username: sub.username,
+                username: sub.username || undefined,
                 role
             }
         });
 
-        if (error) throw new Error('Failed to change user role');
+        if (error) throw new Error(error.message || 'Failed to change user role');
 
         await this.refreshRole();
     }
@@ -655,7 +655,7 @@ export default class Subscription {
             headers: Subscription.headers(this.missiontoken)
         });
 
-        if (error) throw new Error('Failed to remove user');
+        if (error) throw new Error(error.message || 'Failed to remove user');
     }
 
     async subscriptions(): Promise<MissionSubscriptions> {
