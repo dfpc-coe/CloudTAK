@@ -10,7 +10,6 @@ import type { Mission } from '@tak-ps/node-tak/lib/api/mission';
 import TAKServerControl from '../../common/control/takserver.js';
 import * as Default from './constants.js';
 
-
 export default class DataMission {
     /**
      * Return a TAK Mission Response if the given mission exists,
