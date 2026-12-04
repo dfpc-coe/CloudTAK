@@ -5,14 +5,8 @@
         :title='`Open ${source}`'
         @click='open'
     >
-        <IconCloudPin
-            v-if='overlay.mode === "mission"'
-            :size='32'
-            stroke='1'
-            class='flex-shrink-0'
-        />
         <IconVector
-            v-else-if='overlay.type === "vector" || overlay.type === "geojson"'
+            v-if='overlay.type === "vector" || overlay.type === "geojson"'
             :size='32'
             stroke='1'
             class='flex-shrink-0'
@@ -49,7 +43,7 @@
 <script setup lang='ts'>
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
-import { IconChevronRight, IconCloudPin, IconMap, IconVector } from '@tabler/icons-vue';
+import { IconChevronRight, IconMap, IconVector } from '@tabler/icons-vue';
 import type Overlay from '../../../base/overlay-class.ts';
 
 const props = defineProps<{
@@ -60,17 +54,12 @@ const props = defineProps<{
 const router = useRouter();
 
 const source = computed<string>(() => {
-    if (props.overlay.mode === 'mission') return 'Data Sync';
     if (props.overlay.mode === 'basemap') return 'Basemap';
     return 'Overlay';
 });
 
 function open(): void {
-    if (props.overlay.mode === 'mission' && props.overlay.mode_id) {
-        void router.push(`/menu/missions/${props.overlay.mode_id}`);
-    } else {
-        void router.push({ path: '/menu/overlays', query: { overlay: String(props.overlay.id) } });
-    }
+    void router.push({ path: '/menu/overlays', query: { overlay: String(props.overlay.id) } });
 }
 </script>
 

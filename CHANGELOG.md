@@ -27,7 +27,7 @@
 - :tada: Importing an ArcGIS FeatureServer or MapServer layer as a basemap returns the images its style draws with as an Iconset, and the style's `icon-image` & `fill-pattern` reference them as `<iconset uid>:<icon name>`
 - :tada: `POST /api/basemap` accepts an Iconset with its Icons in `iconset` and creates it alongside a Vector basemap, removing it again if the basemap cannot be created
 - :tada: The basemap editor previews the icons that will be imported with a basemap
-- :tada: The feature view shows the Overlay, Basemap or Data Sync a feature was rendered from and links to it
+- :tada: The feature view shows the Overlay or Basemap a feature was rendered from and links to it
 - :rocket: `/menu/overlays?overlay=<id>` opens the Overlays menu with that overlay expanded
 - :rocket: Icons shown in the UI are outlined so that white or black icons stay visible in both the light & dark themes
 - :rocket: Responses from external services (ArcGIS, TileJSON, Integration READMEs) are size limited and are fetched through `@tak-ps/node-safeurl`
