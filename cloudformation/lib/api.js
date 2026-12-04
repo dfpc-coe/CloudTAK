@@ -13,7 +13,7 @@ export default {
             Default: 4096 * 2
         },
         ApiDesiredCount: {
-            Description: 'The desired number of stateless API service tasks',
+            Description: 'The minimum number of stateless API service tasks',
             Type: 'Number',
             MinValue: 0,
             MaxValue: 10,
@@ -145,6 +145,9 @@ export default {
             Properties: {
                 HealthCheckEnabled: true,
                 HealthCheckIntervalSeconds: 30,
+                HealthCheckTimeoutSeconds: 10,
+                HealthyThresholdCount: 2,
+                UnhealthyThresholdCount: 5,
                 HealthCheckPath: '/api',
                 Port: 5000,
                 Protocol: 'HTTP',
@@ -569,7 +572,6 @@ export default {
                 PropagateTags: 'SERVICE',
                 EnableExecuteCommand: cf.ref('EnableExecute'),
                 HealthCheckGracePeriodSeconds: 300,
-                DesiredCount: cf.ref('ApiDesiredCount'),
                 NetworkConfiguration: {
                     AwsvpcConfiguration: {
                         AssignPublicIp: 'ENABLED',

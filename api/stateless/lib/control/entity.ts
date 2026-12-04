@@ -144,10 +144,10 @@ export default class EntityControl {
         if (!channels.length) return;
 
         if (auth instanceof AuthUser) {
-            ensureMemberChannels(await userMemberChannels(this.config, auth.email), channels, 'you are');
+            ensureMemberChannels(await userMemberChannels(this.config, auth.email, channels), channels, 'you are');
         } else {
             if (connection === null) throw new Err(400, null, 'channels cannot be validated without a Connection');
-            const member = await connectionMemberChannels(this.config, await this.config.models.Connection.from(connection));
+            const member = await connectionMemberChannels(this.config, await this.config.models.Connection.from(connection), channels);
             ensureMemberChannels(member, channels, 'the Connection is');
         }
     }
