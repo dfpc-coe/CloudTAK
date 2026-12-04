@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import * as Comlink from 'comlink';
 import { useMapStore } from './map.ts';
@@ -29,7 +29,6 @@ class FakeWorker extends EventTarget {
 
 describe('mapStore worker', () => {
     afterEach(() => {
-        useMapStore().channel.close();
         vi.unstubAllGlobals();
     });
 
@@ -38,6 +37,7 @@ describe('mapStore worker', () => {
         vi.stubGlobal('Worker', FakeWorker);
         setActivePinia(createPinia());
         const mapStore = useMapStore();
+        onTestFinished(() => mapStore.channel.close());
 
         mapStore.startWorker();
         expect(mapStore.worker).toBeDefined();
