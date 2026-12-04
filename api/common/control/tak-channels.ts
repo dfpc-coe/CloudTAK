@@ -67,14 +67,36 @@ export async function connectionChannels(config: ChannelConfig, connection: { id
     return await activeChannels(api);
 }
 
-/** Every channel bitpos a user is a member of on the TAK Server, active or not */
-export async function userMemberChannels(config: Config, email: string): Promise<Set<number>> {
+/**
+ * Every channel bitpos a user is a member of on the TAK Server, active or
+ * not. Active channels are a subset of membership, so when the hub's cached
+ * active set already covers `required` it is returned without asking the TAK
+ * Server - only pass `required` when checking membership of those channels
+ */
+export async function userMemberChannels(config: ChannelConfig, email: string, required?: number[]): Promise<Set<number>> {
+    const covered = await hubCovered(config, email, required);
+    if (covered) return covered;
+
     return memberChannels(await new TAKServerControl(config).asUser(email));
 }
 
-/** Every channel bitpos a Connection is a member of on the TAK Server, active or not */
-export async function connectionMemberChannels(config: Config, connection: { auth: { cert: string; key: string } }): Promise<Set<number>> {
+/**
+ * Every channel bitpos a Connection is a member of on the TAK Server, active
+ * or not - `required` behaves as it does for userMemberChannels
+ */
+export async function connectionMemberChannels(config: ChannelConfig, connection: { id: number; auth: { cert: string; key: string } }, required?: number[]): Promise<Set<number>> {
+    const covered = await hubCovered(config, connection.id, required);
+    if (covered) return covered;
+
     return memberChannels(await new TAKServerControl(config).asConnection(connection));
+}
+
+async function hubCovered(config: ChannelConfig, id: number | string, required?: number[]): Promise<Set<number> | null> {
+    if (!required?.length) return null;
+
+    const active = await hubChannels(config, id);
+
+    return active && required.every(channel => active.has(channel)) ? active : null;
 }
 
 async function memberChannels(api: TAKAPI): Promise<Set<number>> {

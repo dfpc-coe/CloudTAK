@@ -68,7 +68,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         const channels = Array.isArray(field) ? field : (field as { value?: unknown } | undefined)?.value;
         if (!Array.isArray(channels) || !channels.length) return;
 
-        const member = await connectionMemberChannels(config, await config.models.Connection.from(connectionid));
+        const member = await connectionMemberChannels(config, await config.models.Connection.from(connectionid), channels.map(Number));
         ensureMemberChannels(member, channels.map(Number), 'the Connection is');
     }
 
