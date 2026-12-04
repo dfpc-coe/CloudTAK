@@ -9,6 +9,7 @@ import LayerControl from '../lib/control/layer.js';
 import Logs from '../lib/aws/lambda-logs.js';
 import type ConfigStateless from '../config.js';
 import { StandardResponse, JobLogResponse, TaskCapabilitiesResponse } from '../../common/types.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const layerControl = new LayerControl(config);
@@ -117,7 +118,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             layerid: Type.Integer(),
         }),
         query: Type.Object({
-            limit: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000, default: Logs.DEFAULT_LINE_LIMIT })),
+            limit: Type.Optional(Type.Integer({ minimum: 0, maximum: Default.LogLinesMax, default: Default.LogLinesDefault })),
         }),
         description: 'Get the logs related to the given task',
         res: Type.Object({

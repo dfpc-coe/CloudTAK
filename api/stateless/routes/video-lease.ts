@@ -12,7 +12,7 @@ import { VideoLease_SourceType, AllBoolean, AllBooleanCast } from '../../common/
 import { VideoLease } from '../../common/schema.js';
 import { eq } from 'drizzle-orm';
 import ECSVideoControl, { Action, Protocols, PathListItem, ProtocolPopulation } from '../lib/control/video-service.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 import { authenticatedProfile } from '../../common/control/profile.js';
 import TAKServerControl from '../../common/control/takserver.js';
 

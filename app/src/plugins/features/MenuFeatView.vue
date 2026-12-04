@@ -76,6 +76,13 @@
                 style='min-height: 0;'
             >
                 <div class='pt-1'>
+                    <div
+                        v-if='overlay'
+                        class='px-2 py-2'
+                    >
+                        <PropertyOverlay :overlay='overlay' />
+                    </div>
+
                     <Coordinate
                         :key='featureKey'
                         :label='feature.geometry.type === "Point" ? "Location" : "Center"'
@@ -196,6 +203,7 @@ import PropertySection from '../../components/CloudTAK/util/PropertySection.vue'
 import PropertyTabs, { type PropertyTab } from '../../components/CloudTAK/util/PropertyTabs.vue';
 import PropertyElevation from '../../components/CloudTAK/Property/PropertyElevation.vue';
 import PropertyRemarks from '../../components/CloudTAK/Property/PropertyRemarks.vue';
+import PropertyOverlay from '../../components/CloudTAK/Property/PropertyOverlay.vue';
 import { cutOverlayFeature, getFeatureOverlay } from '../../components/CloudTAK/util/featureCut.ts';
 import { featureHtmlDescription, proxyHtmlImages } from '../../components/CloudTAK/util/proxyImages.ts';
 import { fetchTitleTemplate, featureTitle as resolveFeatureTitle } from '../../components/CloudTAK/util/titleTemplate.ts';

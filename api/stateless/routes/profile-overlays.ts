@@ -12,7 +12,7 @@ import { ProfileOverlay } from '../../common/schema.js';
 import { StandardResponse, ProfileOverlayResponse, BasemapArgs, TileJSONActions } from '../../common/types.js';
 import ConnectionEvents, { ConnectionEventDataType, ConnectionEventAction } from '../lib/connection-events.js';
 import { sql } from 'drizzle-orm';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 // Upstream documents vary in shape: only `tiles` is required. Response validation strips unlisted keys.
 const OverlayTileJSON = Type.Object({

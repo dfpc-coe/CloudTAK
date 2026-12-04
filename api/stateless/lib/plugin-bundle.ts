@@ -10,7 +10,7 @@ import { Busboy } from '@fastify/busboy';
 import Err from '@openaddresses/batch-error';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
-import * as Default from './limits.js';
+import * as Default from './constants.js';
 
 export const PLUGIN_API_VERSION = 1;
 const BUNDLE_MAX_BYTES = 25 * 1024 * 1024;

@@ -17,7 +17,7 @@ import { Basemap } from '../../common/schema.js';
 import { Basemap_Format, Basemap_Protocol, Basemap_Scheme, Basemap_Type, Basemap_FeatureAction, AllBoolean, AllBooleanCast, BasemapTerrain_Encoding } from '../../common/enums.js';
 import BasemapControl from '../lib/control/basemap.js';
 import IconsetControl from '../../common/control/iconset.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const basemapControl = new BasemapControl(config);

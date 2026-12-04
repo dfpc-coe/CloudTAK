@@ -12,8 +12,7 @@ import {
 } from './esri/layer.js';
 import { esriIconset } from './esri/iconset.js';
 import { stringify } from '../../common/stringify.js';
-
-const SPRITE_MAX_BYTES = 1024 * 1024;
+import * as Default from './constants.js';
 
 type EsriErrorResponse = { message: string; details?: unknown };
 
@@ -120,6 +119,7 @@ export class EsriBase {
 
         try {
             const res = await fetch(url, {
+                maxBytes: Default.ExternalResponseBytes,
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: String(body),
@@ -177,7 +177,7 @@ export class EsriBase {
     async fetchVersion(): Promise<number> {
         const fetchCurrentVersion = async (url: URL): Promise<number> => {
             url.searchParams.set('f', 'json');
-            const res = await fetch(url);
+            const res = await fetch(url, { maxBytes: Default.ExternalResponseBytes });
 
             const json = await res.typed(Type.Object({
                 currentVersion: Type.Optional(Type.Union([Type.String(), Type.Number()])),
@@ -258,6 +258,18 @@ export class EsriBase {
     standardHeaderObject(): Record<string, string> {
         return Object.fromEntries(this.standardHeaders().entries());
     }
+
+    /** Auth headers for a URL the service handed back, withheld unless it shares the service's origin */
+    headersFor(url: string | URL): Record<string, string> {
+        let origin: string;
+        try {
+            origin = new URL(url).origin;
+        } catch {
+            return {};
+        }
+
+        return origin === new URL(this.base).origin ? this.standardHeaderObject() : {};
+    }
 }
 
 /**
@@ -298,6 +310,7 @@ class EsriProxyPortal {
 
         const headers = this.esri.standardHeaderObject();
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'GET',
             headers,
         });
@@ -316,6 +329,7 @@ class EsriProxyPortal {
 
             const headers = this.esri.standardHeaderObject();
             const res = await fetch(url, {
+                maxBytes: Default.ExternalResponseBytes,
                 headers,
             });
 
@@ -343,6 +357,7 @@ class EsriProxyPortal {
 
         const headers = this.esri.standardHeaderObject();
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'GET',
             headers,
         });
@@ -360,6 +375,7 @@ class EsriProxyPortal {
 
         const headers = this.esri.standardHeaderObject();
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'GET',
             headers,
         });
@@ -384,6 +400,7 @@ class EsriProxyPortal {
         const headerObj = this.esri.standardHeaderObject();
         headerObj['Content-Type'] = 'application/x-www-form-urlencoded';
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'POST',
             headers: headerObj,
             body: new URLSearchParams({
@@ -420,6 +437,7 @@ class EsriProxyServer {
         const headerObj = this.esri.standardHeaderObject();
         headerObj['Content-Type'] = 'application/x-www-form-urlencoded';
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'POST',
             headers: headerObj,
             body: new URLSearchParams({
@@ -446,6 +464,7 @@ class EsriProxyServer {
         const headerObj = this.esri.standardHeaderObject();
         headerObj['Content-Type'] = 'application/x-www-form-urlencoded';
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'POST',
             headers: headerObj,
             body: new URLSearchParams({
@@ -468,6 +487,7 @@ class EsriProxyServer {
         url.searchParams.append('f', 'json');
 
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'GET',
             headers,
         });
@@ -530,15 +550,13 @@ class EsriProxyLayer {
             name,
             load: async (url) => {
                 const res = await fetch(url, {
-                    headers: this.esri.standardHeaderObject(),
+                    headers: this.esri.headersFor(url),
+                    maxBytes: Default.ExternalIconBytes,
                 });
 
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-                const image = Buffer.from(await res.arrayBuffer());
-                if (image.length > SPRITE_MAX_BYTES) throw new Error('image is too large');
-
-                return image;
+                return Buffer.from(await res.arrayBuffer());
             },
         });
     }
@@ -557,7 +575,10 @@ class EsriProxyLayer {
         if (isVector && this.type === EsriLayerType.MAP) {
             const metaURL = new URL(url);
             metaURL.searchParams.set('f', 'json');
-            const metaRes = await fetch(metaURL, { headers: this.esri.standardHeaderObject() });
+            const metaRes = await fetch(metaURL, {
+                headers: this.esri.standardHeaderObject(),
+                maxBytes: Default.ExternalResponseBytes,
+            });
             const meta = await metaRes.json() as { type?: string };
             if (meta.type === 'Raster Layer') isVector = false;
         }
@@ -610,6 +631,7 @@ class EsriProxyLayer {
         headerObj['Content-Type'] = 'application/x-www-form-urlencoded';
 
         const res = await fetch(url, {
+            maxBytes: Default.ExternalResponseBytes,
             method: 'GET',
             headers: headerObj,
         });

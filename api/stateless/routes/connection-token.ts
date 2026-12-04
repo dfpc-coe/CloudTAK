@@ -8,7 +8,7 @@ import { sql } from 'drizzle-orm';
 import { ConnectionToken } from '../../common/schema.js';
 import Schema from '@openaddresses/batch-schema';
 import { StandardResponse, CreateConnectionTokenResponse, ConnectionTokenResponse } from '../../common/types.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 import LayerControl from '../../common/control/layer.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {

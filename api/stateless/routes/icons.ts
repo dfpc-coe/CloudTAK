@@ -12,7 +12,7 @@ import xmljs from 'xml-js';
 import { StandardResponse, IconResponse, IconsetResponse } from '../../common/types.js';
 import { Icon, Iconset } from '../../common/schema.js';
 import IconsetControl from '../../common/control/iconset.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export enum IconsetFormatEnum {
     JSON = 'json',

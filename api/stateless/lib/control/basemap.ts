@@ -4,7 +4,7 @@ import Err from '@openaddresses/batch-error';
 import { bbox } from '@turf/bbox';
 import { Static, Type } from '@sinclair/typebox';
 import type { GenericListInput } from '@openaddresses/batch-generic';
-import { isSafeUrl } from '@tak-ps/node-safeurl';
+import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import type ConfigStateless from '../../config.js';
 import { AuthUser, AuthResource, AuthUserAccess } from '../../../common/auth.js';
@@ -16,7 +16,7 @@ import { EsriBase, EsriProxyLayer } from '../esri.js';
 import { isWMTSCapabilities, isWMSCapabilities, parseWMTSCapabilities } from '../wmts.js';
 import { isEsriLayerURL } from '../tilejson.js';
 import Sprites from '../sprites.js';
-import * as Default from '../limits.js';
+import * as Default from '../constants.js';
 
 export default class BasemapControl {
     config: ConfigStateless;
@@ -187,7 +187,10 @@ export default class BasemapControl {
 
         const metaURL = new URL(url);
         metaURL.searchParams.set('f', 'json');
-        const metaRes = await fetch(metaURL);
+        const metaRes = await safeFetch(metaURL, {
+            safeUrl: process.env.StackName !== 'test',
+            maxBytes: Default.ExternalResponseBytes,
+        });
         const meta = await metaRes.json() as { geometryType?: string };
 
         return meta.geometryType ? Basemap_Type.VECTOR : Basemap_Type.RASTER;
@@ -278,7 +281,10 @@ export default class BasemapControl {
             };
         }
 
-        const tjres = await fetch(url);
+        const tjres = await safeFetch(url, {
+            safeUrl: process.env.StackName !== 'test',
+            maxBytes: Default.ExternalResponseBytes,
+        });
         if (!tjres.ok) {
             throw new Err(400, new Error(await tjres.text()), 'Unable to fetch TileJSON from source URL');
         }

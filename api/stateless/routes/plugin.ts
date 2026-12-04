@@ -5,7 +5,7 @@ import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { Plugin } from '../../common/schema.js';
 import { PluginResponse, PluginSettingKey, PluginSettingSummary, PluginSettingResponse, StandardResponse } from '../../common/types.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 import PluginControl from '../lib/control/plugins.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {

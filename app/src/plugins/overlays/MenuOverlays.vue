@@ -300,8 +300,8 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, watch, useTemplateRef, computed, onMounted, onBeforeUnmount } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, watch, useTemplateRef, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import type { Subscription } from 'dexie';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import OfflineBadge from '../../components/CloudTAK/util/OfflineBadge.vue';
@@ -342,6 +342,7 @@ type OverlayStatus = { kind: 'ready' | 'pending' | 'error'; label: string; varia
 type OverlayUpdate = Parameters<Overlay['update']>[0];
 type OverlayCard = { overlay: Overlay; visible: boolean; status: OverlayStatus; badges: OverlayBadge[]; offline: boolean };
 
+const route = useRoute();
 const router = useRouter();
 const mapStore = useMapStore();
 
@@ -441,8 +442,15 @@ function subscribeList(): void {
     });
 }
 
-onMounted(() => {
+onMounted(async () => {
     subscribeList();
+
+    const focus = Number(route.query.overlay);
+    if (!focus) return;
+
+    opened.value.add(focus);
+    await nextTick();
+    document.getElementById(String(focus))?.scrollIntoView({ block: 'nearest' });
 });
 
 watch(overlayFilter, () => {

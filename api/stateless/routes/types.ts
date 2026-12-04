@@ -8,7 +8,7 @@ import { Type } from '@sinclair/typebox';
 import { CoTTypes } from '@tak-ps/node-cot';
 import { MilSymType } from '@tak-ps/node-cot';
 import { Package } from '@tak-ps/node-tak/lib/api/package';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 // 2525E Numeric SIDCs used here are 20 digits.
 // Positions used by this router:

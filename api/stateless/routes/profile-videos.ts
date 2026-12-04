@@ -9,7 +9,7 @@ import { StandardResponse, ProfileVideoResponse, ProfileVideoPosition } from '..
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import ECSVideoControl from '../lib/control/video-service.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const videoControl = new ECSVideoControl(config);

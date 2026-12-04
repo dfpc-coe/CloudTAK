@@ -6,7 +6,7 @@ import Auth from '../../common/auth.js';
 import { CoreForm } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import FormControl from '../lib/control/form.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const formControl = new FormControl(config);

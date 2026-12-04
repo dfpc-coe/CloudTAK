@@ -11,7 +11,7 @@ import { Connection } from '../../common/schema.js';
 import { ConnectionAuth } from '../../common/connection-config.js';
 import { Channel, ChannelAccess } from '../lib/interface-user.js';
 import Schema from '@openaddresses/batch-schema';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 import { generateClientP12, generateTrustP12 } from '../lib/certificate.js';
 import { uniqueViolation } from '../lib/pg-error.js';
 

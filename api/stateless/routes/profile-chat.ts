@@ -5,7 +5,7 @@ import { StandardResponse } from '../../common/types.js';
 import LegacyChatControl from '../../common/chat/legacy.js';
 import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 /**
  * Chat routes of CloudTAK <= 14.0, served from Chatrooms for clients that have not updated

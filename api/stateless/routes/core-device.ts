@@ -9,7 +9,7 @@ import type ConfigStateless from '../config.js';
 import EntityControl from '../lib/control/entity.js';
 import { notifyCoreDevice } from '../lib/core-device.js';
 import { uniqueViolation } from '../lib/pg-error.js';
-import * as Default from '../lib/limits.js';
+import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const deviceControl = new EntityControl(config, 'Device');

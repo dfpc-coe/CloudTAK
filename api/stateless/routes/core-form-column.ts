@@ -7,7 +7,8 @@ import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import type { CoreFormColumn } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
-import BoardControl, { MAX_LIST } from '../lib/control/board.js';
+import BoardControl from '../lib/control/board.js';
+import * as Default from '../lib/constants.js';
 
 function attachmentResponse(
     attachment: typeof CoreFormColumn.$inferSelect,
@@ -46,7 +47,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const { column } = await boardControl.columnAccess(user, req.params.column);
 
             const attachments = await config.models.CoreFormColumn.list({
-                limit: MAX_LIST,
+                limit: Default.BoardListMax,
                 where: sql`"column" = ${column.id}`,
                 sort: 'created',
                 order: GenericListOrder.ASC,
