@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.9.0 - 2026-12-04
+
 - :arrow_up: Update to Capacitor 9 - mobile builds now require iOS 16+ & Android 8.0+ (API 26), and target Android 17 (API 37)
 
 ### v14.8.2 - 2026-12-04
