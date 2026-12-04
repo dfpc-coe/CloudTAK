@@ -5,9 +5,9 @@ import { MapPage } from '../pages/MapPage.ts';
 import { MenuMissions } from '../pages/MenuMissions.ts';
 import { MenuMission } from '../pages/MenuMission.ts';
 import { completeFirstLoginSetup } from './fixtures.ts';
-import { cloudtakUsername1, cloudtakPassword1 } from './env.ts';
+import { cloudtakUrl, cloudtakUsername1, cloudtakPassword1 } from './env.ts';
 import { ensureChannelActive } from './session.ts';
-import { apiDeleteMission, apiListMissions } from './missions.ts';
+import { apiDeleteMission, apiListMissions, authHeaders } from './missions.ts';
 import type { MissionCreateBody } from './missions.ts';
 
 export const CHANNEL = 'DEMO - Demonstrations';
@@ -23,11 +23,11 @@ export type CreateFormOpts = {
     password?: string;
 };
 
-// Fill and submit the Create Mission form, capturing POST /api/marti/mission
+// Fill and submit the New Data Sync pane, capturing POST /api/marti/mission
 export async function createMissionViaForm(page: Page, missions: MenuMissions, opts: CreateFormOpts): Promise<{ body: MissionCreateBody; guid: string }> {
-    await missions.openCreateModal();
+    await missions.openCreatePane();
     await missions.field('Name').fill(opts.name);
-    if (opts.description) await missions.field('Description').fill(opts.description);
+    if (opts.description) await missions.description.fill(opts.description);
 
     if (opts.template) {
         await expect(missions.templateCards.first()).toBeVisible();
@@ -57,7 +57,7 @@ export async function createMissionViaForm(page: Page, missions: MenuMissions, o
     try {
         const [request] = await Promise.all([
             page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/api/marti/mission')),
-            missions.createMission.click(),
+            missions.createDataSync.click(),
         ]);
 
         const response = await request.response();
@@ -88,10 +88,12 @@ export type SecondUser = {
     map: MapPage;
     missions: MenuMissions;
     mission: MenuMission;
+    startedAt: number;
 };
 
 // Log the secondary account into its own browser context (separate session)
 export async function openSecondUser(browser: Browser): Promise<SecondUser> {
+    const startedAt = Date.now();
     const context = await browser.newContext();
     const page = await context.newPage();
     const login = new LoginPage(page);
@@ -101,7 +103,24 @@ export async function openSecondUser(browser: Browser): Promise<SecondUser> {
     await map.waitUntilLoaded();
     await completeFirstLoginSetup(page, USER2_CALLSIGN);
     await ensureChannelActive(page, CHANNEL);
-    return { context, page, map, missions: new MenuMissions(page), mission: new MenuMission(page) };
+    return { context, page, map, missions: new MenuMissions(page), mission: new MenuMission(page), startedAt };
+}
+
+// Callsign of the second user's TAK client once this session has registered as connected.
+// secago only lists clients active since the login started, so a stale entry from an earlier session never matches.
+export async function waitForSecondUserClient(page: Page, since: number, timeoutMs = 90_000): Promise<string> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const secago = Math.ceil((Date.now() - since) / 1000) + 3;
+        const res = await page.request.get(`${cloudtakUrl()}/api/marti/clients?secago=${secago}`, { headers: await authHeaders(page) });
+        if (res.ok()) {
+            const body = await res.json() as { data?: Array<{ callsign: string; username: string; lastStatus?: string }>; items?: Array<{ callsign: string; username: string; lastStatus?: string }> };
+            const client = (body.data ?? body.items ?? []).find((c) => c.username?.toLowerCase() === cloudtakUsername1().toLowerCase() && c.lastStatus === 'Connected');
+            if (client) return client.callsign;
+        }
+        await page.waitForTimeout(2000);
+    }
+    throw new Error(`The second user's TAK client did not register as connected within ${timeoutMs / 1000}s of their login (GET /api/marti/clients); invites cannot reach them`);
 }
 
 // Second user subscribes to a mission by name from the Available tab
