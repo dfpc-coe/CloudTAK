@@ -20,6 +20,7 @@ import { distance } from '@turf/distance';
 import type { GeoJSONFeatureId } from 'maplibre-gl'
 import type COT from '../../base/cot.ts';
 import Filter, { EDIT_HIDE_PREFIX } from '../../base/filter.ts';
+import Icon from '../../base/icon.ts';
 import { OriginMode } from '../../base/cot.ts';
 import { createCircleEllipseShape } from '../../base/cot/ellipse.ts';
 import { std, server } from '../../std.ts';
@@ -900,6 +901,9 @@ export default class DrawTool {
 
         feat.properties.icon = this.point.icon;
         feat.properties["marker-color"] = '#FFFFFF';
+
+        const name = Icon.leaf(Icon.parse(this.point.icon)?.path ?? '');
+        if (name) feat.properties.callsign = name;
     }
 
     async stop(refresh = true): Promise<void> {
