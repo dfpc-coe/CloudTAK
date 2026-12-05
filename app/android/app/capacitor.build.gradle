@@ -22,6 +22,7 @@ dependencies {
     implementation project(':capacitor-preferences')
     implementation project(':capacitor-status-bar')
     implementation project(':capawesome-capacitor-network')
+    implementation project(':cloudtak-share-intake')
     implementation project(':capgo-background-geolocation')
     implementation project(':capgo-capacitor-compass')
     implementation project(':capgo-capacitor-downloader')

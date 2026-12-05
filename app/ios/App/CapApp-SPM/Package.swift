@@ -29,7 +29,8 @@ let package = Package(
         .package(name: "CapgoBackgroundGeolocation", path: "../../../node_modules/@capgo/background-geolocation"),
         .package(name: "CapgoCapacitorCompass", path: "../../../node_modules/@capgo/capacitor-compass"),
         .package(name: "CapgoCapacitorDownloader", path: "../../../node_modules/@capgo/capacitor-downloader"),
-        .package(name: "CapacitorFilesystem", path: "../../../node_modules/@capacitor/filesystem")
+        .package(name: "CapacitorFilesystem", path: "../../../node_modules/@capacitor/filesystem"),
+        .package(name: "CloudtakShareIntake", path: "../../../node_modules/@cloudtak/share-intake")
     ],
     targets: [
         .target(
@@ -53,7 +54,8 @@ let package = Package(
                 .product(name: "CapgoBackgroundGeolocation", package: "CapgoBackgroundGeolocation"),
                 .product(name: "CapgoCapacitorCompass", package: "CapgoCapacitorCompass"),
                 .product(name: "CapgoCapacitorDownloader", package: "CapgoCapacitorDownloader"),
-                .product(name: "CapacitorFilesystem", package: "CapacitorFilesystem")
+                .product(name: "CapacitorFilesystem", package: "CapacitorFilesystem"),
+                .product(name: "CloudtakShareIntake", package: "CloudtakShareIntake")
             ]
         )
     ]

@@ -86,7 +86,7 @@
 <script setup lang='ts'>
 import { ref, onMounted } from 'vue';
 import { Preferences } from '@capacitor/preferences';
-import type { SharedFile } from '../../utils/share-intake.ts';
+import type { SharedFile } from '@cloudtak/share-intake';
 import {
     IconFile
 } from '@tabler/icons-vue';

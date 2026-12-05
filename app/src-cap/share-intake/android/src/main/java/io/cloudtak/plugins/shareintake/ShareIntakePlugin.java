@@ -1,4 +1,4 @@
-package io.cloudtak.app;
+package io.cloudtak.plugins.shareintake;
 
 import android.content.ClipData;
 import android.content.ContentResolver;

@@ -79,6 +79,7 @@
   },
   "include": [
     "src",
+    "src-cap",
     "plugins",
     "plugin.ts",
     "shims-vue.d.ts",

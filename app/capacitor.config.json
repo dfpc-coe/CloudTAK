@@ -21,7 +21,8 @@
             "@capgo/background-geolocation",
             "@capgo/capacitor-compass",
             "@capgo/capacitor-downloader",
-            "@capacitor/filesystem"
+            "@capacitor/filesystem",
+            "@cloudtak/share-intake"
         ]
     },
     "android": {

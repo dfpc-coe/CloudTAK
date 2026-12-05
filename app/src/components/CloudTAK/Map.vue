@@ -276,7 +276,7 @@ import { stdurl } from '../../std.ts';
 import ProfileConfig from '../../base/profile.ts';
 import { cutOverlayFeature } from './util/featureCut.ts';
 import { isIOSPlatform, isNativePlatform, addAppLifecycleListeners } from '../../utils/capacitor.ts';
-import { addSharedFilesListener, type SharedFile } from '../../utils/share-intake.ts';
+import { addSharedFilesListener, type SharedFile } from '@cloudtak/share-intake';
 import { TimeoutError } from '../../utils/async.ts';
 import { copyFeatureToClipboard, readFeatureFromClipboard } from '../../stores/device/clipboard.ts';
 import MissionInviteModal from '../../plugins/missions/MissionInviteModal.vue';

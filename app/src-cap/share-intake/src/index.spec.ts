@@ -40,7 +40,7 @@ vi.mock('@capacitor/core', () => ({
     })
 }));
 
-import { addSharedFilesListener, SharedFile } from './share-intake.ts';
+import { addSharedFilesListener, SharedFile } from './index.ts';
 
 const shared = (name: string): Native => ({
     path: `file:///tmp/Shared/${name}/${name}`,

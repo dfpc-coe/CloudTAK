@@ -12,10 +12,6 @@ import Capacitor
  */
 class ViewController: CAPBridgeViewController {
 
-    override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(ShareIntakePlugin())
-    }
-
     override func instanceDescriptor() -> InstanceDescriptor {
         let descriptor = super.instanceDescriptor()
 
