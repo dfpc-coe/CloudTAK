@@ -24,6 +24,12 @@
 
 ### Pending Release
 
+### v14.10.0 - 2026-12-05
+
+- :rocket: Add Point Snapping Support
+- :rocket: Add Undo/Repo Support
+- :bug: Fix bug where radial menu would open after dropping a point if a clickable overlay was present
+
 ### v14.9.0 - 2026-12-04
 
 - :arrow_up: Update to Capacitor 9 - mobile builds now require iOS 16+ & Android 8.0+ (API 26), and target Android 17 (API 37)
