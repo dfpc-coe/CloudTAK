@@ -13,6 +13,10 @@ const draw = reactive({
     mode: DrawToolMode.POINT,
     point: { type: 'u-d-p', icon: '', drop: 'single' },
     canFinish: false,
+    canUndo: false,
+    canRedo: false,
+    undo: vi.fn(),
+    redo: vi.fn(),
     snappingLayer: '',
     snappingOptions: [],
     lasso: { overlay: '' },
@@ -77,5 +81,43 @@ describe('DrawOverlay point mode', () => {
         const wrapper = mount(DrawOverlay);
 
         expect(wrapper.find('[title="Open Settings"]').exists()).toBe(true);
+    });
+
+    it('puts line snapping in the body below a thin header on desktop', () => {
+        draw.mode = DrawToolMode.LINESTRING;
+        const wrapper = mount(DrawOverlay);
+
+        expect(wrapper.find('.card-header').text()).toBe('Draw Line');
+        expect(wrapper.find('.card-header select').exists()).toBe(false);
+        expect(wrapper.find('.card-body').exists()).toBe(true);
+    });
+
+    it.each([
+        [DrawToolMode.CIRCLE, 'Draw Circle'],
+        [DrawToolMode.RECTANGLE, 'Draw Rectangle'],
+        [DrawToolMode.POLYGON, 'Draw Polygon'],
+        [DrawToolMode.SECTOR, 'Draw Sector'],
+        [DrawToolMode.SELECT, 'Edit Feature'],
+    ])('renders %s as a header-only card', (mode, title) => {
+        draw.mode = mode;
+        const wrapper = mount(DrawOverlay);
+
+        expect(wrapper.find('.card-header').text()).toBe(title);
+        expect(wrapper.find('[title="Finish Drawing"]').exists()).toBe(true);
+        expect(wrapper.find('[title="Cancel Editing"]').exists()).toBe(true);
+        expect(wrapper.find('.card-body').exists()).toBe(false);
+    });
+
+    it.each([
+        [DrawToolMode.LINESTRING, true],
+        [DrawToolMode.POLYGON, true],
+        [DrawToolMode.SNAPPING, false],
+        [DrawToolMode.CIRCLE, false],
+    ])('shows undo/redo in %s mode: %s', (mode, shown) => {
+        draw.mode = mode;
+        const wrapper = mount(DrawOverlay);
+
+        expect(wrapper.find('[title="Undo"]').exists()).toBe(shown);
+        expect(wrapper.find('[title="Redo"]').exists()).toBe(shown);
     });
 });

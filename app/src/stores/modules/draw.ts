@@ -54,7 +54,7 @@ export default class DrawTool {
 
     private _mode = ref<DrawToolMode>(DrawToolMode.STATIC);
 
-    // Bumped on every TerraDraw change event to drive reactivity for canFinish
+    // Bumped on every TerraDraw change/history event to drive reactivity for canFinish/canUndo/canRedo
     private _changeCount = ref(0);
 
     public get editing(): COT | null {
@@ -143,6 +143,25 @@ export default class DrawTool {
         }
     }
 
+    private pressedWhileDrawing = false;
+
+    /** True when a map click belongs to the draw tool, including the click that completed a draw */
+    public get ownsClick(): boolean {
+        return this.mode !== DrawToolMode.STATIC || this.pressedWhileDrawing;
+    }
+
+    public get canUndo(): boolean {
+        void this._changeCount.value;
+
+        return this.draw.enabled && this.draw.canUndo();
+    }
+
+    public get canRedo(): boolean {
+        void this._changeCount.value;
+
+        return this.draw.enabled && this.draw.canRedo();
+    }
+
     public get canFinish(): boolean {
         // Access _changeCount to establish reactivity
         void this._changeCount.value;
@@ -177,6 +196,10 @@ export default class DrawTool {
 
     constructor(mapStore: ReturnType<typeof useMapStore>) {
         this.mapStore = mapStore;
+
+        this.mapStore.map.getCanvasContainer().addEventListener('pointerdown', () => {
+            this.pressedWhileDrawing = this.mode !== DrawToolMode.STATIC;
+        }, { capture: true });
 
         this.mapStore.map.on('moveend', async () => {
             if (this.mode !== DrawToolMode.SNAPPING) return;
@@ -280,10 +303,14 @@ export default class DrawTool {
                     };
                 })()
             },
+            undoRedo: {
+                modeLevel: new terraDraw.TerraDrawModeUndoRedo(),
+                keyboardShortcuts: new terraDraw.TerraDrawUndoRedoKeyboardShortcuts()
+            },
             modes: [
                 new terraDraw.TerraDrawPointMode({
                     editable: true,
-                    snapping: { toCustom }
+                    snapping: { toCustom, showSnappingPoint: true }
                 }),
                 new terraDraw.TerraDrawLineStringMode({
                     editable: true,
@@ -518,6 +545,10 @@ export default class DrawTool {
         });
 
         this.draw.on('change', () => {
+            this._changeCount.value++;
+        });
+
+        this.draw.on('history', () => {
             this._changeCount.value++;
         });
 
@@ -758,6 +789,14 @@ export default class DrawTool {
                     .filter((guid): guid is string => !!guid)
             }
         );
+    }
+
+    undo(): void {
+        if (this.canUndo) this.draw.undo();
+    }
+
+    redo(): void {
+        if (this.canRedo) this.draw.redo();
     }
 
     async finish(): Promise<void> {
