@@ -23,7 +23,7 @@
         "build": "vite build",
         "desktop:dev": "tauri dev",
         "desktop:build": "tauri build",
-        "lint": "eslint --config eslint.config.js ./src/ ./public/ ./plugins/",
+        "lint": "eslint --config eslint.config.js ./src/ ./src-cap/ ./public/ ./plugins/",
         "test": "vitest run",
         "coverage": "vitest run --coverage",
         "postinstall": "patch-package"
@@ -49,6 +49,7 @@
         "@capacitor/preferences": "^9.0.2",
         "@capacitor/status-bar": "^9.0.2",
         "@capawesome/capacitor-network": "0.1.5",
+        "@cloudtak/share-intake": "file:./src-cap/share-intake",
         "@capgo/background-geolocation": "^9.0.1",
         "@capgo/capacitor-compass": "^9.0.0",
         "@capgo/capacitor-downloader": "^9.0.1",

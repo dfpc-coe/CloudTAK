@@ -480,6 +480,11 @@ export default class HistoryLayer {
         }
     }
 
+    /** The history point drawn under the given feature id, if it is one */
+    get(id: string): DBFeatureHistory | undefined {
+        return this.rows.get(id);
+    }
+
     /** Open the properties the CoT reported at this point in the feature viewer */
     select(row: DBFeatureHistory): void {
         this.mapStore.viewedFeature = historyPointFeature(row);

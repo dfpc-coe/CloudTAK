@@ -213,7 +213,7 @@ export default class Worker extends EventEmitter {
                 indexes.push(file);
             } else {
                 if (base === 'MANIFEST.xml') continue;
-                if (['.png', '.xml'].includes(extLower)) continue;
+                if (['.png', '.svg', '.xml'].includes(extLower)) continue;
                 if (SHAPEFILE_SIDECAR_EXTENSIONS.has(extLower) && shapefileBases.has(fileBase)) continue;
 
                 const raw = path.resolve(pkg.path, './raw/', file);

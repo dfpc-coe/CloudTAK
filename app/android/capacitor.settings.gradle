@@ -45,6 +45,9 @@ project(':capacitor-status-bar').projectDir = new File('../node_modules/@capacit
 include ':capawesome-capacitor-network'
 project(':capawesome-capacitor-network').projectDir = new File('../node_modules/@capawesome/capacitor-network/android')
 
+include ':cloudtak-share-intake'
+project(':cloudtak-share-intake').projectDir = new File('../node_modules/@cloudtak/share-intake/android')
+
 include ':capgo-background-geolocation'
 project(':capgo-background-geolocation').projectDir = new File('../node_modules/@capgo/background-geolocation/android')
 

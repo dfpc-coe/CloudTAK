@@ -74,7 +74,7 @@ export default class Bulldozer {
                             name,
                             format,
                             type2525b: icon.type2525b,
-                            data: `data:image/png;base64,${iconBuff.toString('base64')}`,
+                            data: `data:${format === '.svg' ? 'image/svg+xml' : 'image/png'};base64,${iconBuff.toString('base64')}`,
                             path: `${iconset.uid}/${file}`,
                         });
                     }
