@@ -282,7 +282,8 @@ export default class DrawTool {
             },
             modes: [
                 new terraDraw.TerraDrawPointMode({
-                    editable: true
+                    editable: true,
+                    snapping: { toCustom }
                 }),
                 new terraDraw.TerraDrawLineStringMode({
                     editable: true,
