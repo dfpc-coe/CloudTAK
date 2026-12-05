@@ -1,6 +1,6 @@
 FROM node:26-alpine3.24 AS data
 
-ARG DATA_SOURCE_URL=https://github.com/dfpc-coe/CloudTAK-Data/archive/refs/tags/v1.2.0.zip
+ARG DATA_SOURCE_URL=https://github.com/dfpc-coe/CloudTAK-Data/archive/refs/tags/v1.3.0.zip
 ARG USE_LOCAL_ZIP=false
 
 WORKDIR /tmp/data
