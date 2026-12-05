@@ -111,6 +111,7 @@ describe('DrawOverlay point mode', () => {
     it.each([
         [DrawToolMode.LINESTRING, true],
         [DrawToolMode.POLYGON, true],
+        [DrawToolMode.SELECT, true],
         [DrawToolMode.SNAPPING, false],
         [DrawToolMode.CIRCLE, false],
     ])('shows undo/redo in %s mode: %s', (mode, shown) => {

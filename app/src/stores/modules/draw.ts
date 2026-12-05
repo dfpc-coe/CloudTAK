@@ -145,6 +145,9 @@ export default class DrawTool {
 
     private pressedWhileDrawing = false;
 
+    // Session undo/redo swaps the edited feature out and back in, which deselects it
+    private replaying = false;
+
     /** True when a map click belongs to the draw tool, including the click that completed a draw */
     public get ownsClick(): boolean {
         return this.mode !== DrawToolMode.STATIC || this.pressedWhileDrawing;
@@ -287,6 +290,27 @@ export default class DrawTool {
             ? 'click-drag'
             : 'click-move-or-drag';
 
+        const sessionLevel = new terraDraw.TerraDrawSessionUndoRedo();
+
+        const replay = (step: () => boolean): boolean => {
+            this.replaying = true;
+
+            try {
+                return step();
+            } finally {
+                this.replaying = false;
+
+                if (this.editing && this.draw.hasFeature(this.editing.id)) {
+                    this.draw.selectFeature(this.editing.id);
+                }
+            }
+        };
+
+        const sessionUndo = sessionLevel.undo.bind(sessionLevel);
+        const sessionRedo = sessionLevel.redo.bind(sessionLevel);
+        sessionLevel.undo = () => replay(sessionUndo);
+        sessionLevel.redo = () => replay(sessionRedo);
+
         this.draw = new terraDraw.TerraDraw({
             adapter: new TerraDrawMapLibreGLAdapter({
                 map: this.mapStore.map,
@@ -305,6 +329,7 @@ export default class DrawTool {
             },
             undoRedo: {
                 modeLevel: new terraDraw.TerraDrawModeUndoRedo(),
+                sessionLevel,
                 keyboardShortcuts: new terraDraw.TerraDrawUndoRedoKeyboardShortcuts()
             },
             modes: [
@@ -382,6 +407,7 @@ export default class DrawTool {
                     const feat = this.draw.getSnapshotFeature(id);
                     if (!feat) throw new Error('Could not find underlying marker');
                     this.removeFeature(id);
+                    this.draw.clearUndoRedoHistory();
                     this.stop();
 
                     if (!this.lasso.overlay || this.lasso.overlay === "Map Features") {
@@ -499,6 +525,7 @@ export default class DrawTool {
                     }
 
                     this.removeFeature(id);
+                    this.draw.clearUndoRedoHistory();
 
                     const keepDropping = this.mode === DrawToolMode.POINT && this.point.drop === 'multiple';
                     if (!keepDropping) await this.stop();
@@ -518,7 +545,7 @@ export default class DrawTool {
 
         // Deselect event is for editing existing features
         this.draw.on('deselect', async () => {
-            if (!this.editing) return;
+            if (!this.editing || this.replaying) return;
 
             const feat = this.draw.getSnapshotFeature(this.editing.id);
 
@@ -883,6 +910,8 @@ export default class DrawTool {
         // Reset cursor to default BEFORE stopping draw operations
         this.mapStore.map.getCanvas().style.cursor = '';
 
+        if (this.draw.enabled) this.draw.clearUndoRedoHistory();
+
         this.draw.stop();
         this.snapping.clear()
 
@@ -952,6 +981,7 @@ export default class DrawTool {
                 throw new Error('Error editing this feature: ' + errorStatus[0].reason)
             }
 
+            this.draw.clearUndoRedoHistory();
             this.draw.selectFeature(cot.id);
         } catch (err) {
             await this.stop();

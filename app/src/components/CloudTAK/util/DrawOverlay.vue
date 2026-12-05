@@ -183,7 +183,9 @@ const isLine = computed(() => {
 const hasOptions = computed(() => isLine.value || mapStore.draw.mode === DrawToolMode.FREEHAND);
 
 const hasHistory = computed(() => {
-    return mapStore.draw.mode === DrawToolMode.LINESTRING || mapStore.draw.mode === DrawToolMode.POLYGON;
+    return mapStore.draw.mode === DrawToolMode.LINESTRING
+        || mapStore.draw.mode === DrawToolMode.POLYGON
+        || mapStore.draw.mode === DrawToolMode.SELECT;
 });
 
 const multiDrop = computed(() => {
