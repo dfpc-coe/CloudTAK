@@ -1564,7 +1564,7 @@ export const useMapStore = defineStore('cloudtak', {
             });
 
             map.on('click', async (e: MapMouseEvent) => {
-                if (this.draw.mode !== DrawToolMode.STATIC) return;
+                if (this.draw.ownsClick) return;
 
                 if (this.radial.mode) {
                     this.radial.mode = undefined;
