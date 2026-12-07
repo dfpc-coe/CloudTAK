@@ -1,4 +1,3 @@
-mod garmin;
 mod gps;
 mod nmea;
 mod wake;

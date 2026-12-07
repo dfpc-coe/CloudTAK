@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io::{ErrorKind, Read};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -8,7 +9,6 @@ use serde_json::{json, Value};
 use serialport::SerialPortType;
 use tauri::{AppHandle, Manager};
 
-use crate::garmin;
 use crate::nmea::{is_sentence, Fix, Parser};
 
 const BAUD_RATES: [u32; 5] = [9600, 4800, 19_200, 115_200, 38_400];
@@ -22,7 +22,6 @@ const MAX_LINE: usize = 1024;
 pub enum Source {
     System,
     Auto,
-    Garmin,
     Port(String),
 }
 
@@ -31,7 +30,6 @@ impl Source {
         match value {
             "system" => Some(Self::System),
             "auto" => Some(Self::Auto),
-            "garmin" => Some(Self::Garmin),
             _ => value
                 .strip_prefix("port:")
                 .filter(|name| !name.is_empty())
@@ -43,7 +41,6 @@ impl Source {
         match self {
             Self::System => "system".to_owned(),
             Self::Auto => "auto".to_owned(),
-            Self::Garmin => "garmin".to_owned(),
             Self::Port(name) => format!("port:{name}"),
         }
     }
@@ -59,7 +56,7 @@ pub struct Gps {
     source: Mutex<Source>,
     generation: AtomicU64,
     receiver: Mutex<Option<Receiver>>,
-    garmin_error: Mutex<Option<String>>,
+    errors: Mutex<HashMap<String, String>>,
 }
 
 struct Port {
@@ -77,8 +74,6 @@ fn ports() -> Vec<Port> {
         .into_iter()
         .filter_map(|port| {
             let (kind, detail, auto) = match port.port_type {
-                // Linux exposes Garmin USB units as a serial port that carries no NMEA
-                SerialPortType::UsbPort(usb) if garmin::is_garmin(usb.vid, usb.pid) => return None,
                 SerialPortType::UsbPort(usb) => {
                     let mut detail: Vec<String> = [usb.manufacturer, usb.product].into_iter().flatten().collect();
                     detail.push(format!("{:04x}:{:04x}", usb.vid, usb.pid));
@@ -106,6 +101,16 @@ fn ports() -> Vec<Port> {
 
     ports.sort_by(|a, b| a.name.cmp(&b.name));
     ports
+}
+
+fn open_error(err: &serialport::Error) -> String {
+    match err.kind() {
+        serialport::ErrorKind::Io(ErrorKind::PermissionDenied) if cfg!(target_os = "linux") => {
+            "permission denied. Install the CloudTAK udev rule or add your user to the dialout group, then replug the receiver".to_owned()
+        }
+        serialport::ErrorKind::NoDevice => "the port is in use by another program".to_owned(),
+        _ => err.to_string(),
+    }
 }
 
 // Returns once the stream ends or goes quiet; true if it carried NMEA.
@@ -177,7 +182,7 @@ impl Gps {
             source: Mutex::new(source),
             generation: AtomicU64::new(0),
             receiver: Mutex::new(None),
-            garmin_error: Mutex::new(None),
+            errors: Mutex::new(HashMap::new()),
         })
     }
 
@@ -193,11 +198,14 @@ impl Gps {
     pub fn describe(&self) -> Value {
         let selected = self.source.lock().unwrap().clone();
 
+        let errors = self.errors.lock().unwrap().clone();
+
         let mut ports: Vec<Value> = ports()
             .into_iter()
             .map(|port| {
                 json!({
                     "id": Source::Port(port.name.clone()).id(),
+                    "error": errors.get(&port.name),
                     "name": port.name,
                     "kind": port.kind,
                     "detail": port.detail,
@@ -205,19 +213,6 @@ impl Gps {
                 })
             })
             .collect();
-
-        let unit = garmin::find();
-
-        if unit.is_some() || selected == Source::Garmin {
-            ports.insert(0, json!({
-                "id": Source::Garmin.id(),
-                "name": garmin::NAME,
-                "kind": "USB",
-                "detail": unit.as_ref().map(garmin::detail),
-                "connected": unit.is_some(),
-                "error": unit.as_ref().and(self.garmin_error.lock().unwrap().clone()),
-            }));
-        }
 
         if let Source::Port(name) = &selected {
             if !ports.iter().any(|port| port["name"] == name.as_str()) {
@@ -264,33 +259,22 @@ impl Gps {
         locked
     }
 
-    fn read_serial(&self, app: &AppHandle, name: &str, baud: u32, generation: u64) -> bool {
-        let Ok(port) = serialport::new(name, baud).timeout(Duration::from_millis(250)).open() else {
-            return false;
+    // None when the port cannot be opened, which no other baud rate would fix.
+    fn read_serial(&self, app: &AppHandle, name: &str, baud: u32, generation: u64) -> Option<bool> {
+        let port = match serialport::new(name, baud).timeout(Duration::from_millis(250)).open() {
+            Ok(port) => {
+                self.errors.lock().unwrap().remove(name);
+                port
+            }
+            Err(err) => {
+                self.errors.lock().unwrap().insert(name.to_owned(), open_error(&err));
+                return None;
+            }
         };
 
-        self.track(app, name, Some(baud), |on_sentence| {
+        Some(self.track(app, name, Some(baud), |on_sentence| {
             pump(port, || self.generation.load(Ordering::Relaxed) == generation, on_sentence)
-        })
-    }
-
-    fn read_garmin(&self, app: &AppHandle, generation: u64) -> bool {
-        let Some(unit) = garmin::find() else {
-            return false;
-        };
-
-        let mut error = None;
-
-        let locked = self.track(app, garmin::NAME, None, |on_record| {
-            garmin::read(&unit, || self.generation.load(Ordering::Relaxed) == generation, on_record)
-                .unwrap_or_else(|err| {
-                    error = Some(err);
-                    false
-                })
-        });
-
-        *self.garmin_error.lock().unwrap() = error;
-        locked
+        }))
     }
 
     pub fn spawn(self: &Arc<Self>, app: AppHandle) {
@@ -301,19 +285,17 @@ impl Gps {
 
             let source = gps.source.lock().unwrap().clone();
 
-            if matches!(source, Source::Auto | Source::Garmin) {
-                gps.read_garmin(&app, generation);
-            }
-
             let names: Vec<String> = match source {
-                Source::System | Source::Garmin => Vec::new(),
+                Source::System => Vec::new(),
                 Source::Auto => ports().into_iter().filter(|port| port.auto).map(|port| port.name).collect(),
                 Source::Port(name) => vec![name],
             };
 
             for name in names {
                 for baud in BAUD_RATES {
-                    if gps.generation.load(Ordering::Relaxed) != generation || gps.read_serial(&app, &name, baud, generation) {
+                    if gps.generation.load(Ordering::Relaxed) != generation
+                        || gps.read_serial(&app, &name, baud, generation) != Some(false)
+                    {
                         break;
                     }
                 }

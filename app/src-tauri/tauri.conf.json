@@ -29,7 +29,7 @@
         "linux": {
             "deb": {
                 "files": {
-                    "/usr/lib/udev/rules.d/70-cloudtak-garmin.rules": "udev/70-cloudtak-garmin.rules"
+                    "/usr/lib/udev/rules.d/70-cloudtak-gps.rules": "udev/70-cloudtak-gps.rules"
                 }
             }
         },

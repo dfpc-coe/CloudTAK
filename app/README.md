@@ -66,14 +66,14 @@ The shell backs standard browser APIs so the web app carries no desktop code:
 - `File → Location Source…` lists System Location, Automatic and each GPS
   receiver with its USB details and live fix. A receiver feeds
   `navigator.geolocation`, falling back to system location whenever it is
-  silent for 15 seconds. Serial NMEA receivers (including the Garmin GPS 18x
-  PC, LVC and 5Hz) and Garmin USB receivers (GPS 18x USB, binary protocol)
-  are supported.
+  silent for 15 seconds. Serial NMEA receivers are supported, including the
+  Garmin GPS 18x USB, PC, LVC and 5Hz.
 
-Garmin USB receivers are opened directly over USB. On Linux the `.deb`
-installs `src-tauri/udev/70-cloudtak-garmin.rules` to grant access; copy it
-to `/etc/udev/rules.d/` for the AppImage or `desktop:dev`. On Windows the
-receiver must use the WinUSB driver rather than Garmin's own.
+The Garmin GPS 18x USB is a serial NMEA receiver at 4800 baud behind a
+Microchip MCP2221 bridge. On Linux the `.deb` installs
+`src-tauri/udev/70-cloudtak-gps.rules` so the logged-in user can open it;
+copy it to `/etc/udev/rules.d/` for the AppImage or `desktop:dev`. Any other
+serial receiver needs the user in the `dialout` group.
 
 ### Customize configuration
 

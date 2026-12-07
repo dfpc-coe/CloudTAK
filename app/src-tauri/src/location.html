@@ -169,7 +169,7 @@
             el('div', 'detail', 'The operating system location service. On most computers this is estimated from Wi-Fi or the network and can be off by hundreds of metres.')
         ]));
 
-        const auto = [el('div', 'detail', 'Use the first Garmin USB or NMEA serial GPS found on USB or Bluetooth, falling back to System Location when none is connected.')];
+        const auto = [el('div', 'detail', 'Use the first NMEA serial GPS found on USB or Bluetooth, falling back to System Location when none is connected.')];
         if (state.selected === 'auto') {
             auto.push(receiver
                 ? el('div', 'status live', `Using ${receiver.port}`)

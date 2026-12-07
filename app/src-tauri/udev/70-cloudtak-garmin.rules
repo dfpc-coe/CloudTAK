@@ -1,2 +1,0 @@
-# Lets the logged-in user open Garmin USB GPS receivers (GPS 18x USB) from CloudTAK
-SUBSYSTEM=="usb", ATTR{idVendor}=="091e", ATTR{idProduct}=="0003", TAG+="uaccess"

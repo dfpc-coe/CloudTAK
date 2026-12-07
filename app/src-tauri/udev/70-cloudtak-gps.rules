@@ -1,0 +1,2 @@
+# Lets the logged-in user open the Garmin GPS 18x USB, an NMEA receiver behind a Microchip MCP2221 serial bridge
+SUBSYSTEM=="tty", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", TAG+="uaccess"
