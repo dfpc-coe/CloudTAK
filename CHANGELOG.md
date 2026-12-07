@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.11.1 - 2026-12-07
+
+- :rocket: Update CapGo Builder to use AWS stored app secrets
+
 ### v14.11.0 - 2026-12-07
 
 - :tada: Implement a Share To target when sharing files on mobile
