@@ -54,7 +54,7 @@ test('GET: api/user/user@example.com/session - refresh secrets are not listed', 
 
         assert.equal(res.body.total, 1);
         assert.deepEqual(Object.keys(res.body.items[0]).sort(), [
-            'active', 'browser', 'created', 'device_type', 'id', 'ip', 'os', 'user_agent', 'username',
+            'active', 'browser', 'created', 'device_type', 'id', 'ip', 'os', 'push', 'user_agent', 'username',
         ]);
     } catch (err) {
         assert.ifError(err);
