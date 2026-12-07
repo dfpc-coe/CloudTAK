@@ -23,6 +23,7 @@ import process from 'node:process';
 
 const APP_ID = 'io.cloudtak.app';
 const PLATFORMS = ['ios', 'android'];
+const XCODE_VERSION = '27';
 
 const { values } = parseArgs({
     options: {
@@ -105,6 +106,7 @@ if (platforms.includes('ios')) {
         }),
         APP_STORE_CONNECT_TEAM_ID: field('apple/signing', signing, 'teamId'),
         CAPGO_IOS_DISTRIBUTION: 'app_store',
+        CAPGO_IOS_XCODE_VERSION: XCODE_VERSION,
         APPLE_KEY_ID: field('apple/signing', signing, 'apiKeyId'),
         APPLE_ISSUER_ID: field('apple/signing', signing, 'apiIssuerId'),
         APPLE_KEY_CONTENT: Buffer.from(field('apple/signing', signing, 'apiKey')).toString('base64')

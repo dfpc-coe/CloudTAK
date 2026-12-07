@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.11.3 - 2026-12-07
+
+- :rocket: Pin XCode build to 27
+
 ### v14.11.2 - 2026-12-07
 
 - :rocket: Add Notes to CapGo build output
