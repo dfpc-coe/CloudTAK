@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.11.2 - 2026-12-07
+
+- :rocket: Add Notes to CapGo build output
+
 ### v14.11.1 - 2026-12-07
 
 - :rocket: Update CapGo Builder to use AWS stored app secrets

@@ -78,7 +78,8 @@ jobs:
             --secret-id "$SECRETS_STACK/capgo/token" \
             --query SecretString --output text)"
           echo "::add-mask::$CAPGO_TOKEN"
-          export CAPGO_TOKEN
+          CAPGO_STORE_RELEASE_NOTES="$(node ../bin/notes.ts "$GITHUB_REF_NAME")"
+          export CAPGO_TOKEN CAPGO_STORE_RELEASE_NOTES
           npx @capgo/cli@latest build request io.cloudtak.app --platform ${{ matrix.platform }} --use-local-credentials ${{ matrix.args }}
         env:
           CAPGO_STORE_SUBMIT_REVIEW: 'false'
