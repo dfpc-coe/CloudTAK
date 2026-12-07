@@ -26,6 +26,13 @@
             "icons/icon.icns",
             "icons/icon.ico"
         ],
+        "linux": {
+            "deb": {
+                "files": {
+                    "/usr/lib/udev/rules.d/70-cloudtak-gps.rules": "udev/70-cloudtak-gps.rules"
+                }
+            }
+        },
         "macOS": {
             "infoPlist": "Info.plist"
         }

@@ -1,62 +1,83 @@
-# TAK-PS-Stats Web UI
+# CloudTAK Web UI
 
-## Project setup
-```
+The CloudTAK front end. The same build runs in the browser, in the Android
+and iOS apps (Capacitor), and in the desktop app (Tauri).
+
+## Getting started
+
+```sh
 npm install
-```
-
-### Compiles and hot-reloads for development
-```
 npm run serve
 ```
 
-### Compiles and minifies for production
-```
-npm run build
-```
+`npm run serve` starts a hot-reloading dev server on
+<http://localhost:8080>. It expects the CloudTAK API to be running locally on
+port 5001.
 
-### Lints and fixes files
-```
-npm run lint
-```
+## Commands
 
-### Generated TypeScript Definiton File
+| Command | What it does |
+| --- | --- |
+| `npm run serve` | Dev server with hot reload on port 8080 |
+| `npm run build` | Production build into `dist/` |
+| `npm run check` | Type-check with `vue-tsc` |
+| `npm run lint` | Lint with ESLint |
+| `npm test` | Run the unit tests |
+| `npm run coverage` | Run the unit tests with a coverage report |
+| `npm run typegen` | Regenerate the API TypeScript definitions |
+| `npm run doc` | Generate the Plugin API docs |
+| `npm run desktop:dev` | Run the desktop app against the dev server |
+| `npm run desktop:build` | Build the desktop installers |
 
-The WebUI TypeScript definitions are built directly from the Swagger output of the server.
-With the server running locally on port 5001, run the following
+### API type definitions
 
-```
+The TypeScript definitions for the API are generated from the server's
+Swagger output. With the API running locally on port 5001:
+
+```sh
 npm run typegen
 ```
 
-### Generate Plugin API docs
+### Plugin API docs
 
-Generate TypeDoc output for the exported plugin API in `plugin.ts` with:
-
-```
+```sh
 npm run doc
 ```
 
-The generated HTML documentation is written to `dist/typedoc/`.
-On tagged releases, the release workflow also deploys this output to GitHub Pages.
+This writes TypeDoc HTML for the plugin API exported from `plugin.ts` to
+`dist/typedoc/`. Tagged releases publish it to GitHub Pages.
 
-### Desktop app (Tauri demo)
+## Desktop app
 
-`src-tauri/` wraps the same `dist/` bundle that Capacitor ships on Android and
-iOS in a [Tauri 2](https://tauri.app) desktop shell. As on mobile, the first
-run shows the Setup page and the chosen server URL is stored on the device.
+`src-tauri/` wraps the `dist/` build in a [Tauri 2](https://tauri.app)
+desktop shell. As on mobile, the first run shows the Setup page, and the
+server URL you choose is stored on the computer.
 
-Requires a Rust toolchain plus the
-[Tauri system prerequisites](https://tauri.app/start/prerequisites/)
-(`libwebkit2gtk-4.1-dev` and friends on Linux).
+### Requirements
 
+- A Rust toolchain
+- The [Tauri system prerequisites](https://tauri.app/start/prerequisites/)
+  (on Linux, `libwebkit2gtk-4.1-dev` and related packages)
+
+### Run and build
+
+```sh
+npm run desktop:dev     # desktop window backed by the dev server
+npm run desktop:build   # installers in src-tauri/target/release/bundle
 ```
-npm run desktop:dev     # Vite dev server inside the desktop window
-npm run desktop:build   # installers under src-tauri/target/release/bundle
-```
 
-`File → Change Server URL` clears all stored data and returns to Setup.
+### What the desktop shell adds
 
-### Customize configuration
+The web app contains no desktop-specific code. The shell provides these
+through standard browser APIs and the File menu:
 
-See [Configuration Reference](https://cli.vuejs.org/config/).
+- **Change Server URL** (File menu) clears all stored data and returns to the
+  Setup page.
+- **Extra windows.** Links that open an app page in a new window (Video Wall,
+  admin, forms) open a second desktop window. External links open in the
+  system browser.
+- **Wake lock.** The Display → Wake Lock setting keeps the screen on.
+- **Location Source** (File menu) chooses where the app gets its position:
+  the operating system's location service, or a USB or Bluetooth GPS receiver
+  that sends NMEA. On Linux, add yourself to the `dialout` group to use a
+  receiver.
