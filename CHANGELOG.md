@@ -24,6 +24,14 @@
 
 ### Pending Release
 
+### v14.11.5 - 2026-12-07
+
+- :bug: Search no longer lists a feature twice when it is held as both a map feature and a Data Sync feature
+- :bug: Discard zero-area shapes created by clicking the same spot twice in Draw Rectangle
+- :bug: Stop writing the literal `None` into the remarks of features that have no remarks
+- :rocket: Show map feature & overlay search results without waiting on the place search, and keep them if the place search fails
+- :white_check_mark: Add tests for de-duplicated and progressive search results
+
 ### v14.11.4 - 2026-12-07
 
 - :rocket: Create Android Notification Channels on launch
