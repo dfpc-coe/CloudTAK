@@ -99,7 +99,7 @@ export default class MapServerBasemap extends FeatureServerBasemap {
             ...opts.headers,
             'Content-Type': 'image/png',
             'Content-Length': tile.data.byteLength,
-            'Cache-Control': 'public, max-age=3600',
+            'Cache-Control': this.cacheControl(),
         });
 
         res.write(tile.data);

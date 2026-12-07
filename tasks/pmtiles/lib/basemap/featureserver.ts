@@ -68,8 +68,8 @@ export default class FeatureServerBasemap extends BasemapProtocol {
         return 360 / Math.pow(2, z) / 4096;
     }
 
-    static empty(res: Response): void {
-        res.writeHead(204, { 'Cache-Control': 'public, max-age=3600' });
+    empty(res: Response): void {
+        res.writeHead(204, { 'Cache-Control': this.cacheControl() });
         res.end();
     }
 
@@ -93,7 +93,7 @@ export default class FeatureServerBasemap extends BasemapProtocol {
 
             const fc = esriToGeoJSON(parseFeatureSet(await tileRes.json()));
 
-            if (!fc.features.length) return FeatureServerBasemap.empty(res);
+            if (!fc.features.length) return this.empty(res);
 
             const geojson = {
                 type: 'FeatureCollection' as const,
@@ -112,7 +112,7 @@ export default class FeatureServerBasemap extends BasemapProtocol {
 
             const tileFeatures = tileIndex.getTile(z, x, y);
 
-            if (!tileFeatures) return FeatureServerBasemap.empty(res);
+            if (!tileFeatures) return this.empty(res);
 
             const tile = vtpbf.fromGeojsonVt({ out: tileFeatures });
 
@@ -122,7 +122,7 @@ export default class FeatureServerBasemap extends BasemapProtocol {
                 ...opts.headers,
                 'Content-Type': 'application/vnd.mapbox-vector-tile',
                 'Content-Length': Buffer.byteLength(tile),
-                'Cache-Control': 'public, max-age=3600',
+                'Cache-Control': this.cacheControl(),
             });
 
             res.write(tile);

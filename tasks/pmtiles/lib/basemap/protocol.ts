@@ -143,6 +143,11 @@ export class BasemapProtocol {
         return { ...opts, headers };
     }
 
+    /** Cache-Control for a tile, capped at the basemap's update frequency */
+    cacheControl(): string {
+        return `public, max-age=${this.basemap.frequency || 3600}`;
+    }
+
     /** True unless the basemap has a stored extent that excludes the tile */
     inBounds(z: number, x: number, y: number): boolean {
         const bounds = this.basemap.bounds;
@@ -305,6 +310,14 @@ export class BasemapProtocol {
                 ].includes(key.toLowerCase())) {
                     headers[key] = value;
                 }
+            }
+
+            if (this.basemap.frequency) {
+                for (const key of Object.keys(headers)) {
+                    if (key.toLowerCase() === 'cache-control') delete headers[key];
+                }
+
+                headers['Cache-Control'] = this.cacheControl();
             }
 
             res.writeHead(upstream.statusCode, headers);

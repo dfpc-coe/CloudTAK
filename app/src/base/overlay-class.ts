@@ -9,6 +9,7 @@ import type { FeatureCollection } from 'geojson';
 import { bbox } from '@turf/bbox'
 import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapLayerMouseEvent } from 'maplibre-gl'
 import cotStyles from '../utils/styles.ts'
+import { refreshSourceTiles } from '../utils/tile-refresh.ts';
 import { server } from '../std.js';
 import { db, type DBOverlay } from '../database.ts';
 import {
@@ -175,18 +176,20 @@ export default class Overlay {
         this.tilejson = overlay.tilejson ?? null;
         this.args = overlay.args ?? {};
 
-        if (this.frequency) {
-            this._timer = setInterval(async () => {
-                const mapStore = useMapStore();
-                try {
-                    mapStore.map.refreshTiles(String(this.id));
-                } catch (err) {
-                    console.error('Error refreshing tiles for overlay', this.id, err);
-                }
-            }, this.frequency * 1000);
-        } else {
-            this._timer = null;
-        }
+        this._timer = null;
+        this.setRefreshTimer(this.frequency);
+    }
+
+    private setRefreshTimer(frequency: number | null): void {
+        if (this._timer) clearInterval(this._timer);
+
+        this._timer = frequency ? setInterval(() => {
+            try {
+                refreshSourceTiles(useMapStore().map, String(this.id));
+            } catch (err) {
+                console.error('Error refreshing tiles for overlay', this.id, err);
+            }
+        }, frequency * 1000) : null;
     }
 
     healthy(): boolean {
@@ -569,16 +572,7 @@ export default class Overlay {
         this.tilejson = record.url !== current.url ? (record.tilejson ?? null) : (record.tilejson ?? this.tilejson);
         this.args = record.args ?? {};
 
-        if (record.frequency !== current.frequency) {
-            if (this._timer) clearInterval(this._timer);
-            this._timer = record.frequency ? setInterval(() => {
-                try {
-                    mapStore.map.refreshTiles(String(this.id));
-                } catch (err) {
-                    console.error('Error refreshing tiles for overlay', this.id, err);
-                }
-            }, record.frequency * 1000) : null;
-        }
+        if (record.frequency !== current.frequency) this.setRefreshTimer(record.frequency);
 
         if (sourceChanged) {
             this.opacity = record.opacity;
