@@ -1,8 +1,7 @@
 diff --git a/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m b/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m
-index 72cfe2f..1bf639b 100644
 --- a/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m
 +++ b/node_modules/@capacitor/keyboard/ios/Sources/KeyboardPlugin/Keyboard.m
-@@ -55,6 +55,12 @@ NSString* UIClassString;
+@@ -55,6 +55,12 @@
  NSString* WKClassString;
  NSString* UITraitsClassString;
  double stageManagerOffset;
@@ -15,7 +14,7 @@ index 72cfe2f..1bf639b 100644
  
  #pragma mark - Helpers
  
-@@ -91,6 +97,33 @@ double stageManagerOffset;
+@@ -91,6 +97,33 @@
    return (height / screenHeight) < 0.20;
  }
  
@@ -49,7 +48,7 @@ index 72cfe2f..1bf639b 100644
  #pragma mark - Lifecycle
  
  - (UIColor *)colorFromCssColorString:(NSString *)cssColor {
-@@ -212,6 +245,15 @@ double stageManagerOffset;
+@@ -212,6 +245,15 @@
  
  - (void)onKeyboardWillHide:(NSNotification *)notification
  {
@@ -65,7 +64,7 @@ index 72cfe2f..1bf639b 100644
    [self setKeyboardHeight:0 delay:0.01];
    [self resetScrollView];
    hideTimer = [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer * _Nonnull timer) {
-@@ -227,6 +269,11 @@ double stageManagerOffset;
+@@ -227,6 +269,11 @@
      [hideTimer invalidate];
    }
  
@@ -77,7 +76,7 @@ index 72cfe2f..1bf639b 100644
    // Force DOM color whenever keyboard shows
    [self updateBackdropColor];
  
-@@ -254,6 +301,11 @@ double stageManagerOffset;
+@@ -254,6 +301,11 @@
      height = 0.0;
    }
  
@@ -89,7 +88,7 @@ index 72cfe2f..1bf639b 100644
    double duration = [[notification.userInfo valueForKey:UIKeyboardAnimationDurationUserInfoKey] doubleValue]+0.2;
    [self setKeyboardHeight:(int)height delay:duration];
    [self resetScrollView];
-@@ -287,6 +339,11 @@ double stageManagerOffset;
+@@ -287,6 +339,11 @@
      height = 0.0;
    }
  
@@ -101,7 +100,7 @@ index 72cfe2f..1bf639b 100644
    [self resetScrollView];
  
    NSString * data = [NSString stringWithFormat:@"{ 'keyboardHeight': %d }", (int)height];
-@@ -297,6 +354,19 @@ double stageManagerOffset;
+@@ -297,6 +354,19 @@
  
  - (void)onKeyboardDidHide:(NSNotification *)notification
  {
@@ -121,7 +120,7 @@ index 72cfe2f..1bf639b 100644
    [self.bridge triggerWindowJSEventWithEventName:@"keyboardDidHide"];
    [self notifyListeners:@"keyboardDidHide" data:nil];
    [self resetScrollView];
-@@ -334,6 +404,18 @@ double stageManagerOffset;
+@@ -334,6 +404,18 @@
  
  - (void)_updateFrame
  {
