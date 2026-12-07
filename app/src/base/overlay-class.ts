@@ -7,7 +7,7 @@ import { shallowReactive } from 'vue';
 import { DrawToolMode } from '../stores/modules/draw.ts';
 import type { FeatureCollection } from 'geojson';
 import { bbox } from '@turf/bbox'
-import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapLayerMouseEvent } from 'maplibre-gl'
+import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapLayerMouseEvent, RequestTransformFunction } from 'maplibre-gl'
 import cotStyles from '../utils/styles.ts'
 import { server } from '../std.js';
 import { db, type DBOverlay } from '../database.ts';
@@ -72,6 +72,14 @@ export default class Overlay {
     tilejson: OverlayTileJSON | null;
     /** Query params applied to every tile request - the user's copy of the basemap args */
     args: Record<string, string | string[]>;
+
+    private static refreshing = false;
+
+    /** Tiles requested by a frequency refresh bypass the HTTP cache */
+    static transformRequest: RequestTransformFunction = (url, resourceType) => {
+        if (Overlay.refreshing && resourceType === 'Tile') return { url, cache: 'reload' };
+        return { url };
+    };
 
     static async create(
         body: ProfileOverlay | ProfileOverlay_Create,
@@ -175,18 +183,27 @@ export default class Overlay {
         this.tilejson = overlay.tilejson ?? null;
         this.args = overlay.args ?? {};
 
-        if (this.frequency) {
-            this._timer = setInterval(async () => {
-                const mapStore = useMapStore();
-                try {
-                    mapStore.map.refreshTiles(String(this.id));
-                } catch (err) {
-                    console.error('Error refreshing tiles for overlay', this.id, err);
-                }
-            }, this.frequency * 1000);
-        } else {
-            this._timer = null;
-        }
+        this._timer = null;
+        this.setRefreshTimer(this.frequency);
+    }
+
+    private setRefreshTimer(frequency: number | null): void {
+        if (this._timer) clearInterval(this._timer);
+
+        this._timer = frequency ? setInterval(() => {
+            const map = useMapStore().map;
+            if (!map.getSource(String(this.id))) return;
+
+            // MapLibre builds tile requests synchronously inside refreshTiles()
+            Overlay.refreshing = true;
+            try {
+                map.refreshTiles(String(this.id));
+            } catch (err) {
+                console.error('Error refreshing tiles for overlay', this.id, err);
+            } finally {
+                Overlay.refreshing = false;
+            }
+        }, frequency * 1000) : null;
     }
 
     healthy(): boolean {
@@ -569,16 +586,7 @@ export default class Overlay {
         this.tilejson = record.url !== current.url ? (record.tilejson ?? null) : (record.tilejson ?? this.tilejson);
         this.args = record.args ?? {};
 
-        if (record.frequency !== current.frequency) {
-            if (this._timer) clearInterval(this._timer);
-            this._timer = record.frequency ? setInterval(() => {
-                try {
-                    mapStore.map.refreshTiles(String(this.id));
-                } catch (err) {
-                    console.error('Error refreshing tiles for overlay', this.id, err);
-                }
-            }, record.frequency * 1000) : null;
-        }
+        if (record.frequency !== current.frequency) this.setRefreshTimer(record.frequency);
 
         if (sourceChanged) {
             this.opacity = record.opacity;

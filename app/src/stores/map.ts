@@ -1381,6 +1381,7 @@ export const useMapStore = defineStore('cloudtak', {
             const init: mapgl.MapOptions = {
                 container: this.container,
                 hash: true,
+                transformRequest: Overlay.transformRequest,
                 attributionControl: {},
                 fadeDuration: 0,
                 zoom: initZoom,

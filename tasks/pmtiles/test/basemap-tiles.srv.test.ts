@@ -93,6 +93,12 @@ test('Setup', async () => {
             return;
         }
 
+        if (url.pathname.startsWith('/radar/')) {
+            res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+            res.end(Buffer.alloc(16));
+            return;
+        }
+
         if (url.pathname.startsWith('/oversized-chunked/')) {
             res.writeHead(200, { 'content-type': 'image/png' });
             res.write(Buffer.alloc(3 * 1024 * 1024));
@@ -173,6 +179,24 @@ test('Setup', async () => {
         protocol: 'zxy',
         minzoom: 0,
         maxzoom: 16,
+    };
+
+    basemaps[49] = {
+        ...base,
+        id: 49,
+        name: 'Radar',
+        url: `${process.env.API_URL}/radar/{z}/{x}/{y}.png`,
+        protocol: 'zxy',
+        frequency: 300,
+        minzoom: 0,
+        maxzoom: 16,
+    };
+
+    basemaps[50] = {
+        ...basemaps[49],
+        id: 50,
+        name: 'Static',
+        frequency: null,
     };
 
     basemaps[45] = {
@@ -383,6 +407,18 @@ test('GET /tiles/basemap/:basemapid/tiles/:z/:x/:y truncates chunked tiles over 
     assert.equal(res.status, 200);
     const body = await res.arrayBuffer();
     assert.ok(body.byteLength <= Math.floor((6 * 1024 * 1024) * 3 / 4), `Body was ${body.byteLength} bytes`);
+});
+
+test('GET /tiles/basemap/:basemapid/tiles/:z/:x/:y caps Cache-Control at the basemap update frequency', async () => {
+    const live = await fetch(`${baseURL()}/tiles/basemap/49/tiles/1/0/0?token=${userToken}`);
+
+    assert.equal(live.status, 200);
+    assert.equal(live.headers.get('cache-control'), 'public, max-age=300');
+
+    const fixed = await fetch(`${baseURL()}/tiles/basemap/50/tiles/1/0/0?token=${userToken}`);
+
+    assert.equal(fixed.status, 200);
+    assert.equal(fixed.headers.get('cache-control'), 'public, max-age=86400');
 });
 
 test('GET /tiles/basemap/:basemapid/tiles/:z/:x/:y proxies a zxy tile (live network)', async () => {
