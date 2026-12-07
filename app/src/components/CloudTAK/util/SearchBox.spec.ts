@@ -245,6 +245,44 @@ describe('CloudTAK/util/SearchBox', () => {
         }]]);
     });
 
+    it('shows map features while the place search is still pending', async () => {
+        const cot = { id: 'cot-1', properties: { callsign: 'DENVER-1', center: [-104.9, 39.7] } };
+        dbSearch.mockResolvedValueOnce(new Set([cot]) as never);
+
+        let respond: (value: unknown) => void = () => undefined;
+        GET.mockReturnValue(new Promise((resolve) => { respond = resolve; }));
+
+        const wrapper = mount(SearchBox);
+
+        await wrapper.find('input').setValue('Denver');
+        await vi.advanceTimersByTimeAsync(250);
+        await flushPromises();
+
+        expect(labels(wrapper)).toEqual(['DENVER-1']);
+
+        respond({ data: { items: [{ text: 'Denver, CO', magicKey: 'a', isCollection: false }] }, error: undefined });
+        await flushPromises();
+
+        expect(labels(wrapper)).toEqual(['DENVER-1', 'Denver, CO']);
+    });
+
+    it('keeps map features when the place search fails', async () => {
+        const cot = { id: 'cot-1', properties: { callsign: 'DENVER-1', center: [-104.9, 39.7] } };
+        dbSearch.mockResolvedValueOnce(new Set([cot]) as never);
+        GET.mockRejectedValue(new Error('offline'));
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        const wrapper = mount(SearchBox);
+
+        await wrapper.find('input').setValue('Denver');
+        await vi.advanceTimersByTimeAsync(250);
+        await flushPromises();
+
+        expect(labels(wrapper)).toEqual(['DENVER-1']);
+
+        error.mockRestore();
+    });
+
     it('lists remark matches after callsign matches with a snippet of the remark', async () => {
         const byCallsign = {
             id: 'cot-callsign',
