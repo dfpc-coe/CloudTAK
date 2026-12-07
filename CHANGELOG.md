@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.11.4 - 2026-12-07
+
+- :rocket: Create Android Notification Channels on launch
+
 ### v14.11.3 - 2026-12-07
 
 - :rocket: Pin XCode build to 27

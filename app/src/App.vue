@@ -109,7 +109,7 @@ import {
 } from '@tak-ps/vue-tabler';
 import ChannelChangeModal from './plugins/channels/ChannelChangeModal.vue';
 import NotificationToast from './components/CloudTAK/util/NotificationToast.vue';
-import TAKNotification from './base/notification.ts';
+import TAKNotification, { NotificationType } from './base/notification.ts';
 import { supportsServiceWorker, addBackButtonListener, minimizeApp } from './utils/capacitor.ts';
 import { useObservable } from '@vueuse/rxjs';
 import { from } from 'rxjs';
@@ -118,6 +118,7 @@ import { applyServiceWorkerUpdate } from './utils/service-worker.ts';
 import { useAppStore } from './stores/app.ts';
 import { useMapStore } from './stores/map.ts';
 import { useDeviceStore } from './stores/device.ts';
+import type { PushNotificationMessage } from './stores/device.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -127,6 +128,7 @@ const mapStore = useMapStore();
 const deviceStore = useDeviceStore();
 
 let removeNotificationAction: (() => void) | undefined;
+let removeNotificationReceived: (() => void) | undefined;
 let removeBackButton: (() => void) | undefined;
 
 const toastNotifications = useObservable(
@@ -174,6 +176,23 @@ const sessionRemainingLabel = computed<string>(() => {
     const minutes = Math.ceil(sessionRemainingMs.value / 60000);
     return minutes <= 1 ? 'less than a minute' : `${minutes} minutes`;
 });
+
+async function showForegroundPush(message: PushNotificationMessage): Promise<void> {
+    try {
+        const url = typeof message.data.url === 'string' && message.data.url.startsWith('/') ? message.data.url : '';
+        if (url && await TAKNotification.existsByUrl(url)) return;
+
+        await TAKNotification.create(
+            url.startsWith('/menu/imports/') ? NotificationType.Import : NotificationType.Alert,
+            message.title || 'Notification',
+            message.body,
+            url,
+            true
+        );
+    } catch (err) {
+        console.error('Failed to show foreground push notification', err);
+    }
+}
 
 function checkSessionExpiry() {
     if (!appStore.user || !appStore.tokenExpiry) {
@@ -256,6 +275,10 @@ onMounted(async () => {
         }
     });
 
+    removeNotificationReceived = deviceStore.onNotificationReceived((message) => {
+        void showForegroundPush(message);
+    });
+
     try {
         await appStore.bootstrap();
     } catch (err) {
@@ -272,6 +295,7 @@ onMounted(async () => {
 onUnmounted(() => {
     window.removeEventListener('sw:update-available', onSwUpdateAvailable);
     if (removeNotificationAction) removeNotificationAction();
+    if (removeNotificationReceived) removeNotificationReceived();
     if (removeBackButton) removeBackButton();
 
     if (sessionExpiryTimer !== undefined) {

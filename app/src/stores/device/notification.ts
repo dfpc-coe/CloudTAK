@@ -1,6 +1,6 @@
-import { FirebaseMessaging } from '@capacitor-firebase/messaging';
+import { FirebaseMessaging, Importance, Visibility } from '@capacitor-firebase/messaging';
 import type { PluginListenerHandle } from '@capacitor/core';
-import { isNativePlatform } from '../../utils/capacitor.ts';
+import { isNativePlatform, isAndroidPlatform } from '../../utils/capacitor.ts';
 import { PermissionQuery, normalizePermissionState } from './shared.ts';
 import type { DevicePermissionContext } from './types.ts';
 
@@ -12,6 +12,30 @@ export type PushNotificationData = {
     priority?: string;
 };
 
+export type PushNotificationMessage = {
+    title: string;
+    body: string;
+    data: PushNotificationData;
+};
+
+// Channel ids must match the `channel_id` values sent by the server
+const ANDROID_CHANNELS = [{
+    id: 'cloudtak_default',
+    name: 'Notifications',
+    description: 'Routine CloudTAK notifications',
+    importance: Importance.Default,
+    visibility: Visibility.Private,
+    vibration: true,
+}, {
+    id: 'cloudtak_critical',
+    name: 'Critical Alerts',
+    description: 'Urgent CloudTAK alerts',
+    importance: Importance.Max,
+    visibility: Visibility.Public,
+    vibration: true,
+    lights: true,
+}];
+
 export class BrowserNotificationPermission {
     private static supportsNotifications(): boolean {
         return 'Notification' in window;
@@ -20,8 +44,11 @@ export class BrowserNotificationPermission {
     private messagingToken: string | null = null;
     private tokenListener: PluginListenerHandle | null = null;
     private actionListener: PluginListenerHandle | null = null;
+    private receivedListener: PluginListenerHandle | null = null;
+    private channelsCreated = false;
     private readonly tokenSubscribers = new Set<(token: string | null) => void>();
     private readonly actionSubscribers = new Set<(data: PushNotificationData) => void>();
+    private readonly receivedSubscribers = new Set<(message: PushNotificationMessage) => void>();
 
     constructor(private readonly context: DevicePermissionContext) {}
 
@@ -66,6 +93,38 @@ export class BrowserNotificationPermission {
                 console.warn('Push notification action subscriber failed', err);
             }
         }
+    }
+
+    /**
+     * Subscribe to push notifications delivered while the app is in the foreground,
+     * where Android does not display them in the system tray.
+     * Returns a function that removes the subscription.
+     */
+    onNotificationReceived(listener: (message: PushNotificationMessage) => void): () => void {
+        this.receivedSubscribers.add(listener);
+        return () => {
+            this.receivedSubscribers.delete(listener);
+        };
+    }
+
+    private emitNotificationReceived(message: PushNotificationMessage): void {
+        for (const listener of this.receivedSubscribers) {
+            try {
+                listener(message);
+            } catch (err) {
+                console.warn('Push notification received subscriber failed', err);
+            }
+        }
+    }
+
+    private async createAndroidChannels(): Promise<void> {
+        if (!isAndroidPlatform() || this.channelsCreated) return;
+
+        for (const channel of ANDROID_CHANNELS) {
+            await FirebaseMessaging.createChannel(channel);
+        }
+
+        this.channelsCreated = true;
     }
 
     async refreshStatus(): Promise<void> {
@@ -204,6 +263,12 @@ export class BrowserNotificationPermission {
 
     private async initializeNativeMessaging(): Promise<void> {
         try {
+            await this.createAndroidChannels();
+        } catch (err) {
+            console.warn('Failed to create native notification channels', err);
+        }
+
+        try {
             if (!this.tokenListener) {
                 this.tokenListener = await FirebaseMessaging.addListener('tokenReceived', (event) => {
                     this.setMessagingToken(event.token);
@@ -213,6 +278,16 @@ export class BrowserNotificationPermission {
             if (!this.actionListener) {
                 this.actionListener = await FirebaseMessaging.addListener('notificationActionPerformed', (event) => {
                     this.emitNotificationAction((event.notification?.data || {}) as PushNotificationData);
+                });
+            }
+
+            if (isAndroidPlatform() && !this.receivedListener) {
+                this.receivedListener = await FirebaseMessaging.addListener('notificationReceived', (event) => {
+                    this.emitNotificationReceived({
+                        title: event.notification?.title || '',
+                        body: event.notification?.body || '',
+                        data: (event.notification?.data || {}) as PushNotificationData,
+                    });
                 });
             }
 
