@@ -1,0 +1,66 @@
+name: Capgo native builds
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build ${{ matrix.name }} release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: capgo-release
+    concurrency:
+      group: capgo-release-${{ matrix.platform }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+            name: iOS
+            args: ''
+          - platform: android
+            name: Android
+            args: '--android-track internal --android-release-status draft'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Verify no custom plugins
+        run: node bin/plugins.js
+
+      - name: Verify tag matches app version
+        working-directory: ./app/
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      - name: Install
+        working-directory: ./app/
+        run: npm ci
+
+      - name: Build
+        working-directory: ./app/
+        run: npm run build
+
+      - name: Capacitor Sync
+        working-directory: ./app/
+        run: npx cap sync ${{ matrix.platform }}
+
+      - name: Request Capgo Build
+        working-directory: ./app/
+        run: npx @capgo/cli@latest build request io.cloudtak.app --platform ${{ matrix.platform }} --use-stored-credentials ${{ matrix.args }}
+        env:
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+          CAPGO_STORE_SUBMIT_REVIEW: 'false'
