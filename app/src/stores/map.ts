@@ -45,7 +45,6 @@ import ProfileConfig from '../base/profile.ts';
 import Config from '../base/config.ts';
 import { isNativePlatform, whenForegrounded } from '../utils/capacitor.ts';
 import { withTimeout } from '../utils/async.ts';
-import { tileRefreshTransform } from '../utils/tile-refresh.ts';
 import { sessionLabel } from '../utils/session-label.ts';
 import { CameraFollower } from '../utils/camera-follower.ts';
 import { db, suspendDatabase, resumeDatabase, liveQuery } from '../database.ts';
@@ -1382,7 +1381,7 @@ export const useMapStore = defineStore('cloudtak', {
             const init: mapgl.MapOptions = {
                 container: this.container,
                 hash: true,
-                transformRequest: tileRefreshTransform,
+                transformRequest: Overlay.transformRequest,
                 attributionControl: {},
                 fadeDuration: 0,
                 zoom: initZoom,

@@ -7,9 +7,8 @@ import { shallowReactive } from 'vue';
 import { DrawToolMode } from '../stores/modules/draw.ts';
 import type { FeatureCollection } from 'geojson';
 import { bbox } from '@turf/bbox'
-import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapLayerMouseEvent } from 'maplibre-gl'
+import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapLayerMouseEvent, RequestTransformFunction } from 'maplibre-gl'
 import cotStyles from '../utils/styles.ts'
-import { refreshSourceTiles } from '../utils/tile-refresh.ts';
 import { server } from '../std.js';
 import { db, type DBOverlay } from '../database.ts';
 import {
@@ -73,6 +72,14 @@ export default class Overlay {
     tilejson: OverlayTileJSON | null;
     /** Query params applied to every tile request - the user's copy of the basemap args */
     args: Record<string, string | string[]>;
+
+    private static refreshing = false;
+
+    /** Tiles requested by a frequency refresh bypass the HTTP cache */
+    static transformRequest: RequestTransformFunction = (url, resourceType) => {
+        if (Overlay.refreshing && resourceType === 'Tile') return { url, cache: 'reload' };
+        return { url };
+    };
 
     static async create(
         body: ProfileOverlay | ProfileOverlay_Create,
@@ -184,10 +191,17 @@ export default class Overlay {
         if (this._timer) clearInterval(this._timer);
 
         this._timer = frequency ? setInterval(() => {
+            const map = useMapStore().map;
+            if (!map.getSource(String(this.id))) return;
+
+            // MapLibre builds tile requests synchronously inside refreshTiles()
+            Overlay.refreshing = true;
             try {
-                refreshSourceTiles(useMapStore().map, String(this.id));
+                map.refreshTiles(String(this.id));
             } catch (err) {
                 console.error('Error refreshing tiles for overlay', this.id, err);
+            } finally {
+                Overlay.refreshing = false;
             }
         }, frequency * 1000) : null;
     }
