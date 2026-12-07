@@ -519,6 +519,7 @@ export default class AtlasDatabase {
         } = {}
     ): Promise<Set<COT>> {
         const cots: Set<COT> = new Set();
+        const seen: Set<string> = new Set();
 
         const expression = jsonata(filter);
 
@@ -526,6 +527,7 @@ export default class AtlasDatabase {
             if (this.pendingDelete.has(cot.id)) continue;
             if (await expression.evaluate(cot.as_feature()) === true) {
                 cots.add(cot);
+                seen.add(cot.id);
             }
         }
 
@@ -540,7 +542,10 @@ export default class AtlasDatabase {
                 if (!store) continue;
 
                 for (const feat of await store.feature.list()) {
+                    if (seen.has(feat.id)) continue;
+
                     if (await expression.evaluate(feat) === true) {
+                        seen.add(feat.id);
                         cots.add(await COT.load(feat, {
                             mode: OriginMode.MISSION,
                             mode_id: sub.guid
@@ -576,6 +581,7 @@ export default class AtlasDatabase {
         const needle = query.trim().toLowerCase();
         const byCallsign: Array<COT> = [];
         const byRemarks: Array<COT> = [];
+        const seen: Set<string> = new Set();
 
         if (!needle) return new Set();
 
@@ -592,8 +598,12 @@ export default class AtlasDatabase {
             if (this.pendingDelete.has(cot.id)) continue;
 
             const hit = match(cot.properties);
+            if (!hit) continue;
+
+            seen.add(cot.id);
+
             if (hit === 'callsign') byCallsign.push(cot);
-            else if (hit === 'remarks') byRemarks.push(cot);
+            else byRemarks.push(cot);
         }
 
         if (opts.mission && !full()) {
@@ -610,9 +620,12 @@ export default class AtlasDatabase {
 
                 for (const feat of await store.feature.list()) {
                     if (full()) break;
+                    if (seen.has(feat.id)) continue;
 
                     const hit = match(feat.properties);
                     if (!hit) continue;
+
+                    seen.add(feat.id);
 
                     const cot = await COT.load(feat, {
                         mode: OriginMode.MISSION,

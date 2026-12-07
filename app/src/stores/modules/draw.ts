@@ -17,6 +17,7 @@ import * as mapgl from 'maplibre-gl'
 import pointOnFeature from '@turf/point-on-feature';
 import { coordEach } from '@turf/meta';
 import { distance } from '@turf/distance';
+import { area } from '@turf/area';
 import type { GeoJSONFeatureId } from 'maplibre-gl'
 import type COT from '../../base/cot.ts';
 import Filter, { EDIT_HIDE_PREFIX } from '../../base/filter.ts';
@@ -44,6 +45,12 @@ export enum DrawToolMode {
     RECTANGLE = 'angled-rectangle',
     CIRCLE = 'circle',
     SECTOR = 'sector',
+}
+
+const MIN_POLYGON_AREA = 1; // m²
+
+export function isDegenerate(geometry: { type: string }): boolean {
+    return geometry.type === 'Polygon' && area(geometry as Polygon) < MIN_POLYGON_AREA;
 }
 
 export default class DrawTool {
@@ -481,6 +488,11 @@ export default class DrawTool {
                     const storeFeat = this.draw.getSnapshotFeature(id);
                     if (!storeFeat) throw new Error('Could not find underlying marker');
 
+                    if (isDegenerate(storeFeat.geometry)) {
+                        this.removeFeature(id);
+                        return;
+                    }
+
                     const now = new Date();
                     const feat: Feature = {
                         id: String(id),
@@ -852,7 +864,10 @@ export default class DrawTool {
                 && !f.properties.selectionPoint
             );
 
-            if (drawn) {
+            if (drawn && isDegenerate(drawn.geometry)) {
+                this.removeFeature(drawn.id as string);
+                await this.stop();
+            } else if (drawn) {
                 const now = new Date();
                 const feat: Feature = {
                     id: String(drawn.id),
