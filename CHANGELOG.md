@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+- :tada: Implement a Share To target when sharing files on mobile
+- :rocket: Add support for SVG Iconset Imports
+- :rocket: Use the Icon name as the default callsign instead of "New Feature" if a point is being dropped w/ an icon
+
 ### v14.10.0 - 2026-12-05
 
 - :rocket: Add Point Snapping Support
