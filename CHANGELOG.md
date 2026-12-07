@@ -24,9 +24,19 @@
 
 ### Pending Release
 
+### v14.11.0 - 2026-12-07
+
 - :tada: Implement a Share To target when sharing files on mobile
 - :rocket: Add support for SVG Iconset Imports
 - :rocket: Use the Icon name as the default callsign instead of "New Feature" if a point is being dropped w/ an icon
+- :tada: Desktop: Add `File → Location Source…` to choose between System Location, Automatic, or a specific USB/Bluetooth NMEA GPS receiver, with live fix status
+- :tada: Desktop: Feed `navigator.geolocation` from a serial NMEA GPS receiver, falling back to System Location when the receiver is silent for 15 seconds
+- :tada: Desktop: Support the Garmin GPS 18x USB, including a udev rule in the `.deb` so it can be opened without the `dialout` group
+- :tada: Desktop: Open app pages (Video Wall, admin, forms) in a second desktop window; external links open in the system browser
+- :tada: Desktop: Honour the Display → Wake Lock setting with an OS display lock
+- :rocket: Desktop: Show the reason in the Location Source dialog when a GPS receiver cannot be opened
+- :rocket: Desktop: Track zoom level per window
+- :pencil2: Rewrite the `app/` README
 
 ### v14.10.0 - 2026-12-05
 
