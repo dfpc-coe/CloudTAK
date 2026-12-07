@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.11.5 - 2026-12-07
+
+- :bug: The introduction of tile cache controls resulted in an unreliable refresh policy - Closes: https://github.com/dfpc-coe/CloudTAK/issues/1624
+
 ### v14.11.4 - 2026-12-07
 
 - :rocket: Create Android Notification Channels on launch
