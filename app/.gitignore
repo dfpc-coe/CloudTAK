@@ -1,3 +1,5 @@
 dist/
 dev-dist/
 /plugins/
+.capgo-credentials.json
+android/app/google-services.json

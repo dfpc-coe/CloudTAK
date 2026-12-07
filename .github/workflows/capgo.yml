@@ -6,7 +6,11 @@ on:
       - 'v*'
 
 permissions:
+  id-token: write
   contents: read
+
+env:
+  SECRETS_STACK: tak-cloudtak-secrets-prod
 
 jobs:
   release:
@@ -14,7 +18,6 @@ jobs:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: capgo-release
     concurrency:
       group: capgo-release-${{ matrix.platform }}
       cancel-in-progress: false
@@ -58,9 +61,24 @@ jobs:
         working-directory: ./app/
         run: npx cap sync ${{ matrix.platform }}
 
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws-us-gov:iam::${{secrets.AWS_ACCOUNT_ID}}:role/${{env.SECRETS_STACK}}-github
+          role-session-name: GithubCapgoBuilder
+          aws-region: ${{secrets.AWS_REGION}}
+
+      - name: Download build secrets
+        run: node bin/mobile.ts --stack "$SECRETS_STACK" --platform ${{ matrix.platform }}
+
       - name: Request Capgo Build
         working-directory: ./app/
-        run: npx @capgo/cli@latest build request io.cloudtak.app --platform ${{ matrix.platform }} --use-stored-credentials ${{ matrix.args }}
+        run: |
+          CAPGO_TOKEN="$(aws secretsmanager get-secret-value \
+            --secret-id "$SECRETS_STACK/capgo/token" \
+            --query SecretString --output text)"
+          echo "::add-mask::$CAPGO_TOKEN"
+          export CAPGO_TOKEN
+          npx @capgo/cli@latest build request io.cloudtak.app --platform ${{ matrix.platform }} --use-local-credentials ${{ matrix.args }}
         env:
-          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
           CAPGO_STORE_SUBMIT_REVIEW: 'false'
