@@ -24,6 +24,14 @@
 
 ### Pending Release
 
+### v14.12.0 - 2026-12-07
+
+- :tada: Send a push notification to a user's mobile devices when they receive a Chat message, unless they have muted the Chatroom
+- :rocket: Push notification devices are now registered on the Login Session via `PATCH /api/user/:username/session/:session` and are removed when the session ends
+- :rocket: `GET /api/user/:username/session` now returns `push` to indicate which sessions receive push notifications
+- :rocket: `push` is no longer a Paging Source type on `/api/profile/paging` - existing push registrations are removed by a migration and devices re-register on next launch
+- :white_check_mark: Add tests for Chat push notifications and Login Session device registration
+
 ### v14.11.5 - 2026-12-07
 
 - :bug: The introduction of tile cache controls resulted in an unreliable refresh policy - Closes: https://github.com/dfpc-coe/CloudTAK/issues/1624
