@@ -1336,10 +1336,14 @@ export const useMapStore = defineStore('cloudtak', {
             // Keep this device's push registration in sync with token rotations.
             // Store the unsubscribe handle so destroy() can remove the listener.
             if (this._removePushTokenListener) this._removePushTokenListener();
-            this._removePushTokenListener = deviceStore.onMessagingToken((token) => {
-                void syncPushToken(token);
-            });
-            void syncPushToken(deviceStore.getMessagingToken());
+            const syncPush = (token: string | null) => {
+                syncPushToken(token).catch((err: unknown) => {
+                    console.warn('Failed to sync push notification token', err);
+                });
+            };
+
+            this._removePushTokenListener = deviceStore.onMessagingToken(syncPush);
+            syncPush(deviceStore.getMessagingToken());
 
             await this.startLocationWatch();
 

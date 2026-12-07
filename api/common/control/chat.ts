@@ -8,9 +8,12 @@ import type { Chatroom, ChatroomMember, ChatMessage } from '../schema.js';
 import { ChatroomType, ChatMemberRole, ChatMessageStatus } from '../enums.js';
 import type { ChatMember, ChatMessageMetadata, ChatroomExternalMetadata } from '../types.js';
 import * as TAK from '../chat/tak.js';
+import { sendPush, PagingPriority } from '../paging.js';
 import type { GeoChatFeature } from '../chat/tak.js';
 
 const UidPrefix = profileUid('');
+
+const PUSH_BODY_LIMIT = 180;
 
 const StatusRank: Record<ChatMessageStatus, number> = {
     [ChatMessageStatus.SENT]: 1,
@@ -740,6 +743,37 @@ export default class ChatControl {
                 });
             }
         }
+
+        if (type === 'chatroom:message') {
+            this.pushMessage(room, members, message).catch((err) => {
+                console.error(`Error: Failed to push Message ${message.id}:`, err);
+            });
+        }
+    }
+
+    /** Push a new Message to the devices of the local Members it was not sent by */
+    private async pushMessage(room: Room, members: Array<Member>, message: MessageView): Promise<void> {
+        const usernames = members
+            .filter((member) => member.uid !== message.sender_uid && !member.muted)
+            .map((member) => member.username)
+            .filter((username): username is string => !!username);
+
+        if (!usernames.length) return;
+
+        const text = message.body.length > PUSH_BODY_LIMIT
+            ? `${message.body.slice(0, PUSH_BODY_LIMIT - 1)}…`
+            : message.body;
+
+        const direct = room.type === ChatroomType.DIRECT;
+
+        await Promise.all(usernames
+            .map((username) => sendPush(this.config, username, {
+                title: direct ? message.sender_callsign : room.name,
+                body: direct ? text : `${message.sender_callsign}: ${text}`,
+                url: `/menu/chats/${room.id}`,
+                priority: PagingPriority.ROUTINE,
+                thread: room.id,
+            })));
     }
 
     /** The name CloudTAK <= 14.0 clients know a Chatroom by */

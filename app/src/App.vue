@@ -180,6 +180,8 @@ const sessionRemainingLabel = computed<string>(() => {
 async function showForegroundPush(message: PushNotificationMessage): Promise<void> {
     try {
         const url = typeof message.data.url === 'string' && message.data.url.startsWith('/') ? message.data.url : '';
+        // Chat messages are announced by the websocket while the app is open
+        if (url.startsWith('/menu/chats/')) return;
         if (url && await TAKNotification.existsByUrl(url)) return;
 
         await TAKNotification.create(

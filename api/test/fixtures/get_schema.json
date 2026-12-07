@@ -1874,6 +1874,11 @@
         "query": true,
         "res": true
     },
+    "PATCH /user/:username/session/:session": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
     "DELETE /user/:username/session/:session": {
         "body": false,
         "query": false,

@@ -1,7 +1,7 @@
 import Modeler from '@openaddresses/batch-generic';
 import type { GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { sql, eq, inArray } from 'drizzle-orm';
+import { sql, eq, and, ne, inArray, isNotNull } from 'drizzle-orm';
 import { ProfileSession } from '../schema.js';
 
 export default class ProfileSessionModel extends Modeler<typeof ProfileSession> {
@@ -28,6 +28,42 @@ export default class ProfileSessionModel extends Modeler<typeof ProfileSession> 
 
     async deleteMany(ids: string[]): Promise<void> {
         await this.pool.delete(this.generic).where(inArray(this.generic.id, ids));
+    }
+
+    /**
+     * Register the device of a session for push notifications - a device token belongs to one session
+     */
+    async setPush(id: string, token: string): Promise<void> {
+        await this.pool.transaction(async (tx) => {
+            await tx.update(this.generic)
+                .set({ push_token: null })
+                .where(and(eq(this.generic.push_token, token), ne(this.generic.id, id)));
+
+            await tx.update(this.generic)
+                .set({ push_token: token })
+                .where(eq(this.generic.id, id));
+        });
+    }
+
+    async clearPush(token: string): Promise<void> {
+        await this.pool.update(this.generic)
+            .set({ push_token: null })
+            .where(eq(this.generic.push_token, token));
+    }
+
+    /**
+     * Device tokens of the sessions of a user that can still be refreshed
+     */
+    async pushTokens(username: string): Promise<string[]> {
+        const sessions = await this.pool.select({ token: this.generic.push_token })
+            .from(this.generic)
+            .where(and(
+                eq(this.generic.username, username),
+                isNotNull(this.generic.push_token),
+                sql`${this.generic.refresh_expires} > Now()`,
+            ));
+
+        return sessions.map(session => session.token).filter((token): token is string => !!token);
     }
 
     async byRefresh(hash: string) {

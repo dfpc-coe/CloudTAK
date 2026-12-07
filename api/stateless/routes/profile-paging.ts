@@ -49,7 +49,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     await schema.post('/profile/paging', {
         name: 'Create Paging Source',
         group: 'ProfilePaging',
-        description: 'Create a new paging source. For SMS/Email a verification code is sent to the provided address/number. Push sources are device-managed and require no verification.',
+        description: 'Create a new paging source. A verification code is sent to the provided address/number.',
         body: Type.Object({
             type: Type.Enum(ProfilePaging_Type),
             value: Type.Optional(Type.String()),
@@ -58,22 +58,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-
-            if (req.body.type === ProfilePaging_Type.PUSH) {
-                // Push notifications are device-managed: the FCM token is stored in
-                // `value` and require no out-of-band code verification.
-                const paging = await config.models.ProfilePaging.generate({
-                    username: user.email,
-                    type: req.body.type,
-                    value: req.body.value || '',
-                    seed: await generateSecret(),
-                    verified: true,
-                    enabled: true,
-                });
-
-                res.json(paging);
-                return;
-            }
 
             if (!req.body.value) {
                 throw new Err(400, null, 'A value is required for this paging type');
@@ -148,32 +132,26 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             let updates: Record<string, unknown> = {};
 
             if (req.body.enabled !== undefined) {
-                if (req.body.enabled && !existing.verified && existing.type !== ProfilePaging_Type.PUSH) {
+                if (req.body.enabled && !existing.verified) {
                     throw new Err(400, null, 'Paging source must be verified before enabling');
                 }
                 updates.enabled = req.body.enabled;
             }
 
             if (req.body.value !== undefined && req.body.value !== existing.value) {
-                if (existing.type === ProfilePaging_Type.PUSH) {
-                    // FCM tokens are self-authenticating — updating the token
-                    // does not require re-verification.
-                    updates.value = req.body.value;
-                } else {
-                    // Re-prove ownership of the new address/number
-                    const seed = await generateSecret();
-                    const code = await generateCode(seed);
+                // Re-prove ownership of the new address/number
+                const seed = await generateSecret();
+                const code = await generateCode(seed);
 
-                    updates = {
-                        ...updates,
-                        value: req.body.value,
-                        seed,
-                        verified: false,
-                        enabled: false,
-                    };
+                updates = {
+                    ...updates,
+                    value: req.body.value,
+                    seed,
+                    verified: false,
+                    enabled: false,
+                };
 
-                    await sendCode(existing.type as ProfilePaging_Type, req.body.value, code);
-                }
+                await sendCode(existing.type as ProfilePaging_Type, req.body.value, code);
             }
 
             const paging = await config.models.ProfilePaging.commit(req.params.pagingid, updates);
@@ -203,10 +181,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (paging.username !== user.email) {
                 throw new Err(403, null, 'You do not own this paging source');
-            }
-
-            if (paging.type === ProfilePaging_Type.PUSH) {
-                throw new Err(400, null, 'Push sources are automatically verified');
             }
 
             if (paging.verified) {
@@ -243,10 +217,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (paging.username !== user.email) {
                 throw new Err(403, null, 'You do not own this paging source');
-            }
-
-            if (paging.type === ProfilePaging_Type.PUSH) {
-                throw new Err(400, null, 'Push sources are automatically verified');
             }
 
             if (paging.verified) {

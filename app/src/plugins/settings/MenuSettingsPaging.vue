@@ -234,29 +234,21 @@
                                 </div>
                                 <div class='flex-grow-1 text-truncate'>
                                     <div class='fw-bold text-truncate'>
-                                        {{ p.value || 'Registered Device' }}
+                                        {{ [p.os, p.device_type].filter(Boolean).join(' · ') || 'Registered Device' }}
                                     </div>
                                     <div class='text-secondary small'>
-                                        Registered {{ new Date(p.created).toLocaleString() }}
+                                        Logged in {{ new Date(p.created).toLocaleString() }}
                                     </div>
                                 </div>
-                                <label class='form-check form-switch m-0'>
-                                    <input
-                                        class='form-check-input'
-                                        type='checkbox'
-                                        :checked='p.enabled'
-                                        @change='togglePush(p)'
-                                    >
-                                </label>
-                                <TablerDelete
-                                    displaytype='icon'
-                                    @delete='deletePush(p)'
-                                />
+                                <span
+                                    v-if='p.id === sessionId'
+                                    class='badge bg-blue-lt flex-shrink-0'
+                                >This Device</span>
                             </div>
                         </StandardItem>
                         <PagingEmptyHint
                             v-if='!pushItems.length'
-                            label='No devices registered. Tap the + button to register this device.'
+                            label='No devices registered. Tap the + button to register this device. Logging out of a device stops its notifications.'
                         />
                     </div>
                 </section>
@@ -280,13 +272,14 @@ import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import PagingEmptyHint from './PagingEmptyHint.vue';
 import { server } from '../../std.ts';
 import { useDeviceStore } from '../../stores/device.ts';
-import { syncPushToken, forgetPushToken } from '../../base/push.ts';
+import { useAppStore } from '../../stores/app.ts';
+import { syncPushToken } from '../../base/push.ts';
+import type { paths } from '@cloudtak/api-types';
 import type { ProfilePaging, ProfilePagingList, ProfilePaging_Create } from '../../types.ts';
 import PagingModal from './PagingModal.vue';
 import {
     TablerIconButton,
     TablerRefreshButton,
-    TablerDelete,
     TablerAlert,
 } from '@tak-ps/vue-tabler';
 import {
@@ -298,12 +291,17 @@ import {
     IconAlertCircle,
 } from '@tabler/icons-vue';
 
+type Session = paths['/api/user/{:username}/session']['get']['responses']['200']['content']['application/json']['items'][0];
+
 const router = useRouter();
 const loading = ref<boolean>(true);
 const source = ref<ProfilePaging | { type: ProfilePaging_Create['type'] } | false>(false);
 const pushLoading = ref<boolean>(false);
 const pushErr = ref<Error | null>(null);
 const deviceStore = useDeviceStore();
+const appStore = useAppStore();
+const sessionId = ref<string | undefined>();
+const pushItems = ref<Session[]>([]);
 const paging = ref<ProfilePagingList>({
     total: 0,
     items: []
@@ -322,7 +320,6 @@ const pushDisabled = computed(() => !notificationConfig.value['notification::ena
 
 const smsItems = computed(() => paging.value.items.filter((p) => p.type === 'sms'));
 const emailItems = computed(() => paging.value.items.filter((p) => p.type === 'email'));
-const pushItems = computed(() => paging.value.items.filter((p) => p.type === 'push'));
 
 onMounted(async () => {
     await fetchConfig();
@@ -355,27 +352,23 @@ async function fetch(): Promise<void> {
     });
     if (error) throw new Error(error.message);
     paging.value = data;
+    await fetchPush();
     loading.value = false;
 }
 
-async function togglePush(device: ProfilePaging): Promise<void> {
-    const res = await server.PATCH('/api/profile/paging/{:pagingid}', {
-        params: { path: { ':pagingid': device.id } },
-        body: { enabled: !device.enabled }
-    });
-    if (res.error) throw new Error(res.error.message);
-    await fetch();
-}
+async function fetchPush(): Promise<void> {
+    const [username, session] = await Promise.all([appStore.getUsername(), appStore.getSessionId()]);
+    sessionId.value = session;
+    if (!username) return;
 
-async function deletePush(device: ProfilePaging): Promise<void> {
-    const res = await server.DELETE('/api/profile/paging/{:pagingid}', {
-        params: { path: { ':pagingid': device.id } }
+    const { data, error } = await server.GET('/api/user/{:username}/session', {
+        params: {
+            path: { ':username': username },
+            query: { limit: 100, page: 0, order: 'desc', sort: 'created' },
+        }
     });
-    if (res.error) throw new Error(res.error.message);
-    // If this was the current device's registration, forget it locally so it
-    // is not automatically re-created on the next launch.
-    await forgetPushToken(device.value);
-    await fetch();
+    if (error) throw new Error(error.message);
+    pushItems.value = data.items.filter((item) => item.push);
 }
 
 async function registerPush(): Promise<void> {

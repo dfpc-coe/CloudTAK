@@ -903,6 +903,7 @@ export const ProfileSession = pgTable('profile_sessions', {
     refresh_previous_hash: text(),
     refresh_expires: timestamp({ withTimezone: true, mode: 'string' }),
     last_refreshed: timestamp({ withTimezone: true, mode: 'string' }),
+    push_token: text().unique(),
 });
 
 export const ProfilePasskey = pgTable('profile_passkeys', {

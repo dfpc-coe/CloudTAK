@@ -262,6 +262,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 os: Type.String(),
                 user_agent: Type.String(),
                 active: Type.Boolean(),
+                push: Type.Boolean({ description: 'The device of this session receives push notifications' }),
             })),
         }),
     }, async (req, res) => {
@@ -294,7 +295,46 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     os: item.os,
                     user_agent: item.user_agent,
                     active: activeSessions.has(item.id),
+                    push: !!item.push_token,
                 })),
+            });
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.patch('/user/:username/session/:session', {
+        name: 'Update User Session',
+        group: 'User',
+        description: 'Update the login session making the request',
+        params: Type.Object({
+            username: Type.String(),
+            session: Type.String(),
+        }),
+        body: Type.Object({
+            push_token: Type.Union([
+                Type.String({ minLength: 1, maxLength: 4096 }),
+                Type.Null(),
+            ], { description: 'Firebase Cloud Messaging registration token of the device, which receives push notifications until the session ends' }),
+        }),
+        res: StandardResponse,
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+
+            if (req.params.username !== user.email || req.params.session !== user.session) {
+                throw new Err(403, null, 'A login session can only be updated by itself');
+            }
+
+            if (req.body.push_token === null) {
+                await config.models.ProfileSession.commit(user.session, { push_token: null });
+            } else {
+                await config.models.ProfileSession.setPush(user.session, req.body.push_token);
+            }
+
+            res.json({
+                status: 200,
+                message: 'Session Updated',
             });
         } catch (err) {
             Err.respond(err, res);
