@@ -146,6 +146,8 @@ export default class Atlas {
 
         if (!this.initialized) return;
 
+        this.conn.wake();
+
         try {
             const flushed = await this.db.flushDeferred();
             if (flushed) console.log(`Persisted ${flushed} feature(s) received while backgrounded`);

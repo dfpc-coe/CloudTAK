@@ -19,6 +19,11 @@ const RECONNECT_BACKOFF_STEP_MS = 5000;
 const RECONNECT_BACKOFF_MAX_MS = 30000;
 // Mobile devices flap between interfaces on resume - coalesce the burst
 const SYNC_TRIGGER_DEBOUNCE_MS = 1000;
+// The server sends a status message every 5s - a longer silence means the
+// socket is dead or the worker was frozen in the background
+const STALL_TIMEOUT_MS = 30000;
+const STALL_CHECK_INTERVAL_MS = 10000;
+const WAKE_FAST_RECONNECT_MS = 10000;
 
 export default class AtlasConnection {
     atlas: Atlas;
@@ -40,6 +45,9 @@ export default class AtlasConnection {
     version: string;
 
     private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    private stallTimer: ReturnType<typeof setInterval> | undefined;
+    private lastMessageAt: number;
+    private wokeAt: number;
 
     private connection: string | undefined;
     private syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,6 +67,9 @@ export default class AtlasConnection {
         this.version = version;
 
         this.reconnectTimer = undefined;
+        this.stallTimer = undefined;
+        this.lastMessageAt = 0;
+        this.wokeAt = 0;
 
         this.isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
         this.connection = undefined;
@@ -86,6 +97,25 @@ export default class AtlasConnection {
         }
 
         this.triggerSync('network');
+    }
+
+    /**
+     * The app returned to the foreground. A socket that sat frozen holds a
+     * backlog of outdated messages and one the OS closed is still waiting on
+     * its backoff - replace either immediately.
+     */
+    wake(): void {
+        this.wokeAt = Date.now();
+
+        if (!this.connection || this.isDestroyed || this.authFailure) return;
+
+        if (this.reconnectTimer !== undefined || this.isStalled()) {
+            this.connect(this.connection);
+        }
+    }
+
+    private isStalled(): boolean {
+        return this.isOpen && Date.now() - this.lastMessageAt > STALL_TIMEOUT_MS;
     }
 
     /**
@@ -143,6 +173,8 @@ export default class AtlasConnection {
         this.authFailure = false;
         this.connection = connection;
         this.clearReconnectTimer();
+        this.clearStallTimer();
+        this.isOpen = false;
 
         const url = stdurl('/api');
         url.searchParams.set('format', 'geojson');
@@ -172,6 +204,8 @@ export default class AtlasConnection {
 
             opened = true;
             this.reconnectAttempts = 0;
+            this.lastMessageAt = Date.now();
+            this.startStallTimer(connection);
 
             this.atlas.postMessage({ type: WorkerMessageType.Connection_Open });
             this.isOpen = true;
@@ -200,6 +234,7 @@ export default class AtlasConnection {
 
             this.atlas.postMessage({ type: WorkerMessageType.Connection_Close });
             this.isOpen = false;
+            this.clearStallTimer();
 
             if (this.isDestroyed || this.authFailure) return;
 
@@ -207,6 +242,18 @@ export default class AtlasConnection {
         });
 
         ws.addEventListener('message', async (msg) => {
+            if (ws !== this.ws) return;
+
+            // Everything queued behind a stall is out of date - drop it and
+            // pick up the live stream on a new socket
+            if (this.isStalled()) {
+                console.warn('WebSocket stalled, reconnecting');
+                this.connect(connection);
+                return;
+            }
+
+            this.lastMessageAt = Date.now();
+
             try {
             const body = JSON.parse(msg.data) as {
                 type: string;
@@ -495,8 +542,11 @@ export default class AtlasConnection {
             return;
         }
 
+        // The OS closed the socket while the app was in the background
+        const woke = opened && this.reconnectAttempts === 0 && Date.now() - this.wokeAt < WAKE_FAST_RECONNECT_MS;
+
         this.reconnectAttempts++;
-        const delay = Math.min(this.reconnectAttempts * RECONNECT_BACKOFF_STEP_MS, RECONNECT_BACKOFF_MAX_MS);
+        const delay = woke ? 0 : Math.min(this.reconnectAttempts * RECONNECT_BACKOFF_STEP_MS, RECONNECT_BACKOFF_MAX_MS);
 
         this.clearReconnectTimer();
         this.reconnectTimer = setTimeout(() => {
@@ -552,6 +602,24 @@ export default class AtlasConnection {
         });
     }
 
+    private startStallTimer(connection: string): void {
+        this.clearStallTimer();
+
+        this.stallTimer = setInterval(() => {
+            if (this.isDestroyed || this.authFailure || !this.isStalled()) return;
+
+            console.warn('WebSocket stalled, reconnecting');
+            this.connect(connection);
+        }, STALL_CHECK_INTERVAL_MS);
+    }
+
+    private clearStallTimer(): void {
+        if (this.stallTimer !== undefined) {
+            clearInterval(this.stallTimer);
+            this.stallTimer = undefined;
+        }
+    }
+
     private clearReconnectTimer(): void {
         if (this.reconnectTimer !== undefined) {
             clearTimeout(this.reconnectTimer);
@@ -563,6 +631,7 @@ export default class AtlasConnection {
         this.isDestroyed = true;
 
         this.clearReconnectTimer();
+        this.clearStallTimer();
         this.clearSyncTimer();
 
         if (this.ws) {

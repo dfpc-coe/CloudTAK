@@ -130,3 +130,110 @@ describe('AtlasConnection sync trigger', () => {
         expect(triggers(posted)).toEqual([]);
     });
 });
+
+describe('AtlasConnection stall recovery', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        FakeSocket.instances = [];
+        vi.stubGlobal('WebSocket', Object.assign(FakeSocket, { OPEN: 1 }));
+        vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200 })));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    const status = { data: JSON.stringify({ type: 'connected' }) };
+
+    it('keeps a socket that receives messages', () => {
+        const { atlas } = fakeAtlas();
+        const conn = new AtlasConnection(atlas);
+        conn.connect('user@example.com');
+        FakeSocket.instances[0].open();
+
+        for (let i = 0; i < 20; i++) {
+            vi.advanceTimersByTime(5000);
+            FakeSocket.instances[0].emit('message', status);
+        }
+
+        expect(FakeSocket.instances).toHaveLength(1);
+        conn.destroy();
+    });
+
+    it('replaces a socket that has gone silent', () => {
+        const { atlas } = fakeAtlas();
+        const conn = new AtlasConnection(atlas);
+        conn.connect('user@example.com');
+        FakeSocket.instances[0].open();
+
+        vi.advanceTimersByTime(40000);
+
+        expect(FakeSocket.instances).toHaveLength(2);
+        expect(FakeSocket.instances[0].readyState).toBe(3);
+
+        // No pile-up while the replacement is still connecting
+        vi.advanceTimersByTime(40000);
+        expect(FakeSocket.instances).toHaveLength(2);
+        conn.destroy();
+    });
+
+    it('drops the backlog of a frozen socket instead of processing it', () => {
+        const { atlas } = fakeAtlas();
+        atlas.db = { add: vi.fn(async () => undefined) } as unknown as Atlas['db'];
+        const conn = new AtlasConnection(atlas);
+        conn.connect('user@example.com');
+        FakeSocket.instances[0].open();
+
+        // A frozen worker runs no timers - only the clock moves
+        vi.setSystemTime(Date.now() + 600000);
+
+        const cot = { data: JSON.stringify({ type: 'cot', data: { id: 'a', properties: { type: 'a-f-G' } } }) };
+        FakeSocket.instances[0].emit('message', cot);
+        FakeSocket.instances[0].emit('message', cot);
+
+        expect(atlas.db.add).not.toHaveBeenCalled();
+        expect(FakeSocket.instances).toHaveLength(2);
+        conn.destroy();
+    });
+
+    it('replaces a frozen socket on wake', () => {
+        const { atlas } = fakeAtlas();
+        const conn = new AtlasConnection(atlas);
+        conn.connect('user@example.com');
+        FakeSocket.instances[0].open();
+
+        vi.setSystemTime(Date.now() + 600000);
+        conn.wake();
+
+        expect(FakeSocket.instances).toHaveLength(2);
+        conn.destroy();
+    });
+
+    it('leaves a live socket alone on wake', () => {
+        const { atlas } = fakeAtlas();
+        const conn = new AtlasConnection(atlas);
+        conn.connect('user@example.com');
+        FakeSocket.instances[0].open();
+
+        vi.advanceTimersByTime(5000);
+        conn.wake();
+
+        expect(FakeSocket.instances).toHaveLength(1);
+        conn.destroy();
+    });
+
+    it('reconnects without backoff when the socket closes right after wake', async () => {
+        const { atlas } = fakeAtlas();
+        const conn = new AtlasConnection(atlas);
+        conn.connect('user@example.com');
+        FakeSocket.instances[0].open();
+
+        conn.wake();
+        FakeSocket.instances[0].close();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(FakeSocket.instances).toHaveLength(2);
+        conn.destroy();
+    });
+});
