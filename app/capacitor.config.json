@@ -45,7 +45,7 @@
         },
         "CapacitorUpdater": {
             "appId": "io.cloudtak.app",
-            "version": "14.12.0",
+            "version": "14.12.1",
             "autoUpdate": "atBackground"
         }
     }
