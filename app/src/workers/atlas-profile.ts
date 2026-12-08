@@ -28,6 +28,8 @@ export type ProfileLocationState = {
     charging?: boolean | null
 }
 
+export type SelfSensor = NonNullable<Feature['properties']['sensor']>;
+
 export default class AtlasProfile {
     atlas: Atlas;
 
@@ -38,6 +40,7 @@ export default class AtlasProfile {
 
     location: ProfileLocationState;
     video?: { url: string };
+    sensor?: SelfSensor;
 
     server: Server | null;
 
@@ -537,9 +540,21 @@ export default class AtlasProfile {
     }
 
     /** Advertise, or with null withdraw, a live video stream on the user's own position */
-    async setVideo(video: { url: string } | null): Promise<void> {
+    async setVideo(video: { url: string } | null, sensor?: SelfSensor): Promise<void> {
         this.video = video ? { url: video.url } : undefined;
+        this.sensor = video && sensor ? { ...sensor } : undefined;
 
+        await this.refreshSelf();
+    }
+
+    /** Field of view of the camera behind the advertised stream */
+    async setSensor(sensor: SelfSensor | null): Promise<void> {
+        this.sensor = this.video && sensor ? { ...sensor } : undefined;
+
+        await this.refreshSelf();
+    }
+
+    private async refreshSelf(): Promise<void> {
         if (this.username && this.server && !this.atlas.broadcastStandby) {
             await this.CoT(...this.selfArgs());
         }
@@ -606,6 +621,7 @@ export default class AtlasProfile {
                 hae,
                 ...(accuracy !== undefined && { ce: accuracy }),
                 ...(this.video && { video: { ...this.video } }),
+                ...(this.sensor && { sensor: { ...this.sensor } }),
                 // TAK status battery is a stringified percentage
                 ...(typeof this.location.battery === 'number' && {
                     status: { battery: String(this.location.battery) }

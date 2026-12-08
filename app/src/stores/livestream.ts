@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { server } from '../std.ts';
 import ProfileConfig from '../base/profile.ts';
 import WhipPublisher from '../components/util/video/WhipPublisher.ts';
 import type { WhipPublisherState } from '../components/util/video/WhipPublisher.ts';
+import { cameraSensor, headingDelta } from '../components/util/video/sensor.ts';
+import type { CameraSensor } from '../components/util/video/sensor.ts';
 import { populateProtocolUrl, shareUrl, splitCredentials, whipUrl } from '../components/util/video/protocol.ts';
 import { useMapStore } from './map.ts';
 import { useDeviceStore } from './device.ts';
@@ -18,6 +20,9 @@ const LEASE_DURATION = 12 * 60 * 60;
 
 // How long a camera may stay muted after a return to the foreground before it is reopened
 const RESUME_MUTED_GRACE = 3000;
+
+const SENSOR_MIN_INTERVAL = 250;
+const SENSOR_MIN_DELTA = 2;
 
 function videoConstraints(facing: LivestreamFacing): MediaTrackConstraints {
     return {
@@ -53,6 +58,9 @@ export const useLivestreamStore = defineStore('livestream', () => {
     let backgrounded = false;
     let removeBackgroundListener: (() => void) | undefined;
     let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+    let stopHeadingWatch: (() => void) | undefined;
+    let sensor: CameraSensor | undefined;
+    let sensorSent = 0;
 
     const supported = computed(() => WhipPublisher.isSupported());
     const active = computed(() => state.value !== 'idle');
@@ -102,6 +110,34 @@ export const useLivestreamStore = defineStore('livestream', () => {
                 console.error('Failed to reopen the camera after resume', err);
             });
         }, RESUME_MUTED_GRACE);
+    }
+
+    function currentSensor(): CameraSensor | undefined {
+        const heading = useMapStore().deviceHeading;
+        const [track] = stream.value?.getVideoTracks() ?? [];
+        if (heading === null || !track) return undefined;
+
+        return cameraSensor(heading, facing.value, track.getSettings());
+    }
+
+    function publishSensor(force = false): void {
+        if (!url.value || !active.value) return;
+
+        const next = currentSensor();
+
+        if (!force && next && sensor) {
+            if (Date.now() - sensorSent < SENSOR_MIN_INTERVAL) return;
+            if (headingDelta(next.azimuth ?? 0, sensor.azimuth ?? 0) < SENSOR_MIN_DELTA && next.fov === sensor.fov) return;
+        } else if (!next && !sensor) {
+            return;
+        }
+
+        sensor = next;
+        sensorSent = Date.now();
+
+        useMapStore().worker.profile.setSensor(next ?? null).catch((err) => {
+            console.warn('Failed to update the camera field of view', err);
+        });
     }
 
     async function removeLease(id: number): Promise<void> {
@@ -188,7 +224,13 @@ export const useLivestreamStore = defineStore('livestream', () => {
             state.value = 'connecting';
             started.value = Date.now();
 
-            if (url.value) await mapStore.worker.profile.setVideo({ url: url.value });
+            if (url.value) {
+                sensor = currentSensor();
+                sensorSent = Date.now();
+                await mapStore.worker.profile.setVideo({ url: url.value }, sensor);
+
+                stopHeadingWatch = watch(() => mapStore.deviceHeading, () => publishSensor());
+            }
 
             await KeepAwake.keepAwake().catch((err) => {
                 console.warn('Failed to keep the screen awake while streaming', err);
@@ -220,6 +262,10 @@ export const useLivestreamStore = defineStore('livestream', () => {
 
         publisher?.close();
         publisher = undefined;
+
+        stopHeadingWatch?.();
+        stopHeadingWatch = undefined;
+        sensor = undefined;
 
         removeBackgroundListener?.();
         removeBackgroundListener = undefined;
@@ -272,6 +318,8 @@ export const useLivestreamStore = defineStore('livestream', () => {
             watchTrack(track);
 
             await publisher?.replaceTrack(track);
+
+            publishSensor(true);
         } catch (err) {
             await stop(err instanceof Error ? err.message : String(err));
             throw err;
