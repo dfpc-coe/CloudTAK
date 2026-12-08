@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.12.1 - 2026-12-08
+
+- :bug: Keyboard would occasionally cover content after Cap9 upgrade
+
 ### v14.12.0 - 2026-12-07
 
 - :tada: Send a push notification to a user's mobile devices when they receive a Chat message, unless they have muted the Chatroom
