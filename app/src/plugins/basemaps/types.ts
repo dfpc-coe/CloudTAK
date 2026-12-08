@@ -159,11 +159,11 @@ export const BasemapTypeConfig: Record<BasemapSourceType, {
         },
     },
     tilejson: {
-        label: 'TileJSON / WMTS Import',
-        description: 'Fetch defaults from a TileJSON or WMTS capabilities URL.',
+        label: 'TileJSON / StyleJSON / WMTS Import',
+        description: 'Fetch defaults from a TileJSON, MapLibre StyleJSON or WMTS capabilities URL.',
         icon: IconFileImport,
-        urlLabel: 'TileJSON or WMTS Capabilities URL',
-        urlDescription: 'Provide a TileJSON document or WMTS GetCapabilities URL to prefill the basemap form. Add ?layer=<identifier> to a WMTS URL to pick a layer.',
+        urlLabel: 'TileJSON, StyleJSON or WMTS Capabilities URL',
+        urlDescription: 'Provide a TileJSON document, MapLibre StyleJSON document or WMTS GetCapabilities URL to prefill the basemap form. A StyleJSON imports the layers and sprite of its vector source. Add ?layer=<identifier> to a WMTS URL to pick a layer.',
         urlPlaceholder: 'https://example.com/tilejson.json',
         urlTokens: [],
         defaults: {

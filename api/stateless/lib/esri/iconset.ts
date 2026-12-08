@@ -68,7 +68,8 @@ async function spriteData(sprite: SpriteImage, load?: SpriteLoader): Promise<{ f
 
 /**
  * Move the images an esri-dump style lists in `metadata["esri:sprites"]` into an Iconset,
- * pointing the style's `icon-image` & `fill-pattern` at the resulting `<iconset uid>:<icon name>` ids
+ * pointing the style's `icon-image` & `fill-pattern` at the resulting `<iconset uid>:<icon name>` ids,
+ * and lift `metadata["esri:warnings"]` out of the style
  */
 export async function esriIconset(
     style: Static<typeof BasemapStyle>,
@@ -80,16 +81,15 @@ export async function esriIconset(
 ): Promise<{
     style: Static<typeof BasemapStyle>;
     iconset?: Static<typeof BasemapImportIconset>;
+    warnings: string[];
 }> {
-    const { 'esri:sprites': listed, ...metadata } = style.metadata ?? {};
+    const { 'esri:sprites': listed, 'esri:warnings': warned, ...metadata } = style.metadata ?? {};
     const sprites = Array.isArray(listed) ? listed.filter(isSprite) : [];
-
-    if (!sprites.length) return { style };
+    const warnings: string[] = Array.isArray(warned) ? warned.filter(warning => typeof warning === 'string') : [];
 
     const uid = opts.uid ?? randomUUID();
     const icons: Array<Static<typeof BasemapImportIcon>> = [];
     const names = new Map<string, string>();
-    const warnings = Array.isArray(metadata['esri:warnings']) ? [...metadata['esri:warnings']] : [];
 
     await Promise.all(sprites.map(async (sprite) => {
         try {
@@ -109,8 +109,6 @@ export async function esriIconset(
             warnings.push(`Image ${sprite.id} could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
         }
     }));
-
-    if (warnings.length) metadata['esri:warnings'] = warnings;
 
     icons.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -142,5 +140,6 @@ export async function esriIconset(
                     icons,
                 }
             : undefined,
+        warnings: [...new Set(warnings)],
     };
 }

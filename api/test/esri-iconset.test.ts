@@ -12,7 +12,7 @@ async function png(width: number, height: number): Promise<Buffer> {
     }).png().toBuffer();
 }
 
-test('esriIconset - style without images is untouched', async () => {
+test('esriIconset - style without images keeps its layers', async () => {
     const style = StyleJSON({
         name: 'Roads',
         geometryType: 'esriGeometryPolyline',
@@ -24,7 +24,8 @@ test('esriIconset - style without images is untouched', async () => {
     const res = await esriIconset(style, { name: 'Roads' });
 
     assert.equal(res.iconset, undefined);
-    assert.deepEqual(res.style, style);
+    assert.deepEqual(res.warnings, []);
+    assert.deepEqual(res.style.layers, style.layers);
 });
 
 test('esriIconset - picture & generated markers become icons', async () => {
@@ -126,7 +127,8 @@ test('esriIconset - images that fail to load are dropped with a warning', async 
 
     assert.equal(res.iconset, undefined);
     assert.equal(res.style.metadata?.['esri:sprites'], undefined);
-    assert.deepEqual(res.style.metadata?.['esri:warnings'], [
+    assert.equal(res.style.metadata?.['esri:warnings'], undefined);
+    assert.deepEqual(res.warnings, [
         `Image ${(style.metadata!['esri:sprites'] as Array<{ id: string }>)[0].id} could not be loaded: HTTP 404`,
     ]);
 });

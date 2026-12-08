@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
+import Sharp from 'sharp';
 import Flight from './flight.js';
 import { BasemapProtocol } from '../stateless/lib/interface-basemap.js';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
@@ -122,6 +123,66 @@ test('start upstream basemap import server', async () => {
         if (req.method === 'GET' && req.url === '/index.html') {
             res.writeHead(200, { 'content-type': 'text/html' });
             res.end('<!DOCTYPE html><html><body>Not a tile service</body></html>');
+            return;
+        }
+
+        if (req.method === 'GET' && req.url === '/style/topo.json?api=key') {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({
+                version: 8,
+                name: 'Topographic',
+                sprite: `${upstreamOrigin}/style/sprite`,
+                glyphs: 'https://fonts.example.com/{fontstack}/{range}.pbf',
+                sources: {
+                    topo: { type: 'vector', url: '../tiles/topo.json?api=key' },
+                    hillshade: { type: 'raster', tiles: ['https://tiles.example.com/hillshade/{z}/{x}/{y}.png'] },
+                },
+                layers: [
+                    { id: 'bg', type: 'background', paint: { 'background-color': '#fff' } },
+                    { id: 'shade', type: 'raster', source: 'hillshade' },
+                    { id: 'water', type: 'fill', source: 'topo', 'source-layer': 'water', paint: { 'fill-color': '#00f' } },
+                    {
+                        id: 'poi',
+                        type: 'symbol',
+                        source: 'topo',
+                        'source-layer': 'poi',
+                        layout: { 'icon-image': 'hut', 'text-field': '{name}', 'text-font': ['Noto Sans Regular'] },
+                    },
+                ],
+            }));
+            return;
+        }
+
+        if (req.method === 'GET' && req.url === '/tiles/topo.json?api=key') {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({
+                name: 'topo-tiles',
+                attribution: 'Style Attribution',
+                minzoom: 0,
+                maxzoom: 15,
+                vector_layers: [{ id: 'water', fields: {} }, { id: 'poi', fields: { name: 'String' } }],
+                tiles: ['topo/{z}/{x}/{y}.pbf?api=key'],
+            }));
+            return;
+        }
+
+        if (req.method === 'GET' && req.url === '/style/sprite.json') {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({
+                hut: { x: 0, y: 0, width: 8, height: 8, pixelRatio: 1 },
+                peak: { x: 8, y: 0, width: 8, height: 8, pixelRatio: 1 },
+            }));
+            return;
+        }
+
+        if (req.method === 'GET' && req.url === '/style/sprite.png') {
+            void Sharp({ create: { width: 16, height: 8, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } } })
+                .png()
+                .toBuffer()
+                .then((png) => {
+                    res.writeHead(200, { 'content-type': 'image/png' });
+                    res.end(png);
+                });
             return;
         }
 
@@ -323,6 +384,45 @@ test('PUT: api/basemap - malformed JSON URL returns 400', async () => {
 
     assert.equal(res.status, 400);
     assert.equal(res.body.message, 'URL did not return a valid TileJSON document');
+});
+
+test('PUT: api/basemap - import MapLibre StyleJSON URL', async () => {
+    try {
+        const res = await flight.fetch('/api/basemap', {
+            method: 'PUT',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            headers: {
+                'Content-Type': 'text/plain',
+            },
+            body: `${upstreamOrigin}/style/topo.json?api=key`,
+        }, true);
+
+        assert.equal(res.body.name, 'Topographic');
+        assert.equal(res.body.type, 'vector');
+        assert.equal(res.body.format, 'mvt');
+        assert.equal(res.body.attribution, 'Style Attribution');
+        assert.equal(res.body.maxzoom, 15);
+        assert.deepEqual(res.body.tiles, [`${upstreamOrigin}/tiles/topo/{$z}/{$x}/{$y}.pbf?api=key`]);
+        assert.equal(res.body.vector_layers.length, 2);
+
+        assert.deepEqual(res.body.style.layers.map((l: { id: string }) => l.id), ['bg', 'water', 'poi']);
+        assert.equal(res.body.warnings.length, 1);
+        assert.equal(res.body.style.metadata, undefined);
+
+        const uid = res.body.iconset.uid;
+        assert.deepEqual(res.body.iconset.icons.map((i: { name: string }) => i.name), ['hut']);
+        assert.deepEqual(res.body.style.layers[2].layout, {
+            'icon-image': `${uid}:hut`,
+            'text-field': '{name}',
+            'text-font': ['Open Sans Bold'],
+        });
+
+        BasemapProtocol.isValidStyle('vector', res.body.style.layers.filter((l: { type: string }) => l.type !== 'background'));
+    } catch (err) {
+        assert.ifError(err);
+    }
 });
 
 test('PUT: api/basemap - import basemap from multipart TAK XML', async () => {

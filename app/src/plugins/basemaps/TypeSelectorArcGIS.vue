@@ -41,15 +41,6 @@
             </template>
         </template>
         <template v-else>
-            <TablerInlineAlert
-                v-for='warning in warnings'
-                :key='warning'
-                severity='warning'
-                title='Style Partially Imported'
-                :description='warning'
-                :dismissable='true'
-                @close='warnings = warnings.filter((w) => w !== warning)'
-            />
             <TypeSelectorBase
                 v-model:editing='editing'
                 v-model:scope='scope'
@@ -87,9 +78,9 @@ import { computed, ref } from 'vue';
 import TypeSelectorBase from './TypeSelectorBase.vue';
 import TypeSelectorSelected from './TypeSelectorSelected.vue';
 import { BasemapTypeConfig } from './types.ts';
-import { fromImport, importBasemap, importWarnings, isImported } from './modes.ts';
+import { fromImport, importBasemap, isImported } from './modes.ts';
 import type { BasemapImported, BasemapErrors, BasemapScope } from './modes.ts';
-import { TablerButton, TablerInlineAlert, TablerInput, TablerLoading } from '@tak-ps/vue-tabler';
+import { TablerButton, TablerInput, TablerLoading } from '@tak-ps/vue-tabler';
 import type { BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from './types.ts';
 
 const editing = defineModel<EditingBasemap>('editing', { required: true });
@@ -112,7 +103,6 @@ const emit = defineEmits<{
 const config = BasemapTypeConfig[props.type];
 const url = ref('');
 const loading = ref(false);
-const warnings = ref<string[]>([]);
 
 const showImportPrompt = computed(() => !isImported(editing.value, props.basemapId));
 
@@ -120,7 +110,6 @@ async function fetchMetadata(): Promise<void> {
     loading.value = true;
     try {
         const data = await importBasemap({ type: props.type, url: url.value });
-        warnings.value = importWarnings(data);
         emit('imported', fromImport(data, props.type));
     } finally {
         loading.value = false;
