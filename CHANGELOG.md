@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.13.1 - 2026-12-08
+
+- :bug: Allow Octet-Stream tiles in PMTiles Task
+
 ### v14.13.0 - 2026-12-08
 
 - :tada: Introduce Core Event retention policy - closed Events are removed a configurable number of days after they end, open Events are never removed

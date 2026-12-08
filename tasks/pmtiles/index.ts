@@ -101,7 +101,15 @@ await schema.load(
 );
 
 export const handler = serverless(app, {
-    binary: ['application/x-protobuf', 'application/vnd.mapbox-vector-tile', 'image/png', 'image/jpeg', 'image/webp'],
+    binary: [
+        'image/*',
+        'application/x-protobuf',
+        'application/vnd.mapbox-vector-tile',
+        'application/x-pbf',
+        'application/pbf',
+        'application/octet-stream',
+        'binary/octet-stream',
+    ],
 });
 
 const startServer = async () => {
