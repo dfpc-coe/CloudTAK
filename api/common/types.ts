@@ -952,6 +952,9 @@ export const OptionalTileJSON = Type.Composite([
     Type.Object({
         style: Type.Optional(BasemapStyle),
         iconset: Type.Optional(BasemapImportIconset),
+        warnings: Type.Optional(Type.Array(Type.String(), {
+            description: 'Parts of the upstream styling that could not be imported',
+        })),
     }),
 ]);
 

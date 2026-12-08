@@ -53,20 +53,31 @@
                 :is-system-admin='isSystemAdmin'
                 @select='selectMode'
             />
-            <component
-                :is='activeMode.component'
-                v-else
-                v-model:editing='editing'
-                v-model:scope='scope'
-                v-model:warn-sharing='warnSharing'
-                :type='mode'
-                :basemap-id='basemap.id'
-                :vector-layers='vectorLayers'
-                :errors='errors'
-                :is-system-admin='isSystemAdmin'
-                @change-type='resetMode'
-                @imported='applyImport'
-            />
+            <template v-else>
+                <TablerInlineAlert
+                    v-for='warning in warnings'
+                    :key='warning'
+                    class='mb-2'
+                    severity='warning'
+                    title='Style Partially Imported'
+                    :description='warning'
+                    :dismissable='true'
+                    @close='warnings = warnings.filter((w) => w !== warning)'
+                />
+                <component
+                    :is='activeMode.component'
+                    v-model:editing='editing'
+                    v-model:scope='scope'
+                    v-model:warn-sharing='warnSharing'
+                    :type='mode'
+                    :basemap-id='basemap.id'
+                    :vector-layers='vectorLayers'
+                    :errors='errors'
+                    :is-system-admin='isSystemAdmin'
+                    @change-type='resetMode'
+                    @imported='applyImport'
+                />
+            </template>
         </div>
 
         <div
@@ -122,6 +133,7 @@ import {
     TablerButton,
     TablerDelete,
     TablerLoading,
+    TablerInlineAlert,
     TablerIconButton,
 } from '@tak-ps/vue-tabler';
 
@@ -141,6 +153,7 @@ const errors = ref<BasemapErrors>({ name: '', url: '' });
 
 const mode = ref<BasemapSourceType | null>(null);
 const vectorLayers = ref<VectorLayerDescriptor[]>([]);
+const warnings = ref<string[]>([]);
 const editing = ref<EditingBasemap>(blankEditing());
 
 const activeMode = computed(() => mode.value ? BasemapModes[mode.value] : null);
@@ -174,18 +187,21 @@ async function download(): Promise<void> {
 function selectMode(type: BasemapSourceType): void {
     mode.value = type;
     vectorLayers.value = [];
+    warnings.value = [];
     editing.value = beginMode(type, editing.value);
 }
 
 function resetMode(): void {
     mode.value = null;
     vectorLayers.value = [];
+    warnings.value = [];
 }
 
 function applyImport(imported: BasemapImported): void {
     editing.value = imported.editing;
     vectorLayers.value = imported.vectorLayers;
     mode.value = imported.mode;
+    warnings.value = imported.warnings;
 }
 
 async function fetchBasemap(basemapId: number): Promise<void> {

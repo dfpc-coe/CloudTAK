@@ -539,6 +539,7 @@ class EsriProxyLayer {
     async style(name: string): Promise<{
         style: Static<typeof BasemapStyle>;
         iconset?: Static<typeof BasemapImportIconset>;
+        warnings: string[];
     }> {
         const esri = await this.#dump();
 

@@ -27,14 +27,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         name: 'Import Basemaps',
         group: 'BaseMap',
         description: `
-            If the Content-Type is text/plain, then assume the body contains a TileJSON URL
+            If the Content-Type is text/plain, then assume the body contains a TileJSON, WMTS Capabilities or MapLibre StyleJSON URL
             If the Content-Type is application/json, then assume the body contains a URL import request
             Alternatively, if the Content-Type is a MultiPart upload, assume the input is a TAK XML document
 
             Both return as many BaseMap fields as possible to use in the creation of a new BaseMap
 
+            A StyleJSON URL resolves the vector source its layers draw from, returning those layers as the "style"
+
             When the upstream source styles features with images, they are returned as an unsaved "iconset"
             whose icons the returned style references as <iconset uid>:<icon name>
+
+            Parts of the upstream styling that could not be imported are listed in "warnings"
         `,
         body: {
             'text/plain': Type.String(),

@@ -4,7 +4,6 @@ import {
     beginMode,
     blankEditing,
     fromImport,
-    importWarnings,
     resolveMode,
     toBasemapBody,
     toBasemapCreateBody,
@@ -77,32 +76,8 @@ describe('fromImport', () => {
         expect(fromImport(data).mode).toBe('mapserver');
         expect(fromImport(data, 'imageserver').mode).toBe('imageserver');
         expect(fromImport(data).vectorLayers).toEqual([{ id: 'roads' }]);
-    });
-});
-
-describe('importWarnings', () => {
-    it('returns the distinct warnings of an imported style document', () => {
-        const warnings = importWarnings({
-            name: 'Gauges',
-            style: {
-                version: 8,
-                sources: { esri: { type: 'vector' } },
-                layers: [],
-                metadata: {
-                    'esri:warnings': ['Unsupported symbol type CIMSymbolReference', 'Unsupported symbol type CIMSymbolReference', 'Label class 0 was skipped: Unexpected "="', 5],
-                },
-            },
-        } as BasemapImport);
-
-        expect(warnings).toEqual(['Unsupported symbol type CIMSymbolReference', 'Label class 0 was skipped: Unexpected "="']);
-    });
-
-    it('returns nothing without a style document or warnings', () => {
-        expect(importWarnings({ name: 'Raster' } as BasemapImport)).toEqual([]);
-        expect(importWarnings({
-            name: 'Clean',
-            style: { version: 8, sources: {}, layers: [] },
-        } as BasemapImport)).toEqual([]);
+        expect(fromImport(data).warnings).toEqual([]);
+        expect(fromImport({ ...data, warnings: ['Unsupported symbol'] }).warnings).toEqual(['Unsupported symbol']);
     });
 });
 

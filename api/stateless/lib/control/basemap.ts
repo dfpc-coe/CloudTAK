@@ -15,6 +15,8 @@ import { fromProtocol } from '../factory-basemap.js';
 import { EsriBase, EsriProxyLayer } from '../esri.js';
 import { isWMTSCapabilities, isWMSCapabilities, parseWMTSCapabilities } from '../wmts.js';
 import { isEsriLayerURL } from '../tilejson.js';
+import { isStyleJSON, importStyleJSON, resolveURL } from '../stylejson.js';
+import type { StyleDocument } from '../stylejson.js';
 import Sprites from '../sprites.js';
 import * as Default from '../constants.js';
 
@@ -26,7 +28,9 @@ export default class BasemapControl {
     }
 
     #format(value: string): string {
-        return value === 'jpg' ? 'jpeg' : value;
+        if (value === 'jpg') return 'jpeg';
+        if (value === 'pbf') return 'mvt';
+        return value;
     }
 
     augment<T extends BasemapListRow>(basemap: T) {
@@ -235,15 +239,11 @@ export default class BasemapControl {
         return imported;
     }
 
-    /** Extract Basemap fields from an ArcGIS service, WMTS capabilities or TileJSON URL */
+    /** Extract Basemap fields from an ArcGIS service, WMTS capabilities, StyleJSON or TileJSON URL */
     async import(
         rawURL: string,
         auth?: Static<typeof BasemapImportAuth>,
     ): Promise<Static<typeof OptionalTileJSON>> {
-        const imported: Static<typeof OptionalTileJSON> = {
-            type: Basemap_Type.RASTER,
-        };
-
         // Strip quotes from URL if present (can happen when URL is passed as JSON string)
         const cleanURL = String(rawURL).replace(/^"|"$/g, '').replace(/^'|'$/g, '');
 
@@ -301,7 +301,72 @@ export default class BasemapControl {
             throw new Err(400, null, 'URL returned XML instead of TileJSON - only TileJSON and WMTS capabilities documents are supported');
         }
 
-        let tjbody: {
+        let tjbody: unknown;
+        try {
+            tjbody = JSON.parse(tjtext);
+        } catch (err) {
+            throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'URL did not return a valid TileJSON document');
+        }
+
+        if (isStyleJSON(tjbody)) return await this.#importStyle(tjbody, url);
+
+        return this.#tilejson(tjbody, url);
+    }
+
+    /** Extract Basemap fields from a MapLibre Style document and the vector source it draws from */
+    async #importStyle(doc: StyleDocument, url: URL): Promise<Static<typeof OptionalTileJSON>> {
+        const load = async (target: string): Promise<Buffer> => {
+            const res = await safeFetch(target, {
+                safeUrl: process.env.StackName !== 'test',
+                maxBytes: Default.ExternalResponseBytes,
+            });
+
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+            return Buffer.from(await res.arrayBuffer());
+        };
+
+        const { name, source, style, iconset, warnings } = await importStyleJSON(doc, { url, load });
+
+        let imported: Static<typeof OptionalTileJSON>;
+        if (typeof source.url === 'string') {
+            const sourceURL = resolveURL(source.url, url);
+
+            let body: unknown;
+            try {
+                body = JSON.parse((await load(sourceURL)).toString('utf8').replace(/^\uFEFF/, ''));
+            } catch (err) {
+                throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Unable to fetch TileJSON for the StyleJSON vector source');
+            }
+
+            imported = this.#tilejson(body, new URL(sourceURL));
+        } else {
+            imported = this.#tilejson(source, url);
+        }
+
+        if (!imported.tiles?.length) throw new Err(400, null, 'StyleJSON vector source does not provide a tile URL');
+
+        return {
+            ...imported,
+            name: name ?? imported.name,
+            type: Basemap_Type.VECTOR,
+            format: Basemap_Format.MVT,
+            style,
+            iconset,
+            warnings,
+        };
+    }
+
+    #tilejson(tjbody: unknown, base: URL): Static<typeof OptionalTileJSON> {
+        const imported: Static<typeof OptionalTileJSON> = {
+            type: Basemap_Type.RASTER,
+        };
+
+        if (!tjbody || typeof tjbody !== 'object' || Array.isArray(tjbody)) {
+            throw new Err(400, null, 'URL did not return a valid TileJSON document');
+        }
+
+        const body = tjbody as {
             name?: string;
             attribution?: string;
             maxzoom?: number;
@@ -310,26 +375,16 @@ export default class BasemapControl {
             vector_layers?: unknown;
             tiles?: unknown;
             encoding?: string;
-            [key: string]: unknown;
         };
-        try {
-            tjbody = JSON.parse(tjtext);
-        } catch (err) {
-            throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'URL did not return a valid TileJSON document');
-        }
 
-        if (!tjbody || typeof tjbody !== 'object' || Array.isArray(tjbody)) {
-            throw new Err(400, null, 'URL did not return a valid TileJSON document');
-        }
-
-        if (tjbody.name) imported.name = tjbody.name;
-        if (tjbody.attribution) imported.attribution = tjbody.attribution;
-        if (tjbody.maxzoom !== undefined) imported.maxzoom = tjbody.maxzoom;
-        if (tjbody.minzoom !== undefined) imported.minzoom = tjbody.minzoom;
-        if (tjbody.tileSize !== undefined) imported.tileSize = tjbody.tileSize;
-        if (Array.isArray(tjbody.vector_layers)) imported.vector_layers = tjbody.vector_layers;
-        if (Array.isArray(tjbody.tiles) && tjbody.tiles.length) {
-            imported.tiles = [tjbody.tiles[0]
+        if (body.name) imported.name = body.name;
+        if (body.attribution) imported.attribution = body.attribution;
+        if (body.maxzoom !== undefined) imported.maxzoom = body.maxzoom;
+        if (body.minzoom !== undefined) imported.minzoom = body.minzoom;
+        if (body.tileSize !== undefined) imported.tileSize = body.tileSize;
+        if (Array.isArray(body.vector_layers)) imported.vector_layers = body.vector_layers;
+        if (Array.isArray(body.tiles) && body.tiles.length) {
+            imported.tiles = [resolveURL(String(body.tiles[0]), base)
                 .replace('{z}', '{$z}')
                 .replace('{x}', '{$x}')
                 .replace('{y}', '{$y}')];
@@ -343,8 +398,8 @@ export default class BasemapControl {
             );
         }
 
-        if (tjbody.encoding) {
-            const encoding = toEnum.fromString(Type.Enum(BasemapTerrain_Encoding), String(tjbody.encoding));
+        if (body.encoding) {
+            const encoding = toEnum.fromString(Type.Enum(BasemapTerrain_Encoding), String(body.encoding));
             if (encoding) {
                 imported.encoding = encoding;
                 imported.type = Basemap_Type.TERRAIN;
