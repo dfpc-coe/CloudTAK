@@ -983,6 +983,8 @@ export const FullConfig = Type.Object({
     'retention::import::days': Type.Integer({ description: 'Number of days to retain imports', minimum: 1 }),
     'retention::feature::enabled': Type.Boolean({ description: 'Enable retention processing for recently deleted features' }),
     'retention::feature::days': Type.Integer({ description: 'Number of days to retain recently deleted features', minimum: 1 }),
+    'retention::event::enabled': Type.Boolean({ description: 'Enable retention processing for closed Core Events' }),
+    'retention::event::days': Type.Integer({ description: 'Number of days to retain a Core Event after it is closed', minimum: 1 }),
     'notification::enabled': Type.Boolean({ description: 'Enable notification delivery' }),
     'notification::email::enabled': Type.Boolean({ description: 'Enable email notifications' }),
     'notification::email::service': Type.String({ description: 'Email notification delivery service', enum: ['aws'] }),

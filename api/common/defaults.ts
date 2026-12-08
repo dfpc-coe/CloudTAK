@@ -13,6 +13,8 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'retention::import::days': 30,
     'retention::feature::enabled': false,
     'retention::feature::days': 30,
+    'retention::event::enabled': false,
+    'retention::event::days': 30,
     'notification::enabled': false,
     'notification::email::enabled': false,
     'notification::email::service': 'aws',

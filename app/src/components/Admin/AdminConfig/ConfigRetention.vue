@@ -139,6 +139,30 @@
                             :min='1'
                         />
                     </div>
+
+                    <div
+                        v-if='config["retention::enabled"]'
+                        class='col-lg-12'
+                    >
+                        <TablerToggle
+                            v-model='config["retention::event::enabled"]'
+                            :disabled='!edit'
+                            label='Enable Closed Event Retention'
+                        />
+                    </div>
+
+                    <div
+                        v-if='config["retention::enabled"] && config["retention::event::enabled"]'
+                        class='col-lg-12'
+                    >
+                        <TablerInput
+                            v-model='config["retention::event::days"]'
+                            :disabled='!edit'
+                            type='number'
+                            label='Closed Event Retention (Days After Close)'
+                            :min='1'
+                        />
+                    </div>
                 </div>
             </template>
         </div>
@@ -170,6 +194,8 @@ interface RetentionConfig {
     'retention::import::days': number;
     'retention::feature::enabled': boolean;
     'retention::feature::days': number;
+    'retention::event::enabled': boolean;
+    'retention::event::days': number;
 }
 
 const loading = ref<boolean>(false);
@@ -185,6 +211,8 @@ const config = ref<RetentionConfig>({
     'retention::import::days': 30,
     'retention::feature::enabled': false,
     'retention::feature::days': 30,
+    'retention::event::enabled': false,
+    'retention::event::days': 30,
 });
 
 onMounted(() => {
@@ -214,6 +242,8 @@ async function fetch(): Promise<void> {
             'retention::import::days': data['retention::import::days'] ?? 30,
             'retention::feature::enabled': data['retention::feature::enabled'] ?? false,
             'retention::feature::days': data['retention::feature::days'] ?? 30,
+            'retention::event::enabled': data['retention::event::enabled'] ?? false,
+            'retention::event::days': data['retention::event::days'] ?? 30,
         };
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));

@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :tada: Introduce Core Event retention policy - closed Events are removed a configurable number of days after they end, open Events are never removed
+
 ### v14.12.1 - 2026-12-08
 
 - :bug: Keyboard would occasionally cover content after Cap9 upgrade

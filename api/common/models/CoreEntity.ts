@@ -283,6 +283,16 @@ export default class CoreEntityModel extends Modeler<typeof CoreEntity> {
         });
     }
 
+    /** @returns the ids of Events that ended before the cutoff - an open ended Event never matches */
+    async endedBefore(cutoff: string): Promise<string[]> {
+        const pgres = await this.pool
+            .select({ id: CoreEntityEvent.id })
+            .from(CoreEntityEvent)
+            .where(sql`${CoreEntityEvent.ended} < ${cutoff}::timestamptz`);
+
+        return pgres.map(row => row.id);
+    }
+
     /** Replace the Channels an Entity is shared with */
     async setChannels(id: string, channels: number[], tx: Writer = this.pool): Promise<void> {
         await setChannels(tx, id, channels);
