@@ -29,6 +29,9 @@
         "useLegacyBridge": true
     },
     "plugins": {
+        "Keyboard": {
+            "resize": "none"
+        },
         "StatusBar": {
             "overlaysWebView": true,
             "style": "DARK"
