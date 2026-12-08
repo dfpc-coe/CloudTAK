@@ -40,7 +40,7 @@
                 </TablerIconButton>
             </div>
         </Teleport>
-        <div class='col-lg-12 py-2 px-2'>
+        <div class='py-2 px-2'>
             <TablerLoading v-if='loading' />
             <template v-else>
                 <TablerAlert
@@ -48,119 +48,91 @@
                     :err='err'
                 />
 
-                <div class='row'>
-                    <div class='col-lg-12'>
+                <div class='d-flex align-items-center gap-3 px-3 py-3 rounded border'>
+                    <IconClockPlay
+                        :size='32'
+                        stroke='1'
+                        class='flex-shrink-0'
+                    />
+                    <div class='flex-grow-1 user-select-none'>
+                        <div class='fw-bold'>
+                            Retention Service
+                        </div>
+                        <div class='text-secondary small'>
+                            {{ config['retention::enabled']
+                                ? 'Scheduled cleanup is running. Each policy below is applied on every run.'
+                                : 'Scheduled cleanup is off. Nothing is deleted, regardless of the policies below.' }}
+                        </div>
+                    </div>
+                    <TablerToggle
+                        v-model='config["retention::enabled"]'
+                        :disabled='!edit'
+                    />
+                </div>
+
+                <label class='subheader user-select-none mt-3 mb-2 px-1'>Policies</label>
+
+                <div
+                    class='rounded border'
+                    :class='{ "opacity-50": !config["retention::enabled"] }'
+                >
+                    <div
+                        v-for='(policy, index) in policies'
+                        :key='policy.id'
+                        class='d-flex align-items-start gap-3 px-3 py-3'
+                        :class='{ "border-top": index > 0 }'
+                    >
+                        <component
+                            :is='policy.icon'
+                            :size='32'
+                            stroke='1'
+                            class='flex-shrink-0'
+                        />
+                        <div class='flex-grow-1'>
+                            <div class='fw-bold user-select-none'>
+                                {{ policy.name }}
+                            </div>
+                            <div class='text-secondary small user-select-none'>
+                                {{ policy.description }}
+                            </div>
+
+                            <div
+                                v-if='!config[policy.enabled]'
+                                class='mt-2 small user-select-none'
+                            >
+                                Kept indefinitely
+                            </div>
+                            <div
+                                v-else-if='!policy.days'
+                                class='mt-2 small user-select-none'
+                            >
+                                Deleted {{ policy.after }}
+                            </div>
+                            <div
+                                v-else-if='!edit'
+                                class='mt-2 small user-select-none'
+                            >
+                                Deleted <span class='fw-bold'>{{ config[policy.days] }} {{ config[policy.days] === 1 ? 'day' : 'days' }}</span> {{ policy.after }}
+                            </div>
+                            <div
+                                v-else
+                                class='mt-2 d-flex align-items-start gap-2 small'
+                            >
+                                <span class='retention-inline-label user-select-none'>Delete</span>
+                                <div class='retention-days'>
+                                    <TablerInput
+                                        v-model='config[policy.days]'
+                                        type='integer'
+                                        :error='daysError(policy.days)'
+                                        @submit='save'
+                                    />
+                                </div>
+                                <span class='retention-inline-label user-select-none'>days {{ policy.after }}</span>
+                            </div>
+                        </div>
                         <TablerToggle
-                            v-model='config["retention::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Retention Service'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerToggle
-                            v-model='config["retention::connection-feature::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Connection Feature Retention'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerToggle
-                            v-model='config["retention::chat::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Chat Retention'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"] && config["retention::chat::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerInput
-                            v-model='config["retention::chat::days"]'
-                            :disabled='!edit'
-                            type='number'
-                            label='Chat Retention (Days)'
-                            :min='1'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerToggle
-                            v-model='config["retention::import::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Import Retention'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"] && config["retention::import::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerInput
-                            v-model='config["retention::import::days"]'
-                            :disabled='!edit'
-                            type='number'
-                            label='Import Retention (Days)'
-                            :min='1'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerToggle
-                            v-model='config["retention::feature::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Recently Deleted Feature Retention'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"] && config["retention::feature::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerInput
-                            v-model='config["retention::feature::days"]'
-                            :disabled='!edit'
-                            type='number'
-                            label='Recently Deleted Feature Retention (Days)'
-                            :min='1'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerToggle
-                            v-model='config["retention::event::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Closed Event Retention'
-                        />
-                    </div>
-
-                    <div
-                        v-if='config["retention::enabled"] && config["retention::event::enabled"]'
-                        class='col-lg-12'
-                    >
-                        <TablerInput
-                            v-model='config["retention::event::days"]'
-                            :disabled='!edit'
-                            type='number'
-                            label='Closed Event Retention (Days After Close)'
-                            :min='1'
+                            v-model='config[policy.enabled]'
+                            :disabled='!edit || !config["retention::enabled"]'
                         />
                     </div>
                 </div>
@@ -171,6 +143,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import type { Component } from 'vue';
 import { server } from '../../../std.ts';
 import {
     TablerLoading,
@@ -183,20 +156,72 @@ import {
     IconPencil,
     IconDeviceFloppy,
     IconX,
+    IconClockPlay,
+    IconPlugConnected,
+    IconMessage,
+    IconFileImport,
+    IconTrash,
+    IconCalendarCheck,
 } from '@tabler/icons-vue';
 
-interface RetentionConfig {
-    'retention::enabled': boolean;
-    'retention::connection-feature::enabled': boolean;
-    'retention::chat::enabled': boolean;
-    'retention::chat::days': number;
-    'retention::import::enabled': boolean;
-    'retention::import::days': number;
-    'retention::feature::enabled': boolean;
-    'retention::feature::days': number;
-    'retention::event::enabled': boolean;
-    'retention::event::days': number;
+type TimedPolicy = 'chat' | 'import' | 'feature' | 'event';
+type EnabledKey = `retention::${TimedPolicy | 'connection-feature'}::enabled`;
+type DaysKey = `retention::${TimedPolicy}::days`;
+
+type RetentionConfig = { 'retention::enabled': boolean }
+    & Record<EnabledKey, boolean>
+    & Record<DaysKey, number | undefined>;
+
+interface RetentionPolicy {
+    id: string;
+    name: string;
+    description: string;
+    after: string;
+    icon: Component;
+    enabled: EnabledKey;
+    days?: DaysKey;
 }
+
+const policies: RetentionPolicy[] = [{
+    id: 'connection-feature',
+    name: 'Stale Connection Features',
+    description: 'Features submitted by Connections and their Layers.',
+    after: 'once their stale time has passed',
+    icon: IconPlugConnected,
+    enabled: 'retention::connection-feature::enabled',
+}, {
+    id: 'chat',
+    name: 'Chat Messages',
+    description: 'Chat messages, along with direct chats left without any messages.',
+    after: 'after being sent',
+    icon: IconMessage,
+    enabled: 'retention::chat::enabled',
+    days: 'retention::chat::days',
+}, {
+    id: 'import',
+    name: 'Imports',
+    description: 'Import records and the files that were uploaded with them.',
+    after: 'after being uploaded',
+    icon: IconFileImport,
+    enabled: 'retention::import::enabled',
+    days: 'retention::import::days',
+}, {
+    id: 'feature',
+    name: 'Recently Deleted Features',
+    description: 'User features in Recently Deleted, after which they can no longer be restored.',
+    after: 'after being deleted',
+    icon: IconTrash,
+    enabled: 'retention::feature::enabled',
+    days: 'retention::feature::days',
+}, {
+    id: 'event',
+    name: 'Closed Events',
+    description: 'Events that have been closed. Open Events are never removed.',
+    after: 'after being closed',
+    icon: IconCalendarCheck,
+    enabled: 'retention::event::enabled',
+    days: 'retention::event::days',
+}];
 
 const loading = ref<boolean>(false);
 const edit = ref<boolean>(false);
@@ -218,6 +243,12 @@ const config = ref<RetentionConfig>({
 onMounted(() => {
     void fetch();
 });
+
+function daysError(key: DaysKey): string {
+    const days = config.value[key];
+    if (days === undefined || !Number.isInteger(days) || days < 1) return 'Minimum 1';
+    return '';
+}
 
 async function fetch(): Promise<void> {
     loading.value = true;
@@ -253,16 +284,30 @@ async function fetch(): Promise<void> {
 }
 
 async function save(): Promise<void> {
+    const body = { ...config.value };
+
+    for (const policy of policies) {
+        if (!policy.days) continue;
+
+        if (!daysError(policy.days)) continue;
+
+        if (body[policy.enabled]) {
+            err.value = new Error(`${policy.name}: retention must be a whole number of days, 1 or greater`);
+            return;
+        }
+
+        delete body[policy.days];
+    }
+
     loading.value = true;
     err.value = null;
 
     try {
-        const { error } = await server.PUT('/api/config', {
-            body: config.value,
-        });
+        const { error } = await server.PUT('/api/config', { body });
         if (error) throw new Error(error.message);
 
         edit.value = false;
+        await fetch();
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));
         console.error('Failed to save Retention config:', error);
@@ -271,3 +316,13 @@ async function save(): Promise<void> {
     loading.value = false;
 }
 </script>
+
+<style scoped>
+.retention-days {
+    width: 6rem;
+}
+
+.retention-inline-label {
+    line-height: 2.25rem;
+}
+</style>
