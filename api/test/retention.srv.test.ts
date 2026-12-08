@@ -135,4 +135,92 @@ test('GET api/connection/1/feature - only fresh remains', async () => {
     }
 });
 
+const events: Record<string, string> = {};
+
+for (const [name, ended] of [
+    ['Expired Event', new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()],
+    ['Recently Closed Event', stale],
+    ['Open Event', null],
+] as Array<[string, string | null]>) {
+    test(`POST api/core/event - ${name}`, async () => {
+        try {
+            const res = await flight.fetch('/api/core/event', {
+                method: 'POST',
+                auth: {
+                    bearer: flight.token.admin,
+                },
+                body: {
+                    name,
+                    type: '10031000001213000000',
+                    ended,
+                    geometry: {
+                        type: 'Point',
+                        coordinates: [-105.2705, 40.015],
+                    },
+                    channels: [7],
+                },
+            }, true);
+
+            events[name] = res.body.id;
+        } catch (err) {
+            assert.ifError(err);
+        }
+    });
+}
+
+test('PUT api/config - event retention days', async () => {
+    try {
+        await flight.fetch('/api/config', {
+            method: 'PUT',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                'retention::event::days': 2,
+            },
+        }, true);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST api/retention - event action', async () => {
+    try {
+        const res = await flight.fetch('/api/retention', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                action: 'event',
+            },
+        }, true);
+
+        assert.equal(res.body.name, 'event');
+        assert.equal(res.body.status, 'success');
+        assert.equal(res.body.deleted, 1);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET api/core/event - closed within retention & open remain', async () => {
+    try {
+        const res = await flight.fetch('/api/core/event', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+
+        assert.equal(res.body.total, 2);
+        assert.deepEqual(
+            res.body.items.map((event: { id: string }) => event.id).sort(),
+            [events['Recently Closed Event'], events['Open Event']].sort(),
+        );
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 flight.landing();

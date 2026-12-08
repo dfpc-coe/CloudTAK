@@ -24,6 +24,7 @@
 
 ### Pending Release
 
+- :tada: Introduce Core Event retention policy - closed Events are removed a configurable number of days after they end, open Events are never removed
 - :tada: Introduce StyleJSON import - Closes https://github.com/dfpc-coe/CloudTAK/issues/676
 
 ### v14.12.1 - 2026-12-08

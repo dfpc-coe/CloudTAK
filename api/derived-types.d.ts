@@ -3371,6 +3371,10 @@ export interface paths {
                             "retention::feature::enabled"?: boolean;
                             /** @description Number of days to retain recently deleted features */
                             "retention::feature::days"?: number;
+                            /** @description Enable retention processing for closed Core Events */
+                            "retention::event::enabled"?: boolean;
+                            /** @description Number of days to retain a Core Event after it is closed */
+                            "retention::event::days"?: number;
                             /** @description Enable notification delivery */
                             "notification::enabled"?: boolean;
                             /** @description Enable email notifications */
@@ -3665,6 +3669,10 @@ export interface paths {
                         "retention::feature::enabled"?: boolean;
                         /** @description Number of days to retain recently deleted features */
                         "retention::feature::days"?: number;
+                        /** @description Enable retention processing for closed Core Events */
+                        "retention::event::enabled"?: boolean;
+                        /** @description Number of days to retain a Core Event after it is closed */
+                        "retention::event::days"?: number;
                         /** @description Enable notification delivery */
                         "notification::enabled"?: boolean;
                         /** @description Enable email notifications */
@@ -3884,6 +3892,10 @@ export interface paths {
                             "retention::feature::enabled"?: boolean;
                             /** @description Number of days to retain recently deleted features */
                             "retention::feature::days"?: number;
+                            /** @description Enable retention processing for closed Core Events */
+                            "retention::event::enabled"?: boolean;
+                            /** @description Number of days to retain a Core Event after it is closed */
+                            "retention::event::days"?: number;
                             /** @description Enable notification delivery */
                             "notification::enabled"?: boolean;
                             /** @description Enable email notifications */
