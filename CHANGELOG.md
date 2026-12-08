@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :tada: Introduce StyleJSON import - Closes https://github.com/dfpc-coe/CloudTAK/issues/676
+
 ### v14.12.1 - 2026-12-08
 
 - :bug: Keyboard would occasionally cover content after Cap9 upgrade
