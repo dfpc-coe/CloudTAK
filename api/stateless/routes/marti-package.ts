@@ -703,8 +703,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     });
                 }
             } else {
+                let keywords = req.body.keywords;
+
+                // TAK Server only lists a file as a Data Package while it carries this keyword
+                if (keywords && (latest.Keywords || []).includes('missionpackage')) {
+                    keywords = ['missionpackage', ...keywords.filter(keyword => keyword.toLowerCase() !== 'missionpackage')];
+                }
+
                 await api.Files.update(latest.Hash, {
-                    keywords: req.body.keywords,
+                    keywords,
                     expiration: req.body.expiration,
                 });
             }

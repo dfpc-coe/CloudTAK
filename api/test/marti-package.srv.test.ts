@@ -1012,7 +1012,7 @@ test('PATCH api/marti/package/:uid - Admin can update any package', async () => 
                     results: [{
                         UID: 'admin-pkg-uid',
                         SubmissionDateTime: '2025-01-01T00:00:00.000Z',
-                        Keywords: searchCount > 1 ? ['admin-updated'] : ['latest'],
+                        Keywords: searchCount > 1 ? ['missionpackage', 'admin-updated'] : ['missionpackage', 'latest'],
                         Tool: 'public',
                         Size: 456,
                         MIMEType: 'application/zip',
@@ -1030,7 +1030,7 @@ test('PATCH api/marti/package/:uid - Admin can update any package', async () => 
             } else if (request.method === 'PUT' && request.url === '/Marti/api/sync/metadata/admin-hash/keywords') {
                 const body = await stream2buffer(request);
 
-                assert.deepEqual(JSON.parse(body.toString()), ['admin-updated']);
+                assert.deepEqual(JSON.parse(body.toString()), ['missionpackage', 'admin-updated']);
 
                 response.writeHead(200);
                 response.end();
@@ -1065,7 +1065,7 @@ test('PATCH api/marti/package/:uid - Admin can update any package', async () => 
 
         assert.equal(res.status, 200);
         assert.equal(res.body.hash, 'admin-hash');
-        assert.deepEqual(res.body.keywords, ['admin-updated']);
+        assert.deepEqual(res.body.keywords, ['missionpackage', 'admin-updated']);
         assert.deepEqual(res.body.channels, ['Blue']);
     } catch (err) {
         assert.ifError(err);

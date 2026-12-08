@@ -29,6 +29,7 @@
 - :tada: Automatically add Cloud Optimized imported files to the map as Overlays - Closes https://github.com/dfpc-coe/CloudTAK/issues/581
 - :bug: Single Service Worker Version Check - Closes: https://github.com/dfpc-coe/CloudTAK/issues/1670
 - :bug: Fix bug in vue-tabler that would result in menu icons not being clickable in the PWA
+- :bug: Ensure `missionpackage` keyword is retained when changing keywords
 
 ### v14.12.1 - 2026-12-08
 
