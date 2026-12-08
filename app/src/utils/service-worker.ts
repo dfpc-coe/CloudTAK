@@ -66,6 +66,16 @@ export function applyServiceWorkerUpdate(registration: ServiceWorkerRegistration
     }
 }
 
+let deployedBuildCheck: (() => Promise<void>) | null = null;
+
+/**
+ * Check for a new deploy now instead of waiting for the next poll.
+ * A no-op until initServiceWorker has started registration.
+ */
+export function checkServiceWorkerUpdate(): void {
+    void deployedBuildCheck?.();
+}
+
 function announceUpdate(registration: ServiceWorkerRegistration | null): void {
     window.dispatchEvent(new CustomEvent('sw:update-available', {
         detail: { registration }
@@ -158,6 +168,7 @@ export function initServiceWorker(): void {
             }
         };
 
+        deployedBuildCheck = checkDeployedBuild;
         void checkDeployedBuild();
         window.setInterval(checkDeployedBuild, UPDATE_CHECK_INTERVAL);
 

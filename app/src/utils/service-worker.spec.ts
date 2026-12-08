@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyServiceWorkerUpdate, initServiceWorker } from './service-worker.ts';
+import { applyServiceWorkerUpdate, checkServiceWorkerUpdate, initServiceWorker } from './service-worker.ts';
 
 const UPDATE_CHECK_INTERVAL = 5 * 60 * 1000;
 
@@ -166,6 +166,26 @@ describe('service-worker registration lifecycle', () => {
         const [firstUrl] = register.mock.calls[0] as [string];
         const [secondUrl] = register.mock.calls[1] as [string];
         expect(secondUrl).not.toBe(firstUrl);
+    });
+
+    it('checkServiceWorkerUpdate registers a new build without waiting for the poll', async () => {
+        installServiceWorkerMock();
+        const fetchSpy = vi.spyOn(globalThis, 'fetch')
+            .mockImplementation(async () => new Response('{"manifest":"a"}', { status: 200 }));
+
+        initServiceWorker();
+        windowLoadListener?.();
+        await flushPromises();
+        await flushPromises();
+
+        expect(register).toHaveBeenCalledOnce();
+
+        fetchSpy.mockImplementation(async () => new Response('{"manifest":"b"}', { status: 200 }));
+        checkServiceWorkerUpdate();
+        await flushPromises();
+        await flushPromises();
+
+        expect(register).toHaveBeenCalledTimes(2);
     });
 
     it('announces an update when a waiting worker already exists', async () => {
