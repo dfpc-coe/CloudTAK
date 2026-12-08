@@ -142,7 +142,10 @@ export async function profileAssetTileJSON(
     const url = new URL(`${config.PMTILES_URL}/tiles/profile/${opts.owner}/${opts.asset}`);
     url.searchParams.append('token', token);
 
-    const tilejson = await safeFetch(url, { maxBytes: Default.ExternalResponseBytes });
+    const tilejson = await safeFetch(url, {
+        safeUrlAllow: [config.PMTILES_URL],
+        maxBytes: Default.ExternalResponseBytes,
+    });
     if (!tilejson.ok) {
         throw new Err(tilejson.status, null, `Failed to retrieve TileJSON: ${await tilejson.text()}`);
     }
