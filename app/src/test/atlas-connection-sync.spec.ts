@@ -129,4 +129,28 @@ describe('AtlasConnection sync trigger', () => {
         vi.advanceTimersByTime(5000);
         expect(triggers(posted)).toEqual([]);
     });
+
+    it('announces a server version change once', async () => {
+        const { atlas, posted } = fakeAtlas();
+        const conn = new AtlasConnection(atlas);
+        conn.connect('user@example.com');
+        const sock = FakeSocket.instances[0];
+        sock.open();
+
+        const status = (version: string) => ({ data: JSON.stringify({ type: 'status', data: { version } }) });
+        const changes = () => posted.filter((m) => m.type === WorkerMessageType.Version_Change);
+
+        sock.emit('message', status(conn.version));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(changes()).toHaveLength(0);
+
+        sock.emit('message', status('999.0.0'));
+        sock.emit('message', status('999.0.0'));
+        sock.emit('message', status('999.0.0'));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(changes()).toHaveLength(1);
+        expect(conn.version).toBe('999.0.0');
+        conn.destroy();
+    });
 });

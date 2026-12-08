@@ -34,6 +34,7 @@ export enum WorkerMessageType {
     Connection_AuthFailure = 'connection:authfailure',
     Connection_Revoked = 'connection:revoked',
     Broadcast_State = 'broadcast:state',
+    Version_Change = 'version:change',
 
     Mission_Change_Feature = 'mission:change:feature',
     // A local Mission feature edit, drawn straight onto the overlay before it
