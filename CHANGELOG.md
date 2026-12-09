@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.14.0 - 2026-12-09
+
 - :rocket: A CoT delivered to many connected users is parsed, converted to GeoJSON & serialized once by the stateful task instead of once per user
 - :rocket: The stateful task logs a once-a-minute `stats` line: connections, WebSocket clients, CoTs received, parse cache hit rate & event loop delay
 - :bug: Probe the TAK server with the admin cert (which should always return) to see if the certificate is invalid or if the TAK server is down
