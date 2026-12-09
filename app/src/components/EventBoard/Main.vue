@@ -73,7 +73,7 @@
                 @click='openCreate'
             >
                 <IconPlus
-                    :size='24'
+                    :size='32'
                     stroke='1'
                 />
             </TablerIconButton>
@@ -84,14 +84,14 @@
                 @click='openNominate'
             >
                 <IconStackPush
-                    :size='24'
+                    :size='32'
                     stroke='1'
                 />
             </TablerIconButton>
 
             <TablerRefreshButton
                 title='Refresh Board'
-                :size='24'
+                :size='32'
                 :loading='loading || refreshing'
                 @click='refresh'
             />

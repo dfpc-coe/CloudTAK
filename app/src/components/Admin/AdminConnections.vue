@@ -69,7 +69,7 @@
                 class='table-responsive pb-5'
             >
                 <table class='table card-table table-hover table-vcenter datatable'>
-                    <TableHeader
+                    <TablerTableHeader
                         v-model:sort='paging.sort'
                         v-model:order='paging.order'
                         v-model:header='header'
@@ -115,7 +115,7 @@
                 class='position-absolute bottom-0 w-100'
                 style='height: 61px;'
             >
-                <TableFooter
+                <TablerTableFooter
                     :limit='paging.limit'
                     :total='list.total'
                     @page='paging.page = $event'
@@ -130,8 +130,6 @@ import { ref, watch, onMounted } from 'vue'
 import { openSecondaryView } from '../../utils/capacitor.ts';
 import { server } from '../../std.ts';
 import type { paths } from '@cloudtak/api-types';
-import TableHeader from '../util/TableHeader.vue'
-import TableFooter from '../util/TableFooter.vue'
 import Status from '../ETL/Connection/StatusDot.vue';
 import CertificateBadge from '../util/CertificateBadge.vue';
 import {
@@ -141,6 +139,8 @@ import {
     TablerLoading,
     TablerIconButton,
     TablerRefreshButton,
+    TablerTableHeader,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 import {
     IconPlugConnected,

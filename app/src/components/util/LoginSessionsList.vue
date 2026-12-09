@@ -21,7 +21,7 @@
                 @terminate='terminateSession($event)'
             />
         </div>
-        <TableFooter
+        <TablerTableFooter
             :limit='paging.limit'
             :total='list.total'
             :page='paging.page'
@@ -34,11 +34,11 @@
 import { ref, watch, onMounted } from 'vue';
 import { server } from '../../std.ts';
 import StandardItemProfileSession from '../CloudTAK/util/StandardItemProfileSession.vue';
-import TableFooter from './TableFooter.vue';
 import {
     TablerNone,
     TablerLoading,
     TablerAlert,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 
 const props = defineProps<{
