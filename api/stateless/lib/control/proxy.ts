@@ -48,34 +48,29 @@ const BLOCKED_RESPONSE_HEADERS = new Set([
     'upgrade',
 ]);
 
-function normalizeOrigin(entry: string, label: string): string {
+export type ProxyLimits = {
+    responseBytes: number;
+    timeoutMs: number;
+};
+
+function normalizeOrigin(entry: string): string {
     let url: URL;
 
     try {
         url = new URL(entry);
     } catch {
-        throw new Err(400, null, `Invalid ${label} entry: ${entry}`);
+        throw new Err(400, null, `Invalid whitelist entry: ${entry}`);
     }
 
     if (!['http:', 'https:'].includes(url.protocol)) {
-        throw new Err(400, null, `Invalid ${label} entry protocol: ${entry}`);
+        throw new Err(400, null, `Invalid whitelist entry protocol: ${entry}`);
     }
 
     if (url.username || url.password || url.search || url.hash || (url.pathname && url.pathname !== '/')) {
-        throw new Err(400, null, `${label[0].toUpperCase()}${label.slice(1)} entries must be origin-only (scheme + host + optional port), without path, query, fragment, or credentials`);
+        throw new Err(400, null, 'Whitelist entries must be origin-only (scheme + host + optional port), without path, query, fragment, or credentials');
     }
 
     return url.origin;
-}
-
-function normalizeWhitelist(raw: string[]): Set<string> {
-    const whitelist = new Set<string>();
-
-    for (const entry of raw.map(entry => String(entry).trim()).filter(Boolean)) {
-        whitelist.add(normalizeOrigin(entry, 'whitelist'));
-    }
-
-    return whitelist;
 }
 
 export function sanitizeRequestHeaders(input?: Record<string, string>): Headers {
@@ -215,37 +210,33 @@ export function parseProxyUrl(raw: string): URL {
     return parsed;
 }
 
-export async function proxyWhitelist(config: ConfigStateless): Promise<Set<string>> {
-    const whitelistRaw = await config.models.Setting.typed('proxy::whitelist', []);
-    return normalizeWhitelist(whitelistRaw.value);
-}
+export async function proxyWhitelist(config: ConfigStateless): Promise<Map<string, Partial<ProxyLimits>>> {
+    const raw = await config.models.Setting.typed('proxy::whitelist', []);
 
-export async function proxyLimits(config: ConfigStateless, origin: string): Promise<{
-    responseBytes: number;
-    timeoutMs: number;
-}> {
-    const settings = await config.models.Setting.typedMany({
-        'proxy::max_response_bytes': FullConfigDefaults['proxy::max_response_bytes'] as number,
-        'proxy::timeout_ms': FullConfigDefaults['proxy::timeout_ms'] as number,
-        'proxy::overrides': [],
-    });
+    const whitelist = new Map<string, Partial<ProxyLimits>>();
 
-    const override = settings['proxy::overrides'].find((entry) => {
-        return normalizeOrigin(String(entry.origin).trim(), 'override') === origin;
-    });
+    for (const entry of raw.value) {
+        const origin = String(entry.origin).trim();
+        if (!origin) continue;
 
-    return {
-        responseBytes: override?.max_response_bytes ?? settings['proxy::max_response_bytes'],
-        timeoutMs: override?.timeout_ms ?? settings['proxy::timeout_ms'],
-    };
+        whitelist.set(normalizeOrigin(origin), {
+            responseBytes: entry.max_response_bytes,
+            timeoutMs: entry.timeout_ms,
+        });
+    }
+
+    return whitelist;
 }
 
 export function isTimeout(err: unknown): boolean {
     return err instanceof Error && (err.name === 'TimeoutError' || isTimeout(err.cause));
 }
 
-export async function resolveProxyTarget(config: ConfigStateless, raw: string): Promise<URL> {
-    const parsed = parseProxyUrl(raw);
+export async function resolveProxyTarget(config: ConfigStateless, raw: string): Promise<{
+    url: URL;
+    limits: ProxyLimits;
+}> {
+    const url = parseProxyUrl(raw);
 
     const enabled = await config.models.Setting.typed('proxy::enabled', false);
     if (!enabled.value) {
@@ -258,14 +249,26 @@ export async function resolveProxyTarget(config: ConfigStateless, raw: string): 
         throw new Err(403, null, 'No proxy origins have been configured');
     }
 
-    if (!whitelist.has(parsed.origin)) {
-        throw new Err(403, null, `Proxy origin ${parsed.origin} is not allowed`);
+    const entry = whitelist.get(url.origin);
+    if (!entry) {
+        throw new Err(403, null, `Proxy origin ${url.origin} is not allowed`);
     }
 
-    const { safe, reason } = await isSafeUrl(parsed.href, { allow: [...whitelist] });
+    const { safe, reason } = await isSafeUrl(url.href, { allow: [...whitelist.keys()] });
     if (!safe) throw new Err(403, null, `Blocked proxy URL: ${reason}`);
 
-    return parsed;
+    const defaults = await config.models.Setting.typedMany({
+        'proxy::max_response_bytes': FullConfigDefaults['proxy::max_response_bytes'] as number,
+        'proxy::timeout_ms': FullConfigDefaults['proxy::timeout_ms'] as number,
+    });
+
+    return {
+        url,
+        limits: {
+            responseBytes: entry.responseBytes ?? defaults['proxy::max_response_bytes'],
+            timeoutMs: entry.timeoutMs ?? defaults['proxy::timeout_ms'],
+        },
+    };
 }
 
 const IMAGE_SIGNATURES: Array<{ mime: string; test: (buf: Buffer) => boolean }> = [

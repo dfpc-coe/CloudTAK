@@ -102,14 +102,14 @@ test('PUT api/config proxy whitelist', async () => {
             },
             body: {
                 'proxy::enabled': true,
-                'proxy::whitelist': [upstreamOrigin],
+                'proxy::whitelist': [{ origin: upstreamOrigin }],
             },
         }, false);
 
         assert.equal(res.status, 200);
         assert.deepEqual(res.body, {
             'proxy::enabled': true,
-            'proxy::whitelist': [upstreamOrigin],
+            'proxy::whitelist': [{ origin: upstreamOrigin }],
         });
     } catch (err) {
         assert.ifError(err);
@@ -125,7 +125,7 @@ test('POST api/proxy rejects when disabled', async () => {
             },
             body: {
                 'proxy::enabled': false,
-                'proxy::whitelist': [upstreamOrigin],
+                'proxy::whitelist': [{ origin: upstreamOrigin }],
             },
         }, false);
 
@@ -152,7 +152,7 @@ test('POST api/proxy rejects when disabled', async () => {
             },
             body: {
                 'proxy::enabled': true,
-                'proxy::whitelist': [upstreamOrigin],
+                'proxy::whitelist': [{ origin: upstreamOrigin }],
             },
         }, false);
 
@@ -294,7 +294,7 @@ test('POST api/proxy rejects invalid whitelist entries', async () => {
             },
             body: {
                 'proxy::enabled': true,
-                'proxy::whitelist': [`${upstreamOrigin}/json`],
+                'proxy::whitelist': [{ origin: `${upstreamOrigin}/json` }],
             },
         }, false);
 
@@ -321,7 +321,7 @@ test('POST api/proxy rejects invalid whitelist entries', async () => {
             },
             body: {
                 'proxy::enabled': true,
-                'proxy::whitelist': [upstreamOrigin],
+                'proxy::whitelist': [{ origin: upstreamOrigin }],
             },
         }, false);
 
@@ -393,7 +393,10 @@ test('POST api/proxy honours a raised proxy::max_response_bytes', async () => {
 test('POST api/proxy honours a per-origin response override', async () => {
     try {
         await putConfig({
-            'proxy::overrides': [{ origin: 'https://example.com', max_response_bytes: 4096 }],
+            'proxy::whitelist': [
+                { origin: upstreamOrigin },
+                { origin: 'https://example.com', max_response_bytes: 4096 },
+            ],
         });
 
         const other = await proxyGet('/large');
@@ -401,7 +404,7 @@ test('POST api/proxy honours a per-origin response override', async () => {
         assert.equal(other.body.message, 'Proxy response body exceeds the 1048576 byte limit');
 
         await putConfig({
-            'proxy::overrides': [{ origin: `${upstreamOrigin}/`, max_response_bytes: 2 * 1024 * 1024 }],
+            'proxy::whitelist': [{ origin: `${upstreamOrigin}/`, max_response_bytes: 2 * 1024 * 1024 }],
         });
 
         const res = await proxyGet('/large');
@@ -414,21 +417,21 @@ test('POST api/proxy honours a per-origin response override', async () => {
 
 test('POST api/proxy times out per proxy::timeout_ms and per-origin override', async () => {
     try {
-        await putConfig({ 'proxy::timeout_ms': 1000, 'proxy::overrides': [] });
+        await putConfig({ 'proxy::timeout_ms': 1000, 'proxy::whitelist': [{ origin: upstreamOrigin }] });
 
         const res = await proxyGet('/slow');
         assert.equal(res.status, 504);
         assert.equal(res.body.message, 'Proxy upstream did not respond within 1000ms');
 
         await putConfig({
-            'proxy::overrides': [{ origin: upstreamOrigin, timeout_ms: 5000 }],
+            'proxy::whitelist': [{ origin: upstreamOrigin, timeout_ms: 5000 }],
         });
 
         const allowed = await proxyGet('/slow');
         assert.equal(allowed.status, 200);
         assert.deepEqual(allowed.body.body, { ok: true });
 
-        await putConfig({ 'proxy::timeout_ms': 15000, 'proxy::overrides': [] });
+        await putConfig({ 'proxy::timeout_ms': 15000, 'proxy::whitelist': [{ origin: upstreamOrigin }] });
     } catch (err) {
         assert.ifError(err);
     }
@@ -587,7 +590,7 @@ test('GET api/proxy/image only trusts whitelisted private origins while the plug
             },
             body: {
                 'proxy::enabled': false,
-                'proxy::whitelist': [upstreamOrigin],
+                'proxy::whitelist': [{ origin: upstreamOrigin }],
             },
         }, false);
 
@@ -616,7 +619,7 @@ test('GET api/proxy/image does not extend a whitelisted host to other ports', as
             },
             body: {
                 'proxy::enabled': true,
-                'proxy::whitelist': ['http://127.0.0.1:1'],
+                'proxy::whitelist': [{ origin: 'http://127.0.0.1:1' }],
             },
         }, false);
 
@@ -645,7 +648,7 @@ test('GET api/proxy/image ignores a malformed plugin whitelist', async () => {
             },
             body: {
                 'proxy::enabled': true,
-                'proxy::whitelist': ['example.com'],
+                'proxy::whitelist': [{ origin: 'example.com' }],
             },
         }, false);
 

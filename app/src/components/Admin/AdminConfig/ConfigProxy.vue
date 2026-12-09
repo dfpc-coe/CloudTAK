@@ -144,14 +144,13 @@ import ConfigRemove from './util/ConfigRemove.vue';
 
 type ProxyConfig = {
     'proxy::enabled': boolean;
-    'proxy::whitelist': string[];
-    'proxy::max_response_bytes': number;
-    'proxy::timeout_ms': number;
-    'proxy::overrides': Array<{
+    'proxy::whitelist': Array<{
         origin: string;
         max_response_bytes?: number;
         timeout_ms?: number;
     }>;
+    'proxy::max_response_bytes': number;
+    'proxy::timeout_ms': number;
 }
 
 type NumberInput = number | string;
@@ -167,7 +166,6 @@ const config = ref<ProxyConfig>({
     'proxy::whitelist': [],
     'proxy::max_response_bytes': MB,
     'proxy::timeout_ms': 15000,
-    'proxy::overrides': [],
 });
 
 const limits = ref<{ size: NumberInput; timeout: NumberInput }>({ size: 1, timeout: 15 });
@@ -208,14 +206,6 @@ function validateProxyURL(value: string): string {
 function validateOptionalProxyURL(value: string): string {
     if (!value.trim()) return '';
     return validateProxyURL(value);
-}
-
-function normalizeOrigin(value: string): string {
-    try {
-        return new URL(value.trim()).origin;
-    } catch {
-        return value.trim();
-    }
 }
 
 function fromBytes(bytes?: number): NumberInput {
@@ -263,30 +253,23 @@ async function fetch() {
         });
         if (error) throw new Error(error.message);
 
-        config.value['proxy::enabled'] = Boolean(data['proxy::enabled']);
-        config.value['proxy::whitelist'] = Array.isArray(data['proxy::whitelist'])
-            ? data['proxy::whitelist'].map((entry) => String(entry))
-            : [];
-        config.value['proxy::max_response_bytes'] = data['proxy::max_response_bytes'] ?? MB;
-        config.value['proxy::timeout_ms'] = data['proxy::timeout_ms'] ?? 15000;
-        config.value['proxy::overrides'] = data['proxy::overrides'] ?? [];
+        config.value = {
+            'proxy::enabled': data['proxy::enabled'] ?? false,
+            'proxy::whitelist': data['proxy::whitelist'] ?? [],
+            'proxy::max_response_bytes': data['proxy::max_response_bytes'] ?? MB,
+            'proxy::timeout_ms': data['proxy::timeout_ms'] ?? 15000,
+        };
 
         limits.value = {
             size: fromBytes(config.value['proxy::max_response_bytes']),
             timeout: fromMs(config.value['proxy::timeout_ms']),
         };
 
-        origins.value = config.value['proxy::whitelist'].map((url) => {
-            const override = config.value['proxy::overrides'].find((entry) => {
-                return normalizeOrigin(entry.origin) === normalizeOrigin(url);
-            });
-
-            return {
-                url,
-                size: fromBytes(override?.max_response_bytes),
-                timeout: fromMs(override?.timeout_ms),
-            };
-        });
+        origins.value = config.value['proxy::whitelist'].map((entry) => ({
+            url: entry.origin,
+            size: fromBytes(entry.max_response_bytes),
+            timeout: fromMs(entry.timeout_ms),
+        }));
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));
     }
@@ -299,18 +282,16 @@ async function save() {
     err.value = null;
 
     try {
-        const entries = origins.value
-            .map((entry) => ({ ...entry, url: entry.url.trim() }))
-            .filter((entry) => entry.url);
+        const whitelist: ProxyConfig['proxy::whitelist'] = [];
+        for (const entry of origins.value) {
+            const origin = entry.url.trim();
+            if (!origin) continue;
 
-        const overrides: ProxyConfig['proxy::overrides'] = [];
-        for (const entry of entries) {
             const max_response_bytes = toBytes(entry.size);
             const timeout_ms = toMs(entry.timeout);
-            if (max_response_bytes === undefined && timeout_ms === undefined) continue;
 
-            overrides.push({
-                origin: entry.url,
+            whitelist.push({
+                origin,
                 ...(max_response_bytes !== undefined ? { max_response_bytes } : {}),
                 ...(timeout_ms !== undefined ? { timeout_ms } : {}),
             });
@@ -319,10 +300,9 @@ async function save() {
         const { error } = await server.PUT('/api/config', {
             body: {
                 'proxy::enabled': config.value['proxy::enabled'],
-                'proxy::whitelist': entries.map((entry) => entry.url),
+                'proxy::whitelist': whitelist,
                 'proxy::max_response_bytes': toBytes(limits.value.size) ?? MB,
                 'proxy::timeout_ms': toMs(limits.value.timeout) ?? 15000,
-                'proxy::overrides': overrides,
             }
         });
         if (error) throw new Error(error.message);

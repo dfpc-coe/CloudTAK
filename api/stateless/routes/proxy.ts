@@ -8,7 +8,6 @@ import {
     ALLOWED_METHODS,
     fetchProxyImage,
     isTimeout,
-    proxyLimits,
     readUpstreamBody,
     resolveProxyTarget,
     sanitizeRequestHeaders,
@@ -41,7 +40,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const parsed = await resolveProxyTarget(config, req.body.url);
+            const { url: parsed, limits } = await resolveProxyTarget(config, req.body.url);
 
             const method = String(req.body.method || 'GET').toUpperCase() as typeof ALLOWED_METHODS[number];
             if (!ALLOWED_METHODS.includes(method)) {
@@ -50,8 +49,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const headers = sanitizeRequestHeaders(req.body.headers);
             const body = serializeRequestBody(method, headers, req.body.body);
-
-            const limits = await proxyLimits(config, parsed.origin);
 
             let upstream, response;
             try {
