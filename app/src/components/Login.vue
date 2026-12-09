@@ -74,7 +74,7 @@
                                         :description='ssoError'
                                         severity='danger'
                                     />
-                                    <template v-if='brandStore.oidc.enabled && brandStore.oidc.enforced'>
+                                    <template v-if='ssoOnly'>
                                         <div class='text-center text-muted py-3'>
                                             <div class='mb-2'>
                                                 <IconLock
@@ -153,9 +153,9 @@
                                             </button>
                                         </div>
                                     </template>
-                                    <template v-if='brandStore.oidc.enabled'>
+                                    <template v-if='brandStore.oidc.enabled && !isBundledPlatform()'>
                                         <div
-                                            v-if='!brandStore.oidc.enforced'
+                                            v-if='!ssoOnly'
                                             class='my-3 d-flex align-items-center'
                                         >
                                             <hr class='flex-grow-1 m-0'>
@@ -172,7 +172,7 @@
                                         <a
                                             v-else
                                             class='btn btn-secondary w-100 d-flex align-items-center justify-content-center gap-2'
-                                            href='/api/login/oidc'
+                                            :href='ssoUrl'
                                         >
                                             <img
                                                 v-if='brandStore.oidc.logo'
@@ -185,7 +185,7 @@
                                     </template>
                                     <template v-if='brandStore.passkey.enabled && !loading && !isBundledPlatform()'>
                                         <div
-                                            v-if='!brandStore.oidc.enabled || !brandStore.oidc.enforced'
+                                            v-if='!ssoOnly'
                                             class='my-3 d-flex align-items-center'
                                         >
                                             <hr class='flex-grow-1 m-0'>
@@ -426,6 +426,15 @@ const brandStore = reactive<{
 
 const footerLogoLoaded = ref(false);
 
+const ssoOnly = computed(() => {
+    return brandStore.oidc.enabled && brandStore.oidc.enforced && route.query.local !== 'true' && !isBundledPlatform();
+});
+
+const ssoUrl = computed(() => {
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
+    return redirect ? `/api/login/oidc?redirect=${encodeURIComponent(redirect)}` : '/api/login/oidc';
+});
+
 const customBackgroundColor = computed(() => {
     if (brandStore.login?.background?.enabled && brandStore.login.background.color) {
         return brandStore.login.background.color;
@@ -573,7 +582,6 @@ function applyConfig(config: Partial<FullConfig>): void {
 }
 
 onMounted(async () => {
-    // Backend redirects failed SSO here with ?sso_error= (see /api/login/oidc*)
     if (typeof route.query.sso_error === 'string' && route.query.sso_error) {
         ssoError.value = route.query.sso_error;
         const nextQuery = { ...route.query };
@@ -581,7 +589,6 @@ onMounted(async () => {
         router.replace({ query: nextQuery });
     }
 
-    // Successful SSO hands session via URL fragment so tokens never hit access logs
     if (typeof window !== 'undefined' && window.location.hash.startsWith('#sso=')) {
         loading.value = true;
         const payloadRaw = window.location.hash.slice('#sso='.length);
@@ -594,29 +601,22 @@ onMounted(async () => {
                 email: string;
                 session: string;
                 redirect?: string;
-                certRenewalRequired?: boolean;
-                certExpired?: boolean;
             };
             await applySession({
                 token: payload.token,
                 refresh: payload.refresh,
                 email: payload.email,
                 session: payload.session,
-            });
-            if (payload.certRenewalRequired) {
-                certRenewal.required = true;
-                certRenewal.expired = Boolean(payload.certExpired);
-                certRenewal.email = payload.email;
-                certRenewal.password = '';
-                loading.value = false;
-            } else if (payload.redirect && !payload.redirect.includes('/login')) {
+            }, true);
+
+            if (payload.redirect && !payload.redirect.includes('/login')) {
                 emit('login');
                 router.replace(payload.redirect);
-                return;
             } else {
                 navigateAfterLogin();
-                return;
             }
+
+            return;
         } catch (err) {
             console.error('Failed to consume SSO login payload', err);
             ssoError.value = 'SSO Login Failed';
@@ -666,12 +666,13 @@ async function notMe(): Promise<void> {
 
 // Persist a successful login, wiping the database first if a different user
 // than the one cached locally is authenticating.
-async function applySession(login: { token: string; refresh: string; email: string; session: string }): Promise<void> {
+async function applySession(login: { token: string; refresh: string; email: string; session: string }, sso = false): Promise<void> {
     if (storedUsername.value && storedUsername.value !== login.email) {
         await appStore.destroySession();
     }
 
     await appStore.persistSession({ token: login.token, refresh: login.refresh, username: login.email, session: login.session });
+    await appStore.setSSO(sso);
     storedUsername.value = login.email;
 }
 

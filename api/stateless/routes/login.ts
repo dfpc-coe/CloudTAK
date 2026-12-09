@@ -1,88 +1,28 @@
-import jwt from 'jsonwebtoken';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthUserAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
 import { Type } from '@sinclair/typebox';
-import { TAKAPI, APIAuthToken } from '@tak-ps/node-tak';
 import Provider from '../lib/provider.js';
 import UserControl from '../lib/control/user.js';
+import OIDCControl, { OIDC_COOKIE, OIDC_COOKIE_PATH, OIDC_STATE_MS } from '../lib/control/oidc.js';
 import {
     discovery,
     authorizationUrl,
     exchangeCode,
+    endSessionUrl,
     userinfo,
     usernameFromClaims,
     safeInAppRedirect,
-    type OIDCConfig,
+    cookieValue,
+    errorMessage,
 } from '../lib/oidc.js';
-import { LoginResponse, issueSession, refreshSession, certificateStatus } from '../lib/user/session.js';
-
-/**
- * Load OIDC client settings from the DB-backed config (Admin UI / CLOUDTAK_Config_*).
- */
-async function oidcSettings(config: ConfigStateless): Promise<OIDCConfig> {
-    const settings = await config.models.Setting.typedMany({
-        'oidc::enabled': false,
-        'oidc::discovery': '',
-        'oidc::client': '',
-        'oidc::secret': '',
-        'oidc::redirect': '',
-        'oidc::scopes': '',
-    });
-
-    if (!settings['oidc::enabled']) {
-        throw new Err(403, null, 'OIDC authentication is not enabled');
-    }
-
-    const discoveryUrl = settings['oidc::discovery'];
-    const client = settings['oidc::client'];
-    const secret = settings['oidc::secret'];
-
-    if (!discoveryUrl || !client || !secret) {
-        throw new Err(400, null, 'OIDC authentication is not fully configured');
-    }
-
-    return {
-        discovery: discoveryUrl,
-        client,
-        secret,
-        redirect: settings['oidc::redirect'] || `${config.API_URL}/api/login/oidc/callback`,
-        scopes: settings['oidc::scopes'] || 'openid profile email',
-    };
-}
-
-function ssoErrorMessage(err: unknown): string {
-    if (err instanceof Err) return err.message;
-    if (err instanceof Error) return err.message;
-    return 'SSO Login Failed';
-}
-
-/**
- * Best-effort TAK cert enroll/renew using the IdP access token (CoreConfig oauth).
- * Failures are non-fatal — session still issues; client may prompt for password renew.
- */
-async function enrollWithAccessToken(
-    config: ConfigStateless,
-    username: string,
-    accessToken: string,
-): Promise<boolean> {
-    if (!config.server.webtak) return false;
-
-    try {
-        const api = await TAKAPI.init(new URL(config.server.webtak), new APIAuthToken(accessToken));
-        const auth = await api.Credentials.generate({ username });
-        await config.models.Profile.commit(username, { auth });
-        const provider = new Provider(config);
-        await provider.profileSync(username);
-        return true;
-    } catch (err) {
-        console.error(`OIDC TAK certificate enroll failed for ${username}:`, err);
-        return false;
-    }
-}
+import { LoginResponse, issueSession, refreshSession } from '../lib/user/session.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const oidcControl = new OIDCControl(config);
+    const userControl = new UserControl(config);
+
     await schema.post('/login', {
         security: [],
         name: 'Create Login',
@@ -101,15 +41,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 'oidc::enforced': false,
             });
 
-            if (oidc['oidc::enabled'] && oidc['oidc::enforced']) {
-                throw new Err(403, null, 'Username/Password login is disabled - Please use SSO');
-            }
-
             let profile;
 
             if (config.server.auth.key && config.server.auth.cert && config.server.webtak) {
                 const provider = new Provider(config);
                 const email = await provider.login(req.body.username, req.body.password);
+
+                if (oidc['oidc::enabled'] && oidc['oidc::enforced']) {
+                    const { system_admin } = await config.models.Profile.from(email);
+                    if (!system_admin) {
+                        throw new Err(403, null, 'Username/Password login is restricted to System Administrators - Please use SSO');
+                    }
+                }
 
                 const cotak = config.user?.get('cotak');
                 if (cotak && cotak.configured) {
@@ -196,11 +139,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
     });
 
-    /**
-     * Begin an OIDC SSO login - redirects the browser to the configured IdP's
-     * authorization endpoint. The IdP redirects back to /login/oidc/callback
-     * with an authorization code.
-     */
     await schema.get('/login/oidc', {
         security: [],
         name: 'OIDC Login',
@@ -213,32 +151,31 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
     }, async (req, res) => {
         try {
-            const oidc = await oidcSettings(config);
+            const oidc = await oidcControl.settings();
             const disc = await discovery(oidc.discovery);
 
-            const state = jwt.sign({
-                t: 'oidc',
-                ...(safeInAppRedirect(req.query.redirect) ? { r: safeInAppRedirect(req.query.redirect) } : {}),
-            }, config.SigningSecret, { expiresIn: '10m' });
+            const { state, nonce } = oidcControl.state(safeInAppRedirect(req.query.redirect));
+
+            res.cookie(OIDC_COOKIE, nonce, {
+                httpOnly: true,
+                sameSite: 'lax',
+                secure: config.API_URL.startsWith('https://'),
+                maxAge: OIDC_STATE_MS,
+                path: OIDC_COOKIE_PATH,
+            });
 
             res.redirect(authorizationUrl(disc, oidc, state));
         } catch (err) {
             console.error('OIDC login error:', err);
-            res.redirect(`/login?sso_error=${encodeURIComponent(ssoErrorMessage(err))}`);
+            res.redirect(`/login?sso_error=${encodeURIComponent(errorMessage(err))}`);
         }
     });
 
-    /**
-     * OIDC Authorization Code callback. Exchanges the code for tokens with the
-     * IdP, loads UserInfo (email → CloudTAK username), provisions/loads the
-     * profile, optionally enrolls a TAK cert via the IdP access token, then
-     * hands the session to the frontend via `/login#sso=<base64url>`.
-     */
     await schema.get('/login/oidc/callback', {
         security: [],
         name: 'OIDC Login Callback',
         group: 'Login',
-        description: 'OIDC Authorization Code callback - exchanges the code, validates the user and establishes a CloudTAK session',
+        description: 'OIDC Authorization Code callback - exchanges the code, validates the user and hands a CloudTAK session to the login page in the URL fragment',
         query: Type.Object({
             code: Type.Optional(Type.String()),
             state: Type.Optional(Type.String()),
@@ -247,88 +184,106 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
     }, async (req, res) => {
         try {
+            res.clearCookie(OIDC_COOKIE, { path: OIDC_COOKIE_PATH });
+
             if (req.query.error) {
                 throw new Err(401, null, req.query.error_description || req.query.error);
             } else if (!req.query.code || !req.query.state) {
                 throw new Err(400, null, 'OIDC Callback is missing code or state');
-            }
-
-            let state: { t?: string; r?: string };
-            try {
-                state = jwt.verify(req.query.state, config.SigningSecret) as { t?: string; r?: string };
-            } catch (err) {
-                throw new Err(401, err instanceof Error ? err : null, 'Invalid OIDC State - Please try logging in again');
-            }
-            if (state.t !== 'oidc') throw new Err(401, null, 'Invalid OIDC State - Please try logging in again');
-
-            if (!config.server.auth.key || !config.server.auth.cert || !config.server.webtak) {
+            } else if (!config.server.auth.key || !config.server.auth.cert || !config.server.webtak) {
                 throw new Err(400, null, 'Server has not been configured');
             }
 
-            const oidc = await oidcSettings(config);
+            const { redirect } = oidcControl.verify(req.query.state, cookieValue(req.headers.cookie, OIDC_COOKIE));
+
+            const oidc = await oidcControl.settings();
             const disc = await discovery(oidc.discovery);
             const tokens = await exchangeCode(disc, oidc, req.query.code);
-            const claims = await userinfo(disc, tokens.access_token);
-            const email = usernameFromClaims(claims);
+            const email = usernameFromClaims(await userinfo(disc, tokens.access_token));
 
-            const userControl = new UserControl(config);
             let profile;
             try {
                 profile = await config.models.Profile.from(email);
-                await config.models.Profile.commit(email, {
-                    last_login: new Date().toISOString(),
-                });
-                profile = await config.models.Profile.from(email);
             } catch (err) {
-                if (err instanceof Error && err.message.includes('Item Not Found')) {
-                    profile = await userControl.generate({
-                        username: email,
-                        auth: { ca: [], key: '', cert: '' },
-                        last_login: new Date().toISOString(),
-                    });
-                } else {
-                    throw err;
-                }
+                if (!(err instanceof Error) || !err.message.includes('Item Not Found')) throw err;
             }
 
-            if (profile.disabled) {
+            if (profile?.disabled) {
                 throw new Err(403, null, 'User is disabled - Contact your administrator');
             }
 
-            // Enroll/renew when missing or near expiry — TAK must trust this IdP (CoreConfig oauth)
-            if (Provider.certificateRenewalRequired(profile.auth?.cert)) {
-                await enrollWithAccessToken(config, email, tokens.access_token);
-                profile = await config.models.Profile.from(email);
-            } else if (profile.auth?.cert && profile.auth?.key) {
-                // Probe for revocation; re-enroll if TAK rejects the stored cert
+            const provider = new Provider(config);
+            const renew = Provider.certificateRenewalRequired(profile?.auth?.cert);
+            let usable = !Provider.certificateExpired(profile?.auth?.cert);
+
+            if (profile && !renew) {
                 try {
-                    await new Provider(config).valid(profile);
+                    await provider.valid(profile);
                 } catch (err) {
                     if (err instanceof Err && err.status === 401) {
-                        await enrollWithAccessToken(config, email, tokens.access_token);
-                        profile = await config.models.Profile.from(email);
+                        usable = false;
                     } else {
+                        // TAK Server is unreachable - don't block login on a check we can't perform
                         console.error(err);
                     }
                 }
             }
 
-            profile = await config.models.Profile.from(email);
+            let auth;
+            if (renew || !usable) {
+                try {
+                    auth = await oidcControl.enroll(email, tokens.access_token);
+                } catch (err) {
+                    console.error(`OIDC certificate enrollment failed for ${email}:`, err);
+                }
+            }
 
-            const login = {
-                ...await issueSession(config, req, profile),
-                ...await certificateStatus(config, profile),
-            };
+            // There is no password to fall back on, so a login without a usable certificate cannot proceed
+            if (!auth && !usable) {
+                throw new Err(403, null, 'The TAK Server did not issue a certificate for this account - Contact your administrator');
+            }
+
+            if (profile) {
+                profile = await config.models.Profile.commit(email, {
+                    last_login: new Date().toISOString(),
+                    ...(auth ? { auth } : {}),
+                });
+            } else {
+                profile = await userControl.generate({
+                    username: email,
+                    auth,
+                    last_login: new Date().toISOString(),
+                });
+            }
+
+            if (auth) await provider.profileSync(email);
 
             const payload = Buffer.from(JSON.stringify({
-                ...login,
-                ...(safeInAppRedirect(state.r) ? { redirect: safeInAppRedirect(state.r) } : {}),
+                ...await issueSession(config, req, profile),
+                ...(safeInAppRedirect(redirect) ? { redirect } : {}),
             })).toString('base64url');
 
-            return res.redirect(`/login#sso=${payload}`);
+            res.redirect(`/login#sso=${payload}`);
         } catch (err) {
             console.error('OIDC callback error:', err);
-            return res.redirect(`/login?sso_error=${encodeURIComponent(ssoErrorMessage(err))}`);
+            res.redirect(`/login?sso_error=${encodeURIComponent(errorMessage(err))}`);
+        }
+    });
+
+    await schema.get('/logout', {
+        security: [],
+        name: 'Logout',
+        group: 'Login',
+        description: 'Redirect the browser to the OIDC Identity Provider end session endpoint if one is configured, otherwise to the login page',
+    }, async (req, res) => {
+        try {
+            const oidc = await oidcControl.settings();
+            const disc = await discovery(oidc.discovery);
+
+            res.redirect(endSessionUrl(disc, oidc) || '/login');
+        } catch (err) {
+            if (!(err instanceof Err)) console.error('OIDC logout error:', err);
+            res.redirect('/login');
         }
     });
 }

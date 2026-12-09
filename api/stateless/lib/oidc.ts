@@ -12,15 +12,13 @@ export type OIDCDiscovery = {
     authorization_endpoint: string;
     token_endpoint: string;
     userinfo_endpoint: string;
+    end_session_endpoint?: string;
     token_endpoint_auth_methods_supported?: string[];
 };
 
 const DISCOVERY_CACHE_MS = 5 * 60 * 1000;
 const discoveryCache = new Map<string, { fetched: number; doc: OIDCDiscovery }>();
 
-/**
- * Fetch and cache the OpenID Connect Discovery document for the configured provider
- */
 export async function discovery(url: string): Promise<OIDCDiscovery> {
     const cached = discoveryCache.get(url);
     if (cached && Date.now() - cached.fetched < DISCOVERY_CACHE_MS) {
@@ -53,6 +51,9 @@ export async function discovery(url: string): Promise<OIDCDiscovery> {
         authorization_endpoint: String(doc.authorization_endpoint),
         token_endpoint: String(doc.token_endpoint),
         userinfo_endpoint: String(doc.userinfo_endpoint),
+        ...(typeof doc.end_session_endpoint === 'string' && doc.end_session_endpoint
+            ? { end_session_endpoint: doc.end_session_endpoint }
+            : {}),
         ...(methods && methods.length ? { token_endpoint_auth_methods_supported: methods } : {}),
     };
 
@@ -61,7 +62,6 @@ export async function discovery(url: string): Promise<OIDCDiscovery> {
     return parsed;
 }
 
-/** Clear the discovery cache - tests only */
 export function clearDiscoveryCache(): void {
     discoveryCache.clear();
 }
@@ -76,6 +76,17 @@ export function authorizationUrl(disc: OIDCDiscovery, oidc: OIDCConfig, state: s
     return String(url);
 }
 
+/**
+ * RP-Initiated Logout URL, if the provider advertises an end session endpoint
+ */
+export function endSessionUrl(disc: OIDCDiscovery, oidc: OIDCConfig): string | undefined {
+    if (!disc.end_session_endpoint) return undefined;
+
+    const url = new URL(disc.end_session_endpoint);
+    url.searchParams.set('client_id', oidc.client);
+    return String(url);
+}
+
 function pickTokenAuthMethod(disc: OIDCDiscovery): 'client_secret_basic' | 'client_secret_post' {
     const supported = disc.token_endpoint_auth_methods_supported;
     if (!supported || !supported.length) return 'client_secret_basic';
@@ -84,13 +95,6 @@ function pickTokenAuthMethod(disc: OIDCDiscovery): 'client_secret_basic' | 'clie
     return 'client_secret_basic';
 }
 
-/**
- * Exchange an Authorization Code for tokens - performed server side over TLS
- * directly with the IdP so the returned tokens are implicitly trusted.
- *
- * Supports `client_secret_basic` (preferred; Authelia default) and
- * `client_secret_post` when advertised by discovery.
- */
 export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: string): Promise<{
     access_token: string;
     id_token?: string;
@@ -138,9 +142,6 @@ export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: 
     };
 }
 
-/**
- * Validate the Access Token against the IdP's UserInfo endpoint and return the claims.
- */
 export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promise<Record<string, unknown>> {
     let res;
     try {
@@ -160,21 +161,37 @@ export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promis
 }
 
 /**
- * CloudTAK username from IdP claims. Docs require an `email` claim; that becomes
- * Profile.username (lowercased). preferred_username is intentionally not used yet
- * so Authelia/LDAP email identities stay aligned with TAK Server groups.
+ * The lowercased email claim is the CloudTAK username
  */
 export function usernameFromClaims(claims: Record<string, unknown>): string {
-    if (typeof claims.email === 'string' && claims.email) {
-        return claims.email.toLowerCase();
+    if (typeof claims.email !== 'string' || !claims.email) {
+        throw new Err(400, null, 'OIDC UserInfo did not return an email claim');
+    } else if (claims.email_verified === false || claims.email_verified === 'false') {
+        throw new Err(403, null, 'The Identity Provider has not verified this email address');
     }
-    throw new Err(400, null, 'OIDC UserInfo did not return an email claim');
+
+    return claims.email.toLowerCase();
 }
 
-/** In-app post-login path only (no open redirects) */
 export function safeInAppRedirect(redirect: unknown): string | undefined {
     if (typeof redirect !== 'string' || !redirect.startsWith('/') || redirect.startsWith('//')) {
         return undefined;
     }
     return redirect;
+}
+
+export function cookieValue(header: string | undefined, name: string): string | undefined {
+    for (const part of (header || '').split(';')) {
+        const idx = part.indexOf('=');
+        if (idx !== -1 && part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
+    }
+
+    return undefined;
+}
+
+/**
+ * Only messages written for the user are shown on the login page
+ */
+export function errorMessage(err: unknown): string {
+    return err instanceof Err ? err.message : 'SSO Login Failed';
 }
