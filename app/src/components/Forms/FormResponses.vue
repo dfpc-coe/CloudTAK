@@ -30,18 +30,13 @@
                 v-else
                 class='table table-hover table-vcenter form-responses-list'
             >
-                <thead>
-                    <tr>
-                        <th>Submitted By</th>
-                        <th class='d-none d-md-table-cell'>
-                            Events
-                        </th>
-                        <th class='form-responses-date'>
-                            Submitted
-                        </th>
-                        <th class='form-responses-actions' />
-                    </tr>
-                </thead>
+                <TablerTableHeader
+                    v-model:sort='paging.sort'
+                    v-model:order='paging.order'
+                    v-model:header='header'
+                >
+                    <th class='form-responses-actions' />
+                </TablerTableHeader>
                 <tbody>
                     <template
                         v-for='item in list.items'
@@ -51,7 +46,7 @@
                             class='cursor-pointer'
                             @click='toggle(item.id)'
                         >
-                            <td>
+                            <td v-if='display.username'>
                                 <div class='d-flex align-items-center gap-2'>
                                     <IconChevronUp
                                         v-if='opened.has(item.id)'
@@ -71,7 +66,7 @@
                                     />
                                 </div>
                             </td>
-                            <td class='d-none d-md-table-cell'>
+                            <td v-if='display.events'>
                                 <span
                                     v-if='item.events.length'
                                     class='badge bg-blue-lt'
@@ -82,11 +77,18 @@
                                     class='text-secondary'
                                 >None</span>
                             </td>
-                            <td>
+                            <td v-if='display.created'>
                                 <div v-text='timeDiff(item.created)' />
                                 <div
                                     class='subheader'
                                     v-text='item.created'
+                                />
+                            </td>
+                            <td v-if='display.updated'>
+                                <div v-text='timeDiff(item.updated)' />
+                                <div
+                                    class='subheader'
+                                    v-text='item.updated'
                                 />
                             </td>
                             <td>
@@ -115,7 +117,7 @@
                             </td>
                         </tr>
                         <tr v-if='opened.has(item.id)'>
-                            <td colspan='4'>
+                            <td :colspan='header.filter((h) => h.display).length + 1'>
                                 <TablerSchema
                                     :schema='schema'
                                     :model-value='item.response'
@@ -177,6 +179,7 @@ import {
     TablerLoading,
     TablerIconButton,
     TablerTableFooter,
+    TablerTableHeader,
 } from '@tak-ps/vue-tabler';
 
 const props = defineProps<{
@@ -190,8 +193,27 @@ const list = ref<CoreFormResponseList>({ total: 0, items: [] });
 const opened = ref<Set<string>>(new Set());
 const wizard = ref<{ response?: CoreFormResponse } | undefined>();
 const paging = ref({
+    sort: 'created',
+    order: 'desc',
     limit: 50,
     page: 0,
+});
+
+type Header = { name: string; label: string; display: boolean; sortable?: boolean };
+
+const header = ref<Array<Header>>([
+    { name: 'username', label: 'Submitted By', display: true },
+    { name: 'events', label: 'Events', display: true, sortable: false },
+    { name: 'created', label: 'Submitted', display: true },
+    { name: 'updated', label: 'Updated', display: false },
+]);
+
+const display = computed<Record<string, boolean>>(() => {
+    return Object.fromEntries(header.value.map((h) => [h.name, h.display]));
+});
+
+watch(() => [paging.value.sort, paging.value.order], () => {
+    if (paging.value.page !== 0) paging.value.page = 0;
 });
 
 /** TablerSchema iterates `properties` - normalise so a bare schema can't crash it */
@@ -203,7 +225,7 @@ const schema = computed<Record<string, unknown>>(() => {
     };
 });
 
-watch(() => [props.form.id, paging.value.page], async () => {
+watch(() => [props.form.id, paging.value.page, paging.value.sort, paging.value.order], async () => {
     await refresh();
 }, { immediate: true });
 
@@ -227,8 +249,8 @@ async function refresh(): Promise<void> {
                 query: {
                     limit: paging.value.limit,
                     page: paging.value.page,
-                    order: 'desc',
-                    sort: 'created',
+                    order: paging.value.order as 'asc' | 'desc',
+                    sort: paging.value.sort as 'username' | 'created' | 'updated',
                 }
             }
         });
@@ -296,10 +318,6 @@ defineExpose({ loading, refresh, openCreate });
     top: 0;
     z-index: 1;
     background: var(--tblr-bg-surface);
-}
-
-.form-responses .form-responses-date {
-    min-width: 170px;
 }
 
 .form-responses .form-responses-actions {

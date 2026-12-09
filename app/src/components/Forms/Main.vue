@@ -24,14 +24,14 @@
                     @click='openCreate'
                 >
                     <IconPlus
-                        :size='24'
+                        :size='32'
                         stroke='1'
                     />
                 </TablerIconButton>
 
                 <TablerRefreshButton
                     title='Refresh Forms'
-                    :size='24'
+                    :size='32'
                     :loading='loading'
                     @click='listForms'
                 />
@@ -42,14 +42,14 @@
                     @click='responses?.openCreate()'
                 >
                     <IconPlus
-                        :size='24'
+                        :size='32'
                         stroke='1'
                     />
                 </TablerIconButton>
 
                 <TablerRefreshButton
                     title='Refresh Responses'
-                    :size='24'
+                    :size='32'
                     :loading='responses?.loading ?? false'
                     @click='responses?.refresh()'
                 />
@@ -115,21 +115,13 @@
                     v-else
                     class='table table-hover table-vcenter forms-list'
                 >
-                    <thead>
-                        <tr>
-                            <th>Form</th>
-                            <th class='d-none d-md-table-cell'>
-                                Shared With
-                            </th>
-                            <th class='d-none d-lg-table-cell'>
-                                Author
-                            </th>
-                            <th class='forms-list-date'>
-                                Updated
-                            </th>
-                            <th class='forms-list-actions' />
-                        </tr>
-                    </thead>
+                    <TablerTableHeader
+                        v-model:sort='paging.sort'
+                        v-model:order='paging.order'
+                        v-model:header='header'
+                    >
+                        <th class='forms-list-actions' />
+                    </TablerTableHeader>
                     <tbody>
                         <tr
                             v-for='form in list.items'
@@ -137,7 +129,7 @@
                             class='cursor-pointer'
                             @click='openResponses(form)'
                         >
-                            <td>
+                            <td v-if='display.name'>
                                 <div class='d-flex align-items-center gap-2'>
                                     <IconForms
                                         :size='18'
@@ -157,7 +149,7 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class='d-none d-md-table-cell'>
+                            <td v-if='display.channels'>
                                 <div
                                     v-if='form.channels.length'
                                     class='d-flex flex-nowrap gap-1'
@@ -179,10 +171,17 @@
                                 >Not Shared</span>
                             </td>
                             <td
-                                class='d-none d-lg-table-cell'
+                                v-if='display.username'
                                 v-text='form.username || "Unknown"'
                             />
-                            <td>
+                            <td v-if='display.created'>
+                                <div v-text='timeDiff(form.created)' />
+                                <div
+                                    class='subheader'
+                                    v-text='form.created'
+                                />
+                            </td>
+                            <td v-if='display.updated'>
                                 <div v-text='timeDiff(form.updated)' />
                                 <div
                                     class='subheader'
@@ -289,6 +288,7 @@ import {
     TablerIconButton,
     TablerRefreshButton,
     TablerTableFooter,
+    TablerTableHeader,
 } from '@tak-ps/vue-tabler';
 
 const mode = ref<'list' | 'editor' | 'responses'>('list');
@@ -301,10 +301,24 @@ const error = ref<Error | undefined>();
 const list = ref<CoreFormList>({ total: 0, items: [] });
 const paging = ref({
     filter: '',
-    sort: 'name' as 'name' | 'created' | 'updated',
-    order: 'asc' as 'asc' | 'desc',
+    sort: 'name',
+    order: 'asc',
     limit: 50,
     page: 0,
+});
+
+type Header = { name: string; label: string; display: boolean; sortable?: boolean };
+
+const header = ref<Array<Header>>([
+    { name: 'name', label: 'Form', display: true },
+    { name: 'channels', label: 'Shared With', display: true, sortable: false },
+    { name: 'username', label: 'Author', display: true },
+    { name: 'created', label: 'Created', display: false },
+    { name: 'updated', label: 'Updated', display: true },
+]);
+
+const display = computed<Record<string, boolean>>(() => {
+    return Object.fromEntries(header.value.map((h) => [h.name, h.display]));
 });
 
 const profile = ref<{ username?: string; system_admin?: boolean }>({});
@@ -316,7 +330,7 @@ const title = computed<string>(() => {
     return editForm.value ? 'Edit Form' : 'New Form';
 });
 
-watch(() => paging.value.filter, () => {
+watch(() => [paging.value.filter, paging.value.sort, paging.value.order], () => {
     if (paging.value.page !== 0) paging.value.page = 0;
 });
 
@@ -366,8 +380,8 @@ async function listForms(): Promise<void> {
                     filter: paging.value.filter,
                     limit: paging.value.limit,
                     page: paging.value.page,
-                    sort: paging.value.sort,
-                    order: paging.value.order,
+                    sort: paging.value.sort as 'name' | 'username' | 'created' | 'updated',
+                    order: paging.value.order as 'asc' | 'desc',
                 }
             }
         });
@@ -446,10 +460,6 @@ async function deleteForm(form: CoreForm): Promise<void> {
 
 .forms-page .forms-list-name {
     max-width: 400px;
-}
-
-.forms-page .forms-list-date {
-    min-width: 170px;
 }
 
 .forms-page .forms-list-actions {
