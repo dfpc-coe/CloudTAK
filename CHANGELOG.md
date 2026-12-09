@@ -24,6 +24,7 @@
 
 ### Pending Release
 
+- :bug: Probe the TAK server with the admin cert (which should always return) to see if the certificate is invalid or if the TAK server is down
 - :tada: Selecting a Form on the Forms page now lists its Responses, with the ability to view, edit & delete them
 - :tada: Add a `Fill In` button to each Form on the Forms page & a `New Response` button to the Response list to submit a Response without an associated Event
 - :rocket: Use the `TablerTableHeader` & `TablerTableFooter` components from `@tak-ps/vue-tabler` in place of local copies
