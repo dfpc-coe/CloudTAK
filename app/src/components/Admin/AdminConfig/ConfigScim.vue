@@ -1,99 +1,62 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
-        >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup>
+            <ConfigRow
+                :icon='IconUserCog'
+                title='SCIM 2.0 Provisioning'
+                :description='config["scim::enabled"]
+                    ? "An Identity Provider (Okta, Entra ID, etc.) can create, update and deactivate CloudTAK users."
+                    : "Incoming SCIM requests are rejected. Users are not provisioned by an Identity Provider."'
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
+                <TablerToggle
+                    v-model='config["scim::enabled"]'
+                    :disabled='!edit'
                 />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-                <div class='row'>
-                    <div class='col-lg-12'>
-                        <TablerToggle
-                            v-model='config["scim::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Incoming SCIM 2.0 Provisioning'
-                        />
-                    </div>
+            </ConfigRow>
+        </ConfigGroup>
 
-                    <template v-if='config["scim::enabled"]'>
-                        <div class='col-lg-12'>
-                            <p class='text-secondary mt-2 mb-2'>
-                                Allow an Identity Provider (Okta, Entra ID, etc.) to create, update and deactivate CloudTAK users. Configure the Identity Provider with the SCIM Base URL and the Bearer Token below.
-                            </p>
-                        </div>
-                        <div class='col-lg-12 mb-2'>
-                            <CopyField
-                                label='SCIM Base URL'
-                                :model-value='scimUrl'
-                            />
-                        </div>
-                        <div class='col-lg-12'>
-                            <div class='d-flex align-items-end gap-1'>
-                                <div class='flex-grow-1'>
-                                    <TablerInput
-                                        v-model='config["scim::token"]'
-                                        type='password'
-                                        autocomplete='new-password'
-                                        :disabled='!edit'
-                                        label='SCIM Bearer Token'
-                                    />
-                                </div>
-                                <TablerIconButton
-                                    v-if='edit'
-                                    class='mb-1'
-                                    title='Generate Token'
-                                    @click.stop='generate'
-                                >
-                                    <IconRefresh stroke='1' />
-                                </TablerIconButton>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-            </template>
-        </div>
-    </div>
+        <ConfigGroup
+            label='Identity Provider Settings'
+            description='Configure the Identity Provider with the base URL and bearer token below.'
+            :dimmed='!config["scim::enabled"]'
+        >
+            <ConfigRow
+                :icon='IconLink'
+                title='SCIM Base URL'
+            >
+                <template #below>
+                    <CopyField :model-value='scimUrl' />
+                </template>
+            </ConfigRow>
+            <ConfigField
+                v-model='config["scim::token"]'
+                :edit='edit'
+                :icon='IconKey'
+                title='Bearer Token'
+                description='Sent by the Identity Provider with every request. Required while SCIM is enabled.'
+                secret
+            >
+                <template #actions>
+                    <TablerIconButton
+                        title='Generate Token'
+                        class='scim-generate'
+                        @click.stop='generate'
+                    >
+                        <IconRefresh
+                            :size='20'
+                            stroke='1'
+                        />
+                    </TablerIconButton>
+                </template>
+            </ConfigField>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
@@ -101,18 +64,19 @@ import CopyField from '../../CloudTAK/util/CopyField.vue';
 import { ref, computed, onMounted } from 'vue';
 import { server, stdurl } from '../../../std.ts';
 import {
-    TablerLoading,
-    TablerInput,
     TablerToggle,
     TablerIconButton,
-    TablerAlert
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
+    IconUserCog,
+    IconLink,
+    IconKey,
     IconRefresh,
-    IconX,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigField from './util/ConfigField.vue';
 
 interface ScimConfig {
     'scim::enabled': boolean;
@@ -183,3 +147,9 @@ async function save(): Promise<void> {
     loading.value = false;
 }
 </script>
+
+<style scoped>
+.scim-generate {
+    height: 2.25rem;
+}
+</style>

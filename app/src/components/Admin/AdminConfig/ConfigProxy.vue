@@ -1,281 +1,146 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup>
+            <ConfigRow
+                :icon='IconArrowsExchange'
+                title='Plugin Proxy'
+                :description='config["proxy::enabled"]
+                    ? "Plugins can make outbound requests through CloudTAK to the origins below. The image proxy may also reach them when they are private."
+                    : "Plugins cannot make outbound requests through CloudTAK. The image proxy is limited to public origins."'
+            >
+                <TablerToggle
+                    v-model='config["proxy::enabled"]'
+                    :disabled='!edit'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+
+        <ConfigGroup
+            label='Default Limits'
+            :dimmed='!config["proxy::enabled"]'
         >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+            <ConfigField
+                v-model='limits.size'
+                :edit='edit'
+                :icon='IconFileDownload'
+                title='Max Response Size'
+                description='Largest upstream response a plugin may receive, up to 25 MB.'
+                type='number'
+                :min='0.001'
+                :max='25'
+                :step='0.1'
+                unit='MB'
+                inline
+            />
+            <ConfigField
+                v-model='limits.timeout'
+                :edit='edit'
+                :icon='IconClock'
+                title='Timeout'
+                description='How long to wait for an upstream response, up to 120 seconds.'
+                type='number'
+                :min='1'
+                :max='120'
+                unit='sec'
+                inline
+            />
+        </ConfigGroup>
+
+        <ConfigGroup
+            label='Allowed Origins'
+            :description='edit ? "Origins are scheme and host only. Leave size or timeout blank to use the default limits." : ""'
+            :none='origins.length ? "" : "No origins are allowed, so every plugin request is rejected."'
+            :dimmed='!config["proxy::enabled"]'
+        >
+            <template
+                v-if='edit'
+                #actions
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
+                <ConfigAdd
+                    title='Add Origin'
+                    @click='addWhitelistEntry()'
                 />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-        <div class='py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-
-                <div class='d-flex align-items-center gap-3 px-3 py-3 rounded border'>
-                    <IconArrowsExchange
-                        :size='32'
-                        stroke='1'
-                        class='flex-shrink-0'
-                    />
-                    <div class='flex-grow-1 user-select-none'>
-                        <div class='fw-bold'>
-                            Plugin Proxy
-                        </div>
-                        <div class='text-secondary small'>
-                            {{ config['proxy::enabled']
-                                ? 'Plugins can make outbound requests through CloudTAK to the origins below. The image proxy may also reach them when they are private.'
-                                : 'Plugins cannot make outbound requests through CloudTAK. The image proxy is limited to public origins.' }}
-                        </div>
-                    </div>
-                    <TablerToggle
-                        v-model='config["proxy::enabled"]'
-                        :disabled='!edit'
-                    />
-                </div>
-
-                <div :class='{ "opacity-50": !config["proxy::enabled"] }'>
-                    <label class='subheader user-select-none mt-3 mb-2 px-1'>Default Limits</label>
-
-                    <div class='rounded border'>
-                        <div class='d-flex align-items-start gap-3 px-3 py-3'>
-                            <IconFileDownload
-                                :size='32'
-                                stroke='1'
-                                class='flex-shrink-0'
-                            />
-                            <div class='flex-grow-1 user-select-none'>
-                                <div class='fw-bold'>
-                                    Max Response Size
-                                </div>
-                                <div class='text-secondary small'>
-                                    Largest upstream response a plugin may receive, up to 25 MB.
-                                </div>
-                            </div>
-                            <div
-                                v-if='!edit'
-                                class='fw-bold proxy-inline-label user-select-none'
-                            >
-                                {{ limits.size }} MB
-                            </div>
-                            <div
-                                v-else
-                                class='d-flex align-items-start gap-2'
-                            >
-                                <div class='proxy-limit'>
-                                    <TablerInput
-                                        v-model='limits.size'
-                                        type='number'
-                                        :min='0.001'
-                                        :max='25'
-                                        :step='0.1'
-                                    />
-                                </div>
-                                <span class='proxy-inline-label proxy-unit user-select-none'>MB</span>
-                            </div>
-                        </div>
-                        <div class='d-flex align-items-start gap-3 px-3 py-3 border-top'>
-                            <IconClock
-                                :size='32'
-                                stroke='1'
-                                class='flex-shrink-0'
-                            />
-                            <div class='flex-grow-1 user-select-none'>
-                                <div class='fw-bold'>
-                                    Timeout
-                                </div>
-                                <div class='text-secondary small'>
-                                    How long to wait for an upstream response, up to 120 seconds.
-                                </div>
-                            </div>
-                            <div
-                                v-if='!edit'
-                                class='fw-bold proxy-inline-label user-select-none'
-                            >
-                                {{ limits.timeout }} sec
-                            </div>
-                            <div
-                                v-else
-                                class='d-flex align-items-start gap-2'
-                            >
-                                <div class='proxy-limit'>
-                                    <TablerInput
-                                        v-model='limits.timeout'
-                                        type='number'
-                                        :min='1'
-                                        :max='120'
-                                    />
-                                </div>
-                                <span class='proxy-inline-label proxy-unit user-select-none'>sec</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class='d-flex align-items-center justify-content-between mt-3 mb-2 px-1'>
-                        <label class='subheader user-select-none'>Allowed Origins</label>
-
-                        <TablerIconButton
-                            v-if='edit'
-                            title='Add Origin'
-                            @click='addWhitelistEntry()'
-                        >
-                            <IconPlus
-                                :size='20'
-                                stroke='1'
-                            />
-                        </TablerIconButton>
-                    </div>
-
-                    <div class='rounded border'>
-                        <div
-                            v-if='!origins.length'
-                            class='px-3 py-4 text-center text-secondary small user-select-none'
-                        >
-                            No origins are allowed, so every plugin request is rejected.
-                        </div>
-
-                        <div
-                            v-for='(origin, index) in origins'
-                            :key='index'
-                            class='d-flex align-items-start gap-3 px-3 py-3'
-                            :class='{ "border-top": index > 0 }'
-                        >
-                            <IconWorld
-                                :size='32'
-                                stroke='1'
-                                class='flex-shrink-0'
-                            />
-
-                            <div
-                                v-if='!edit'
-                                class='flex-grow-1 proxy-origin'
-                            >
-                                <div class='fw-bold font-monospace text-break'>
-                                    {{ origin.url }}
-                                </div>
-                                <div class='text-secondary small user-select-none'>
-                                    {{ limitSummary(origin) }}
-                                </div>
-                            </div>
-                            <template v-else>
-                                <div class='flex-grow-1 d-flex flex-wrap align-items-start gap-2 proxy-origin'>
-                                    <div class='flex-grow-1 proxy-url'>
-                                        <TablerInput
-                                            v-model='origin.url'
-                                            :error='validateOptionalProxyURL(origin.url)'
-                                            placeholder='https://api.example.com'
-                                        />
-                                    </div>
-                                    <div class='d-flex align-items-start gap-2'>
-                                        <div class='proxy-limit'>
-                                            <TablerInput
-                                                v-model='origin.size'
-                                                type='number'
-                                                :min='0.001'
-                                                :max='25'
-                                                :step='0.1'
-                                                :placeholder='String(limits.size)'
-                                            />
-                                        </div>
-                                        <span class='proxy-inline-label proxy-unit user-select-none'>MB</span>
-                                        <div class='proxy-limit'>
-                                            <TablerInput
-                                                v-model='origin.timeout'
-                                                type='number'
-                                                :min='1'
-                                                :max='120'
-                                                :placeholder='String(limits.timeout)'
-                                            />
-                                        </div>
-                                        <span class='proxy-inline-label proxy-unit user-select-none'>sec</span>
-                                    </div>
-                                </div>
-
-                                <div class='d-flex align-items-center flex-shrink-0 proxy-action'>
-                                    <TablerIconButton
-                                        title='Remove Origin'
-                                        @click='removeWhitelistEntry(index)'
-                                    >
-                                        <IconTrash
-                                            :size='20'
-                                            color='rgb(var(--tblr-danger-rgb))'
-                                            stroke='1'
-                                        />
-                                    </TablerIconButton>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-
-                    <div
-                        v-if='edit && origins.length'
-                        class='text-secondary small user-select-none mt-2 px-1'
-                    >
-                        Origins are scheme and host only. Leave size or timeout blank to use the default limits.
-                    </div>
-                </div>
             </template>
-        </div>
-    </div>
+
+            <ConfigRow
+                v-for='(origin, index) in origins'
+                :key='index'
+                :icon='IconWorld'
+                :title='edit ? "" : origin.url'
+                :description='edit ? "" : limitSummary(origin)'
+            >
+                <template
+                    v-if='edit'
+                    #below
+                >
+                    <div class='d-flex flex-wrap align-items-start gap-2'>
+                        <div class='flex-grow-1 proxy-url'>
+                            <TablerInput
+                                v-model='origin.url'
+                                :error='validateOptionalProxyURL(origin.url)'
+                                placeholder='https://api.example.com'
+                            />
+                        </div>
+                        <div class='d-flex align-items-start gap-2'>
+                            <div class='proxy-limit'>
+                                <TablerInput
+                                    v-model='origin.size'
+                                    type='number'
+                                    :min='0.001'
+                                    :max='25'
+                                    :step='0.1'
+                                    :placeholder='String(limits.size)'
+                                />
+                            </div>
+                            <span class='proxy-unit user-select-none'>MB</span>
+                            <div class='proxy-limit'>
+                                <TablerInput
+                                    v-model='origin.timeout'
+                                    type='number'
+                                    :min='1'
+                                    :max='120'
+                                    :placeholder='String(limits.timeout)'
+                                />
+                            </div>
+                            <span class='proxy-unit user-select-none'>sec</span>
+                        </div>
+                    </div>
+                </template>
+                <ConfigRemove
+                    v-if='edit'
+                    title='Remove Origin'
+                    @click='removeWhitelistEntry(index)'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import {
-    TablerLoading,
     TablerInput,
     TablerToggle,
-    TablerIconButton,
-    TablerAlert
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconPlus,
-    IconTrash,
-    IconX,
     IconArrowsExchange,
     IconFileDownload,
     IconClock,
     IconWorld,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigField from './util/ConfigField.vue';
+import ConfigAdd from './util/ConfigAdd.vue';
+import ConfigRemove from './util/ConfigRemove.vue';
 
 type ProxyConfig = {
     'proxy::enabled': boolean;
@@ -482,19 +347,8 @@ async function save() {
     min-width: 14rem;
 }
 
-.proxy-origin {
-    min-width: 0;
-}
-
-.proxy-inline-label {
-    line-height: 2.25rem;
-}
-
-.proxy-action {
-    height: 2.25rem;
-}
-
 .proxy-unit {
     width: 1.75rem;
+    line-height: 2.25rem;
 }
 </style>

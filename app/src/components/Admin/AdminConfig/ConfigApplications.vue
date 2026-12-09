@@ -1,146 +1,75 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup
+            label='Applications'
+            description='Shortcuts that point users to external tools and services.'
+            :none='config["external::applications"].length ? "" : "No external applications configured."'
         >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+            <template
+                v-if='edit'
+                #actions
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
-                />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-
-                <div class='d-flex align-items-center justify-content-between mb-3'>
-                    <p class='text-secondary mb-0'>
-                        Configure application shortcuts that point users to external tools and services.
-                    </p>
-
-                    <TablerIconButton
-                        v-if='edit'
-                        title='Add Application'
-                        @click='addApplication()'
-                    >
-                        <IconPlus
-                            color='rgb(var(--tblr-primary-rgb))'
-                            stroke='1'
-                        />
-                    </TablerIconButton>
-                </div>
-
-                <template v-if='config["external::applications"].length'>
-                    <div
-                        v-for='(application, index) in config["external::applications"]'
-                        :key='index'
-                        class='border rounded p-3 mb-3'
-                    >
-                        <div class='d-flex align-items-center justify-content-between mb-3'>
-                            <h4 class='card-title mb-0'>
-                                Application {{ index + 1 }}
-                            </h4>
-
-                            <TablerIconButton
-                                v-if='edit'
-                                title='Remove Application'
-                                @click='removeApplication(index)'
-                            >
-                                <IconTrash
-                                    color='rgb(var(--tblr-danger-rgb))'
-                                    stroke='1'
-                                />
-                            </TablerIconButton>
-                        </div>
-
-                        <div class='row g-3'>
-                            <div
-                                v-if='!edit && application.icon'
-                                class='col-lg-3 col-md-4'
-                            >
-                                <label class='form-label'>Application Logo</label>
-                                <div class='border rounded d-flex align-items-center justify-content-center p-3 h-100'>
-                                    <img
-                                        :src='application.icon'
-                                        alt='Application logo'
-                                        class='img-fluid'
-                                        style='max-height: 120px; object-fit: contain;'
-                                    >
-                                </div>
-                            </div>
-
-                            <div :class='!edit && application.icon ? "col-lg-9 col-md-8" : "col-12"'>
-                                <TablerInput
-                                    v-model='application.name'
-                                    :disabled='!edit'
-                                    :error='edit ? applicationNameError(application) : ""'
-                                    label='Application Name'
-                                    placeholder='Example App'
-                                />
-
-                                <TablerInput
-                                    v-model='application.url'
-                                    :disabled='!edit'
-                                    :error='edit ? applicationUrlError(application) : ""'
-                                    label='Application URL'
-                                    placeholder='https://example.com'
-                                />
-
-                                <TablerUploadLogo
-                                    v-if='edit'
-                                    v-model='application.icon'
-                                    :input-id='`external-application-logo-${index}`'
-                                    label='Application Logo'
-                                />
-                            </div>
-                        </div>
-                    </div>
-                </template>
-
-                <TablerNone
-                    v-else
-                    label='No external applications configured'
-                    :create='false'
+                <ConfigAdd
+                    title='Add Application'
+                    @click='addApplication()'
                 />
             </template>
-        </div>
-    </div>
+
+            <ConfigRow
+                v-for='(application, index) in config["external::applications"]'
+                :key='index'
+                :title='edit ? "" : application.name'
+                :description='edit ? "" : application.url'
+            >
+                <template #icon>
+                    <img
+                        v-if='application.icon'
+                        :src='application.icon'
+                        alt='Application logo'
+                        class='application-logo'
+                    >
+                    <IconApps
+                        v-else
+                        :size='32'
+                        stroke='1'
+                    />
+                </template>
+                <template
+                    v-if='edit'
+                    #below
+                >
+                    <TablerInput
+                        v-model='application.name'
+                        :error='applicationNameError(application)'
+                        label='Application Name'
+                        placeholder='Example App'
+                    />
+                    <TablerInput
+                        v-model='application.url'
+                        :error='applicationUrlError(application)'
+                        label='Application URL'
+                        placeholder='https://example.com'
+                    />
+                    <TablerUploadLogo
+                        v-model='application.icon'
+                        :input-id='`external-application-logo-${index}`'
+                        label='Application Logo'
+                    />
+                </template>
+                <ConfigRemove
+                    v-if='edit'
+                    title='Remove Application'
+                    @click='removeApplication(index)'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
@@ -148,20 +77,17 @@ import { ref, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import { validateTextNotEmpty, validateURL } from '../../../utils/validators.ts';
 import {
-    TablerLoading,
-    TablerNone,
     TablerInput,
-    TablerIconButton,
-    TablerAlert,
-    TablerUploadLogo
+    TablerUploadLogo,
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconPlus,
-    IconTrash,
-    IconX,
+    IconApps,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigAdd from './util/ConfigAdd.vue';
+import ConfigRemove from './util/ConfigRemove.vue';
 
 type ExternalApplication = {
     name: string;
@@ -289,3 +215,11 @@ async function save(): Promise<void> {
     loading.value = false;
 }
 </script>
+
+<style scoped>
+.application-logo {
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
+}
+</style>

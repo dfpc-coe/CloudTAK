@@ -1,180 +1,152 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup>
+            <ConfigRow
+                :icon='IconBell'
+                title='Notifications'
+                :description='config["notification::enabled"]
+                    ? "CloudTAK delivers notifications through the channels enabled below."
+                    : "No notifications are delivered, regardless of the channels below."'
+            >
+                <TablerToggle
+                    v-model='config["notification::enabled"]'
+                    :disabled='!edit'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+
+        <ConfigGroup
+            label='SMS'
+            :dimmed='!config["notification::enabled"]'
         >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+            <ConfigRow
+                :icon='IconMessage2'
+                title='SMS Notifications'
+                description='Send notifications as text messages.'
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
+                <TablerToggle
+                    v-model='config["notification::sms::enabled"]'
+                    :disabled='!edit'
                 />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
+            </ConfigRow>
+            <ConfigField
+                v-if='config["notification::sms::enabled"]'
+                v-model='config["notification::sms::service"]'
+                :edit='edit'
+                :icon='IconCloud'
+                title='SMS Service'
+                :options='["aws"]'
+                inline
+                width='10rem'
+            />
+        </ConfigGroup>
+
+        <ConfigGroup
+            label='Email'
+            :dimmed='!config["notification::enabled"]'
+        >
+            <ConfigRow
+                :icon='IconMail'
+                title='Email Notifications'
+                description='Send notifications by email.'
             >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
+                <TablerToggle
+                    v-model='config["notification::email::enabled"]'
+                    :disabled='!edit'
                 />
+            </ConfigRow>
+            <ConfigField
+                v-if='config["notification::email::enabled"]'
+                v-model='config["notification::email::service"]'
+                :edit='edit'
+                :icon='IconCloud'
+                title='Email Service'
+                :options='["aws"]'
+                inline
+                width='10rem'
+            />
+        </ConfigGroup>
 
-                <div class='row'>
-                    <div class='col-lg-12'>
-                        <TablerToggle
-                            v-model='config["notification::enabled"]'
-                            :disabled='!edit'
-                            label='Enable Notifications'
-                        />
-                    </div>
-
-                    <template v-if='config["notification::enabled"]'>
-                        <div class='col-lg-12 mt-2'>
-                            <label class='subheader user-select-none'>SMS</label>
-                        </div>
-                        <div class='col-lg-12'>
-                            <TablerToggle
-                                v-model='config["notification::sms::enabled"]'
-                                :disabled='!edit'
-                                label='Enable SMS Notifications'
-                            />
-                        </div>
-                        <div
-                            v-if='config["notification::sms::enabled"]'
-                            class='col-lg-12'
-                        >
-                            <TablerEnum
-                                v-model='config["notification::sms::service"]'
-                                :disabled='!edit'
-                                label='SMS Service'
-                                :options='["aws"]'
-                            />
-                        </div>
-
-                        <div class='col-lg-12 mt-2'>
-                            <label class='subheader user-select-none'>Email</label>
-                        </div>
-                        <div class='col-lg-12'>
-                            <TablerToggle
-                                v-model='config["notification::email::enabled"]'
-                                :disabled='!edit'
-                                label='Enable Email Notifications'
-                            />
-                        </div>
-                        <div
-                            v-if='config["notification::email::enabled"]'
-                            class='col-lg-12'
-                        >
-                            <TablerEnum
-                                v-model='config["notification::email::service"]'
-                                :disabled='!edit'
-                                label='Email Service'
-                                :options='["aws"]'
-                            />
-                        </div>
-
-                        <div class='col-lg-12 mt-2'>
-                            <label class='subheader user-select-none'>Push Notifications</label>
-                        </div>
-                        <div class='col-lg-12'>
-                            <TablerToggle
-                                v-model='config["notification::push::enabled"]'
-                                :disabled='!edit'
-                                label='Enable Push Notifications'
-                            />
-                        </div>
-                        <div
-                            v-if='config["notification::push::enabled"]'
-                            class='col-lg-12'
-                        >
-                            <TablerEnum
-                                v-model='config["notification::push::service"]'
-                                :disabled='!edit'
-                                label='Push Service'
-                                :options='["firebase"]'
-                            />
-                        </div>
-                        <template v-if='config["notification::push::enabled"] && config["notification::push::service"] === "firebase"'>
-                            <div class='col-lg-6 mt-2'>
-                                <TablerInput
-                                    v-model='config["notification::push::firebase::project_id"]'
-                                    :disabled='!edit'
-                                    label='Firebase Project ID'
-                                />
-                            </div>
-                            <div class='col-lg-6 mt-2'>
-                                <TablerInput
-                                    v-model='config["notification::push::firebase::client_email"]'
-                                    :disabled='!edit'
-                                    label='Firebase Client Email'
-                                />
-                            </div>
-                            <div class='col-lg-12'>
-                                <TablerInput
-                                    v-model='config["notification::push::firebase::private_key"]'
-                                    :disabled='!edit'
-                                    :rows='6'
-                                    autocomplete='new-password'
-                                    label='Firebase Private Key'
-                                />
-                                <label class='text-secondary user-select-none'>
-                                    Paste the <code>private_key</code> from the Firebase service account JSON (the full PEM block, including the BEGIN/END lines).
-                                </label>
-                            </div>
-                        </template>
-                    </template>
-                </div>
+        <ConfigGroup
+            label='Push'
+            :dimmed='!config["notification::enabled"]'
+        >
+            <ConfigRow
+                :icon='IconDeviceMobileMessage'
+                title='Push Notifications'
+                description='Send notifications to mobile devices.'
+            >
+                <TablerToggle
+                    v-model='config["notification::push::enabled"]'
+                    :disabled='!edit'
+                />
+            </ConfigRow>
+            <template v-if='config["notification::push::enabled"]'>
+                <ConfigField
+                    v-model='config["notification::push::service"]'
+                    :edit='edit'
+                    :icon='IconCloud'
+                    title='Push Service'
+                    :options='["firebase"]'
+                    inline
+                    width='10rem'
+                />
+                <template v-if='config["notification::push::service"] === "firebase"'>
+                    <ConfigField
+                        v-model='config["notification::push::firebase::project_id"]'
+                        :edit='edit'
+                        :icon='IconId'
+                        title='Firebase Project ID'
+                        mono
+                    />
+                    <ConfigField
+                        v-model='config["notification::push::firebase::client_email"]'
+                        :edit='edit'
+                        :icon='IconAt'
+                        title='Firebase Client Email'
+                        mono
+                    />
+                    <ConfigField
+                        v-model='config["notification::push::firebase::private_key"]'
+                        :edit='edit'
+                        :icon='IconKey'
+                        title='Firebase Private Key'
+                        description='The private_key from the Firebase service account JSON: the full PEM block, including the BEGIN/END lines.'
+                        :rows='6'
+                        secret
+                    />
+                </template>
             </template>
-        </div>
-    </div>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { server } from '../../../std.ts';
 import {
-    TablerLoading,
     TablerToggle,
-    TablerEnum,
-    TablerInput,
-    TablerIconButton,
-    TablerAlert,
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconX,
+    IconBell,
+    IconMessage2,
+    IconMail,
+    IconDeviceMobileMessage,
+    IconCloud,
+    IconId,
+    IconAt,
+    IconKey,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigField from './util/ConfigField.vue';
 
 interface NotificationConfig {
     'notification::enabled': boolean;

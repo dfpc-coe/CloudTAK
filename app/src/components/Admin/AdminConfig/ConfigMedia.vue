@@ -1,118 +1,61 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup>
+            <ConfigField
+                v-model='config["media::url"]'
+                :edit='edit'
+                :icon='IconServer'
+                title='MediaMTX Service URL'
+                description='URL of the MediaMTX service hosted alongside CloudTAK.'
+                :error='validateURL(config["media::url"])'
+                mono
+            />
+        </ConfigGroup>
+
+        <ConfigGroup
+            label='Trusted Proxy Sources'
+            description='Hostnames or origins (scheme + host + optional port) of video proxy sources on private networks that should bypass SSRF protection when creating a video lease proxy.'
+            :none='config["media::proxy::allow"].length ? "" : "No trusted proxy sources configured."'
         >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+            <template
+                v-if='edit'
+                #actions
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
+                <ConfigAdd
+                    title='Add Source'
+                    @click='addProxyAllowEntry()'
                 />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-                <div class='row'>
-                    <div class='col-lg-12'>
-                        <TablerInput
-                            v-model='config["media::url"]'
-                            :disabled='!edit'
-                            :error='validateURL(config["media::url"])'
-                            label='CloudTAK Hosted MediaMTX Service URL'
-                        />
-                    </div>
-                    <div class='col-lg-12 mt-3'>
-                        <div class='d-flex align-items-center justify-content-between mb-2'>
-                            <label class='form-label mb-0'>Trusted Proxy Sources</label>
-
-                            <TablerIconButton
-                                v-if='edit'
-                                title='Add Source'
-                                @click='addProxyAllowEntry()'
-                            >
-                                <IconPlus
-                                    color='rgb(var(--tblr-primary-rgb))'
-                                    stroke='1'
-                                />
-                            </TablerIconButton>
-                        </div>
-                        <p class='text-secondary'>
-                            Hostnames or origins (scheme + host + optional port) of video proxy sources on private
-                            networks that should bypass SSRF protection when creating a video lease proxy.
-                        </p>
-
-                        <template v-if='config["media::proxy::allow"].length'>
-                            <div
-                                v-for='(host, index) in config["media::proxy::allow"]'
-                                :key='index'
-                                class='d-flex gap-2 align-items-center mb-2'
-                            >
-                                <div class='flex-grow-1'>
-                                    <TablerInput
-                                        v-model='config["media::proxy::allow"][index]'
-                                        :disabled='!edit'
-                                        placeholder='camera.internal or http://10.0.0.5:8554'
-                                    />
-                                </div>
-
-                                <TablerIconButton
-                                    v-if='edit'
-                                    title='Remove Source'
-                                    @click='removeProxyAllowEntry(index)'
-                                >
-                                    <IconTrash
-                                        color='rgb(var(--tblr-danger-rgb))'
-                                        stroke='1'
-                                    />
-                                </TablerIconButton>
-                            </div>
-                        </template>
-
-                        <TablerNone
-                            v-else
-                            label='No trusted proxy sources configured'
-                            :create='false'
-                        />
-                    </div>
-                </div>
             </template>
-        </div>
-    </div>
+
+            <ConfigRow
+                v-for='(host, index) in config["media::proxy::allow"]'
+                :key='index'
+                :icon='IconShieldCheck'
+                :title='edit ? "" : host'
+            >
+                <template
+                    v-if='edit'
+                    #below
+                >
+                    <TablerInput
+                        v-model='config["media::proxy::allow"][index]'
+                        placeholder='camera.internal or http://10.0.0.5:8554'
+                    />
+                </template>
+                <ConfigRemove
+                    v-if='edit'
+                    title='Remove Source'
+                    @click='removeProxyAllowEntry(index)'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
@@ -120,19 +63,18 @@ import { ref, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import { validateURL } from '../../../utils/validators.ts';
 import {
-    TablerLoading,
-    TablerNone,
     TablerInput,
-    TablerIconButton,
-    TablerAlert
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconPlus,
-    IconTrash,
-    IconX,
+    IconServer,
+    IconShieldCheck,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigField from './util/ConfigField.vue';
+import ConfigAdd from './util/ConfigAdd.vue';
+import ConfigRemove from './util/ConfigRemove.vue';
 
 interface MediaConfig {
     'media::url': string;
