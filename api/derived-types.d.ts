@@ -3522,6 +3522,19 @@ export interface paths {
                             /** @description Enable plugin proxy requests to admin-allowed origins */
                             "proxy::enabled"?: boolean;
                             "proxy::whitelist"?: string[];
+                            /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                            "proxy::max_response_bytes"?: number;
+                            /** @description Milliseconds the plugin proxy waits for an upstream response */
+                            "proxy::timeout_ms"?: number;
+                            /** @description Per-origin overrides of the plugin proxy limits */
+                            "proxy::overrides"?: {
+                                /** @description Whitelisted proxy origin (scheme + host + optional port) the limits apply to */
+                                origin: string;
+                                /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                                max_response_bytes?: number;
+                                /** @description Milliseconds the plugin proxy waits for an upstream response */
+                                timeout_ms?: number;
+                            }[];
                             /** @description URL for Signup Page */
                             "login::signup"?: string;
                             /** @description URL for Forgot Password Page */
@@ -3820,6 +3833,19 @@ export interface paths {
                         /** @description Enable plugin proxy requests to admin-allowed origins */
                         "proxy::enabled"?: boolean;
                         "proxy::whitelist"?: string[];
+                        /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                        "proxy::max_response_bytes"?: number;
+                        /** @description Milliseconds the plugin proxy waits for an upstream response */
+                        "proxy::timeout_ms"?: number;
+                        /** @description Per-origin overrides of the plugin proxy limits */
+                        "proxy::overrides"?: {
+                            /** @description Whitelisted proxy origin (scheme + host + optional port) the limits apply to */
+                            origin: string;
+                            /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                            max_response_bytes?: number;
+                            /** @description Milliseconds the plugin proxy waits for an upstream response */
+                            timeout_ms?: number;
+                        }[];
                         /** @description URL for Signup Page */
                         "login::signup"?: string;
                         /** @description URL for Forgot Password Page */
@@ -4043,6 +4069,19 @@ export interface paths {
                             /** @description Enable plugin proxy requests to admin-allowed origins */
                             "proxy::enabled"?: boolean;
                             "proxy::whitelist"?: string[];
+                            /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                            "proxy::max_response_bytes"?: number;
+                            /** @description Milliseconds the plugin proxy waits for an upstream response */
+                            "proxy::timeout_ms"?: number;
+                            /** @description Per-origin overrides of the plugin proxy limits */
+                            "proxy::overrides"?: {
+                                /** @description Whitelisted proxy origin (scheme + host + optional port) the limits apply to */
+                                origin: string;
+                                /** @description Largest upstream response body in bytes accepted by the plugin proxy */
+                                max_response_bytes?: number;
+                                /** @description Milliseconds the plugin proxy waits for an upstream response */
+                                timeout_ms?: number;
+                            }[];
                             /** @description URL for Signup Page */
                             "login::signup"?: string;
                             /** @description URL for Forgot Password Page */
@@ -32476,7 +32515,12 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update Import */
+        /**
+         * Update Import
+         *
+         *                 When an Import is marked as successful, each resulting Asset that is Cloud Optimized
+         *                 is added to the user's Profile Overlays
+         */
         patch: {
             parameters: {
                 query?: never;

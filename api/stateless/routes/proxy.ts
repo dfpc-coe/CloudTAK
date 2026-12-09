@@ -7,6 +7,8 @@ import type ConfigStateless from '../config.js';
 import {
     ALLOWED_METHODS,
     fetchProxyImage,
+    isTimeout,
+    proxyLimits,
     readUpstreamBody,
     resolveProxyTarget,
     sanitizeRequestHeaders,
@@ -49,15 +51,24 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const headers = sanitizeRequestHeaders(req.body.headers);
             const body = serializeRequestBody(method, headers, req.body.body);
 
-            const upstream = await fetch(parsed, {
-                method,
-                headers,
-                body,
-                redirect: 'manual',
-                signal: AbortSignal.timeout(Default.ProxyTimeoutMs),
-            });
+            const limits = await proxyLimits(config, parsed.origin);
 
-            const response = await readUpstreamBody(upstream);
+            let upstream, response;
+            try {
+                upstream = await fetch(parsed, {
+                    method,
+                    headers,
+                    body,
+                    redirect: 'manual',
+                    signal: AbortSignal.timeout(limits.timeoutMs),
+                });
+
+                response = await readUpstreamBody(upstream, limits.responseBytes);
+            } catch (err) {
+                if (isTimeout(err)) throw new Err(504, null, `Proxy upstream did not respond within ${limits.timeoutMs}ms`);
+                throw err;
+            }
+
             const responseHeaders = sanitizeResponseHeaders(upstream.headers);
 
             console.info(JSON.stringify({

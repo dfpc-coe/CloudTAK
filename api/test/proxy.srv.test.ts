@@ -60,6 +60,14 @@ test('start upstream proxy test server', async () => {
             return;
         }
 
+        if (req.url === '/slow' && req.method === 'GET') {
+            setTimeout(() => {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify({ ok: true }));
+            }, 1500);
+            return;
+        }
+
         if (req.url === '/echo' && req.method === 'POST') {
             const chunks: Buffer[] = [];
             req.on('data', chunk => chunks.push(Buffer.from(chunk)));
@@ -337,7 +345,108 @@ test('POST api/proxy rejects oversized response bodies', async () => {
         }, false);
 
         assert.equal(res.status, 400);
-        assert.equal(res.body.message, 'Proxy response body exceeds the 1MB limit');
+        assert.equal(res.body.message, 'Proxy response body exceeds the 1048576 byte limit');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+async function putConfig(body: Record<string, unknown>): Promise<void> {
+    const res = await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: {
+            bearer: flight.token.admin,
+        },
+        body,
+    }, false);
+
+    assert.equal(res.status, 200);
+}
+
+async function proxyGet(path: string) {
+    return await flight.fetch('/api/proxy', {
+        method: 'POST',
+        auth: {
+            bearer: flight.token.user,
+        },
+        body: {
+            url: `${upstreamOrigin}${path}`,
+            method: 'GET',
+        },
+    }, false);
+}
+
+test('POST api/proxy honours a raised proxy::max_response_bytes', async () => {
+    try {
+        await putConfig({ 'proxy::max_response_bytes': 2 * 1024 * 1024 });
+
+        const res = await proxyGet('/large');
+        assert.equal(res.status, 200);
+        assert.equal(res.body.body.length, (1024 * 1024) + 1);
+
+        await putConfig({ 'proxy::max_response_bytes': 1024 * 1024 });
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST api/proxy honours a per-origin response override', async () => {
+    try {
+        await putConfig({
+            'proxy::overrides': [{ origin: 'https://example.com', max_response_bytes: 4096 }],
+        });
+
+        const other = await proxyGet('/large');
+        assert.equal(other.status, 400);
+        assert.equal(other.body.message, 'Proxy response body exceeds the 1048576 byte limit');
+
+        await putConfig({
+            'proxy::overrides': [{ origin: `${upstreamOrigin}/`, max_response_bytes: 2 * 1024 * 1024 }],
+        });
+
+        const res = await proxyGet('/large');
+        assert.equal(res.status, 200);
+        assert.equal(res.body.body.length, (1024 * 1024) + 1);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST api/proxy times out per proxy::timeout_ms and per-origin override', async () => {
+    try {
+        await putConfig({ 'proxy::timeout_ms': 1000, 'proxy::overrides': [] });
+
+        const res = await proxyGet('/slow');
+        assert.equal(res.status, 504);
+        assert.equal(res.body.message, 'Proxy upstream did not respond within 1000ms');
+
+        await putConfig({
+            'proxy::overrides': [{ origin: upstreamOrigin, timeout_ms: 5000 }],
+        });
+
+        const allowed = await proxyGet('/slow');
+        assert.equal(allowed.status, 200);
+        assert.deepEqual(allowed.body.body, { ok: true });
+
+        await putConfig({ 'proxy::timeout_ms': 15000, 'proxy::overrides': [] });
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PUT api/config rejects out of range proxy limits', async () => {
+    try {
+        const res = await flight.fetch('/api/config', {
+            method: 'PUT',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                'proxy::max_response_bytes': 1024 * 1024 * 1024,
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
     } catch (err) {
         assert.ifError(err);
     }

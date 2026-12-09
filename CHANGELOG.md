@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :rocket: Make the `POST /api/proxy` response size limit and timeout configurable via `proxy::max_response_bytes` & `proxy::timeout_ms`, with optional per-origin `proxy::overrides`, all editable from the Plugin Proxy admin config. Upstream timeouts now return a `504`
+
 ### v14.13.1 - 2026-12-08
 
 - :bug: Allow Octet-Stream tiles in PMTiles Task

@@ -3,6 +3,7 @@ import { fetch, Headers, Response } from 'undici';
 import { isSafeUrl } from '@tak-ps/node-safeurl';
 import type ConfigStateless from '../../config.js';
 import * as Default from '../constants.js';
+import { FullConfigDefaults } from '../../../common/defaults.js';
 
 export const ALLOWED_METHODS = ['GET', 'POST'] as const;
 
@@ -47,27 +48,31 @@ const BLOCKED_RESPONSE_HEADERS = new Set([
     'upgrade',
 ]);
 
+function normalizeOrigin(entry: string, label: string): string {
+    let url: URL;
+
+    try {
+        url = new URL(entry);
+    } catch {
+        throw new Err(400, null, `Invalid ${label} entry: ${entry}`);
+    }
+
+    if (!['http:', 'https:'].includes(url.protocol)) {
+        throw new Err(400, null, `Invalid ${label} entry protocol: ${entry}`);
+    }
+
+    if (url.username || url.password || url.search || url.hash || (url.pathname && url.pathname !== '/')) {
+        throw new Err(400, null, `${label[0].toUpperCase()}${label.slice(1)} entries must be origin-only (scheme + host + optional port), without path, query, fragment, or credentials`);
+    }
+
+    return url.origin;
+}
+
 function normalizeWhitelist(raw: string[]): Set<string> {
     const whitelist = new Set<string>();
 
     for (const entry of raw.map(entry => String(entry).trim()).filter(Boolean)) {
-        let url: URL;
-
-        try {
-            url = new URL(entry);
-        } catch {
-            throw new Err(400, null, `Invalid whitelist entry: ${entry}`);
-        }
-
-        if (!['http:', 'https:'].includes(url.protocol)) {
-            throw new Err(400, null, `Invalid whitelist entry protocol: ${entry}`);
-        }
-
-        if (url.username || url.password || url.search || url.hash || (url.pathname && url.pathname !== '/')) {
-            throw new Err(400, null, 'Whitelist entries must be origin-only (scheme + host + optional port), without path, query, fragment, or credentials');
-        }
-
-        whitelist.add(url.origin);
+        whitelist.add(normalizeOrigin(entry, 'whitelist'));
     }
 
     return whitelist;
@@ -164,12 +169,12 @@ async function readResponseBodyWithLimit(response: Response, limit: number, mess
     return Buffer.concat(chunks, total);
 }
 
-export async function readUpstreamBody(response: Response): Promise<{
+export async function readUpstreamBody(response: Response, limit: number): Promise<{
     body: unknown;
     encoding?: 'base64';
 }> {
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
-    const buf = await readResponseBodyWithLimit(response, Default.ProxyResponseBytes, 'Proxy response body exceeds the 1MB limit');
+    const buf = await readResponseBodyWithLimit(response, limit, `Proxy response body exceeds the ${limit} byte limit`);
 
     if (contentType.includes('application/json') || contentType.endsWith('+json')) {
         return { body: JSON.parse(buf.toString('utf-8')) };
@@ -213,6 +218,30 @@ export function parseProxyUrl(raw: string): URL {
 export async function proxyWhitelist(config: ConfigStateless): Promise<Set<string>> {
     const whitelistRaw = await config.models.Setting.typed('proxy::whitelist', []);
     return normalizeWhitelist(whitelistRaw.value);
+}
+
+export async function proxyLimits(config: ConfigStateless, origin: string): Promise<{
+    responseBytes: number;
+    timeoutMs: number;
+}> {
+    const settings = await config.models.Setting.typedMany({
+        'proxy::max_response_bytes': FullConfigDefaults['proxy::max_response_bytes'] as number,
+        'proxy::timeout_ms': FullConfigDefaults['proxy::timeout_ms'] as number,
+        'proxy::overrides': [],
+    });
+
+    const override = settings['proxy::overrides'].find((entry) => {
+        return normalizeOrigin(String(entry.origin).trim(), 'override') === origin;
+    });
+
+    return {
+        responseBytes: override?.max_response_bytes ?? settings['proxy::max_response_bytes'],
+        timeoutMs: override?.timeout_ms ?? settings['proxy::timeout_ms'],
+    };
+}
+
+export function isTimeout(err: unknown): boolean {
+    return err instanceof Error && (err.name === 'TimeoutError' || isTimeout(err.cause));
 }
 
 export async function resolveProxyTarget(config: ConfigStateless, raw: string): Promise<URL> {

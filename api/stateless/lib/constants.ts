@@ -62,7 +62,6 @@ export const ExternalReadmeBytes = 1024 * 1024;
 export const ExternalIconBytes = 1024 * 1024;
 
 export const ProxyRequestBytes = 256 * 1024;
-export const ProxyResponseBytes = 1024 * 1024;
 export const ProxyImageBytes = 10 * 1024 * 1024;
 export const ProxyImageCacheSeconds = 3600;
 export const ProxyTimeoutMs = 15_000;
