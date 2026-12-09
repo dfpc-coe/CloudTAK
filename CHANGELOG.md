@@ -24,7 +24,13 @@
 
 ### Pending Release
 
-- :rocket: Make the `POST /api/proxy` response size limit and timeout configurable via `proxy::max_response_bytes` & `proxy::timeout_ms`. `proxy::whitelist` entries are now objects (`{ origin, max_response_bytes?, timeout_ms? }`) that can override either limit per origin - existing whitelists are migrated. All editable from the Plugin Proxy admin config. Upstream timeouts now return a `504`
+- :tada: Selecting a Form on the Forms page now lists its Responses, with the ability to view, edit & delete them
+- :tada: Add a `Fill In` button to each Form on the Forms page & a `New Response` button to the Response list to submit a Response without an associated Event
+- :rocket: Use the `TablerTableHeader` & `TablerTableFooter` components from `@tak-ps/vue-tabler` in place of local copies
+- :rocket: Make the `POST /api/proxy` response size limit and timeout configurable via `proxy::max_response_bytes` & `proxy::timeout_ms`, editable from the Plugin Proxy admin config
+- :rocket: `proxy::whitelist` entries are now objects (`{ origin, max_response_bytes?, timeout_ms? }`) that can override either limit per origin - existing whitelists are migrated automatically. Clients that set `proxy::whitelist` via `/api/config` must now send objects instead of strings
+- :rocket: `POST /api/proxy` now returns a `504` when the upstream does not respond within the configured timeout
+- :rocket: Redesign the Admin config pages with a consistent card layout
 
 ### v14.13.1 - 2026-12-08
 
