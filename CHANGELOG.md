@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :rocket: A CoT delivered to many connected users is parsed, converted to GeoJSON & serialized once by the stateful task instead of once per user
+- :rocket: The stateful task logs a once-a-minute `stats` line: connections, WebSocket clients, CoTs received, parse cache hit rate & event loop delay
 - :bug: Probe the TAK server with the admin cert (which should always return) to see if the certificate is invalid or if the TAK server is down
 - :tada: Selecting a Form on the Forms page now lists its Responses, with the ability to view, edit & delete them
 - :tada: Add a `Fill In` button to each Form on the Forms page & a `New Response` button to the Response list to submit a Response without an associated Event

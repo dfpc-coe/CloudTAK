@@ -5,7 +5,8 @@ import type ConfigStateful from '../config.js';
 import Modeler from '@openaddresses/batch-generic';
 import { Connection } from '../../common/schema.js';
 import { setTimeout as delay } from 'node:timers/promises';
-import TAK, { TAKAPI } from '@tak-ps/node-tak';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import TAK, { TAKAPI, CoTCache } from '@tak-ps/node-tak';
 import CoT, { CoTParser } from '@tak-ps/node-cot';
 import type ConnectionConfig from '../../common/connection-config.js';
 import { MachineConnConfig, ProfileConnConfig, AdminConnConfig, isCoreEntitySubmitter } from '../../common/connection-config.js';
@@ -122,7 +123,7 @@ export class ConnectionClient {
 }
 
 /** Mission chat lives in the Mission's CoT store, never in a profile's direct chats */
-function isMissionChat(feat: Awaited<ReturnType<typeof CoTParser.to_geojson>>): boolean {
+function isMissionChat(feat: CoTFeature): boolean {
     if (!feat.properties.chat) return false;
     if (feat.properties.chat.parent === 'DataSyncMissionsList') return true;
 
@@ -130,11 +131,24 @@ function isMissionChat(feat: Awaited<ReturnType<typeof CoTParser.to_geojson>>): 
     return (Array.isArray(dest) ? dest : dest ? [dest] : []).some((d) => !!d.mission);
 }
 
-/**
- * Maintain a pool of TAK Connections, reconnecting as necessary
- * @class
- */
+type CoTFeature = Awaited<ReturnType<typeof CoTParser.to_geojson>>;
+
+/** GeoJSON form of a CoT, shared by every connection that receives the same event */
+class EncodedCoT {
+    feat: CoTFeature;
+    #json?: string;
+
+    constructor(feat: CoTFeature) {
+        this.feat = feat;
+    }
+
+    get json(): string {
+        return this.#json ??= JSON.stringify(this.feat);
+    }
+}
+
 export const CONNECTION_LINGER_MS = 60000;
+export const STATS_INTERVAL_MS = 60000;
 
 export default class ConnectionPool extends Map<number | string, ConnectionClient> {
     config: ConfigStateful;
@@ -155,6 +169,14 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
      */
     pingInterval: ReturnType<typeof setInterval>;
 
+    /** Parse cache shared by every TAK connection in the pool */
+    cotCache: CoTCache;
+    encoded: WeakMap<CoT, Promise<EncodedCoT>>;
+
+    received: number;
+    loopDelay: ReturnType<typeof monitorEventLoopDelay>;
+    statsInterval: ReturnType<typeof setInterval>;
+
     constructor(config: ConfigStateful) {
         super();
 
@@ -168,12 +190,55 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         this.pingInterval = setInterval(() => this.sendStatus(), 5000);
 
         this.pingInterval.unref();
+
+        this.cotCache = new CoTCache();
+        this.encoded = new WeakMap();
+
+        this.received = 0;
+        this.loopDelay = monitorEventLoopDelay({ resolution: 20 });
+        this.loopDelay.enable();
+
+        this.statsInterval = setInterval(() => this.logStats(), STATS_INTERVAL_MS);
+        this.statsInterval.unref();
+    }
+
+    logStats(): void {
+        let clients = 0;
+        for (const list of this.config.wsClients.values()) clients += list.length;
+
+        const { hits, misses } = this.cotCache;
+        const lookups = hits + misses;
+
+        console.log(`ok - stats - connections: ${this.size}, ws clients: ${clients}, cots: ${this.received}, parse cache: ${hits}/${lookups} hits (${lookups ? Math.round(hits / lookups * 100) : 0}%), loop delay p99: ${(this.loopDelay.percentile(99) / 1e6).toFixed(1)}ms max: ${(this.loopDelay.max / 1e6).toFixed(1)}ms`);
+
+        this.received = 0;
+        this.cotCache.hits = 0;
+        this.cotCache.misses = 0;
+        this.loopDelay.reset();
+    }
+
+    /** Convert a CoT to GeoJSON once, however many connections receive it */
+    encode(cot: CoT): Promise<EncodedCoT> {
+        let encoded = this.encoded.get(cot);
+
+        if (!encoded) {
+            encoded = CoTParser.to_geojson(cot, {
+                normalize2525: true,
+            }).then(feat => new EncodedCoT(feat));
+
+            this.encoded.set(cot, encoded);
+        }
+
+        return encoded;
     }
 
     async close(): Promise<void> {
         this.closed = true;
 
         clearInterval(this.pingInterval);
+        clearInterval(this.statsInterval);
+        this.loopDelay.disable();
+        this.cotCache.clear();
 
         for (const timer of this.lingering.values()) clearTimeout(timer);
         this.lingering.clear();
@@ -315,9 +380,8 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                         cot.archived(true);
                     }
 
-                    const feat = await CoTParser.to_geojson(cot, {
-                        normalize2525: true,
-                    });
+                    const encoded = await this.encode(cot);
+                    const feat = encoded.feat;
 
                     const receiptStatus: ChatMessageStatus | undefined = feat.properties && feat.properties.chat
                         ? ChatReceiptTypes[feat.properties.type]
@@ -356,7 +420,10 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                         console.error('Failed to save COT: ', err);
                     }
 
-                    for (const client of (this.config.wsClients.get(String(conn.id)) || [])) {
+                    const clients = this.config.wsClients.get(String(conn.id)) || [];
+                    const envelope = clients.length ? `"connection":${JSON.stringify(conn.id)},"data":${encoded.json}}` : '';
+
+                    for (const client of clients) {
                         if (!client.events.includes(WebSocket_Event.MAP)) continue;
                         if (opts.excludeSession && client.session === opts.excludeSession) continue;
 
@@ -365,12 +432,12 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                                 // Chatrooms notify their own Members
                                 continue;
                             } else if (feat.properties.type.startsWith('t-x')) {
-                                client.ws.send(JSON.stringify({ type: 'task', connection: conn.id, data: feat }));
+                                client.ws.send(`{"type":"task",${envelope}`);
                             } else if (feat.properties.type.startsWith('b-f-t')) {
                                 // File Transfer request/ack - handled via Imports, never a map feature
                                 continue;
                             } else {
-                                client.ws.send(JSON.stringify({ type: 'cot', connection: conn.id, data: feat }));
+                                client.ws.send(`{"type":"cot",${envelope}`);
                             }
                         } else {
                             client.ws.send(JSON.stringify({ type: 'cot', connection: conn.id, data: cot.raw }));
@@ -425,6 +492,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                 ca: this.config.server.auth.cert,
             }, {
                 id: connConfig.id,
+                cache: this.cotCache,
                 cot: {
                     milsym: {
                         augment: true,
@@ -437,6 +505,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
                 cert: connConfig.auth.cert,
             }, {
                 id: connConfig.id,
+                cache: this.cotCache,
                 cot: {
                     milsym: {
                         augment: true,
@@ -456,6 +525,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         tak.on('cot', async (cot: CoT) => {
             connClient.retry = 0;
             connClient.initial = false;
+            this.received++;
 
             if (cot.type() === 't-x-g-c') {
                 await connClient.refreshChannels();
