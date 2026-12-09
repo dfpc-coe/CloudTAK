@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import { X509Certificate } from 'node:crypto';
+import type { TLSSocket } from 'node:tls';
 import Flight from './flight.js';
 
 const flight = new Flight();
@@ -133,6 +135,55 @@ test('GET: api/login - certificate revoked on the TAK Server', async () => {
         access: 'admin',
         email: 'admin@example.com',
     });
+});
+
+test('api/login - certificate rejected by a TAK Server that hides the exception', async () => {
+    const login = await flight.fetch('/api/login', {
+        method: 'POST',
+        auth: { bearer: flight.token.admin },
+        body: { username: 'admin@example.com', password: 'password123' },
+    }, true);
+
+    const before = (await flight.config!.models.Profile.from('admin@example.com')).auth!.cert;
+    const rejected = new X509Certificate(before).fingerprint256;
+
+    flight.tak.mockMarti.unshift(async (request, response) => {
+        if (request.method !== 'GET' || request.url !== '/Marti/api/version') return false;
+        if ((request.socket as TLSSocket).getPeerCertificate().fingerprint256 !== rejected) return false;
+
+        response.statusCode = 500;
+        response.setHeader('Content-Type', 'text/html');
+        response.write('<!doctype html><html lang="en"><head><title>HTTP Status 500 – Internal Server Error</title></head><body><h1>HTTP Status 500 – Internal Server Error</h1></body></html>');
+        response.end();
+        return true;
+    });
+
+    try {
+        const res = await flight.fetch('/api/login', {
+            method: 'GET',
+            auth: { bearer: login.body.token },
+        }, false);
+
+        assert.equal(res.status, 401);
+        assert.deepEqual(res.body, {
+            status: 401,
+            message: 'Certificate was rejected by the TAK Server',
+            messages: [],
+        });
+
+        const relogin = await flight.fetch('/api/login', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { username: 'admin@example.com', password: 'password123' },
+        }, true);
+
+        assert.ok(relogin.body.token);
+
+        const after = (await flight.config!.models.Profile.from('admin@example.com')).auth!.cert;
+        assert.notEqual(after, before);
+    } finally {
+        flight.tak.mockMarti.shift();
+    }
 });
 
 flight.landing();
