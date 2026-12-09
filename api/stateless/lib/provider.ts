@@ -6,7 +6,7 @@ import { certificateMetadata } from './certificate.js';
 import type { Static } from '@sinclair/typebox';
 import type { CertificateResponse } from '../../common/types.js';
 import { TAKAPI, APIAuthPassword } from '@tak-ps/node-tak';
-import type { CertificateValidation } from '@tak-ps/node-tak/lib/api/certificate';
+import type { CertificateValidation, CertificateProbe } from '@tak-ps/node-tak/lib/api/certificate';
 import UserControl from './control/user.js';
 import TAKServerControl from '../../common/control/takserver.js';
 
@@ -124,12 +124,7 @@ export default class AuthProvider {
             }
         }
 
-        const cert_api = await new TAKServerControl(this.config).withAuth(auth);
-
-        // The TAK Server X509 filter runs on every request so a GET of the anonymous, DB-free
-        // version endpoint is the cheapest authoritative check that the certificate is still
-        // accepted (revocation, trust) - non-authentication errors are rethrown by probe()
-        const probe = await cert_api.Certificate.probe();
+        const probe = await this.probe(auth);
 
         if (!probe.accepted) {
             console.error(`Error: CertificateRejected: ${profile.username}: ${probe.reason}: ${probe.message}`);
@@ -162,6 +157,41 @@ export default class AuthProvider {
         }
 
         return profile;
+    }
+
+    /**
+     * Ask the TAK Server whether it still accepts a certificate (revocation, trust)
+     *
+     * A TAK Server that omits the exception from its error page answers a rejected certificate
+     * with an unclassifiable 5xx - if the Admin certificate is accepted by the same endpoint
+     * the server is healthy and the failure belongs to the certificate
+     */
+    async probe(auth: { cert: string; key: string }): Promise<Static<typeof CertificateProbe>> {
+        const control = new TAKServerControl(this.config);
+
+        try {
+            return await (await control.withAuth(auth)).Certificate.probe();
+        } catch (err) {
+            if (!(err instanceof Err) || err.status < 500) throw err;
+            if (!this.config.server.auth.cert || !this.config.server.auth.key) throw err;
+
+            let admin: TAKAPI;
+            try {
+                admin = await control.asServer();
+                if (!(await admin.Certificate.probe()).accepted) throw err;
+            } catch {
+                throw err;
+            }
+
+            let revoked = false;
+            try {
+                revoked = (await admin.Certificate.validate(auth.cert)).revoked;
+            } catch (statusErr) {
+                console.error(statusErr);
+            }
+
+            return { accepted: false, reason: revoked ? 'revoked' : 'rejected', message: err.message };
+        }
     }
 
     /**
