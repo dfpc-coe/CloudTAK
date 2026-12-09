@@ -66,7 +66,7 @@
             class='position-absolute bottom-0 w-100'
             style='height: 60px;'
         >
-            <TableFooter
+            <TablerTableFooter
                 :limit='paging.limit'
                 :total='list.total'
                 @page='paging.page = $event'
@@ -80,7 +80,6 @@ import { ref, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router';
 import { server } from '../../../std.ts';
 import type { ETLConnectionVideoLeaseList } from '../../../types.ts';
-import TableFooter from '../../util/TableFooter.vue';
 import {
     TablerInput,
     TablerEpoch,
@@ -89,6 +88,7 @@ import {
     TablerLoading,
     TablerRefreshButton,
     TablerNone,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 
 const route = useRoute();

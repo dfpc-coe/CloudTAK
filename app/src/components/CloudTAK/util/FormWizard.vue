@@ -116,8 +116,8 @@ import {
 } from '@tak-ps/vue-tabler';
 
 const props = withDefaults(defineProps<{
-    /** Core Event each Response is linked to */
-    eventId: string;
+    /** Core Event each Response is linked to - omitted for a standalone Response */
+    eventId?: string;
     /** Shown so the user knows what they are submitting against */
     eventName?: string;
     /** Forms to submit, one wizard step each */
@@ -129,6 +129,7 @@ const props = withDefaults(defineProps<{
         response: Record<string, unknown>;
     };
 }>(), {
+    eventId: undefined,
     eventName: undefined,
     title: 'Complete Required Forms',
     response: undefined,
@@ -175,7 +176,7 @@ async function submit(): Promise<void> {
                 params: { path: { ':form': current.value.id } },
                 body: {
                     response: data.value,
-                    events: [props.eventId],
+                    events: props.eventId ? [props.eventId] : [],
                 }
             });
 

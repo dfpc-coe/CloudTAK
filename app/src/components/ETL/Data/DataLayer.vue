@@ -70,7 +70,7 @@
             class='position-absolute bottom-0 w-100'
             style='height: 61px;'
         >
-            <TableFooter
+            <TablerTableFooter
                 :limit='paging.limit'
                 :total='list.total'
                 @page='paging.page = $event'
@@ -84,7 +84,6 @@ import { ref, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { server } from '../../../std.ts';
 import type { ETLConnection, ETLLayerList } from '../../../types.ts';
-import TableFooter from '../../util/TableFooter.vue';
 import {
     IconPlus,
 } from '@tabler/icons-vue';
@@ -93,7 +92,8 @@ import {
     TablerNone,
     TablerIconButton,
     TablerRefreshButton,
-    TablerLoading
+    TablerLoading,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler'
 import LayerStatus from '../Layer/utils/StatusDot.vue';
 

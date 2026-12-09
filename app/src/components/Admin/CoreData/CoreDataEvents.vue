@@ -241,7 +241,7 @@
                 class='position-absolute bottom-0 w-100'
                 style='height: 61px;'
             >
-                <TableFooter
+                <TablerTableFooter
                     :limit='paging.limit'
                     :total='list.total'
                     @page='paging.page = $event'
@@ -255,7 +255,6 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import type { CoreEntityList } from '../../../types.ts';
-import TableFooter from '../../util/TableFooter.vue';
 import StandardCoreEntity from '../../CloudTAK/util/StandardCoreEntity.vue';
 import SearchSortFilter from '../../CloudTAK/util/SearchSortFilter.vue';
 import {
@@ -271,6 +270,7 @@ import {
     TablerDelete,
     TablerLoading,
     TablerRefreshButton,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 
 type CoreEntitySort = 'id' | 'created' | 'updated' | 'username' | 'connection' | 'type' | 'name' | 'editable' | 'remarks';

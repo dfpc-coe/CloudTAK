@@ -142,7 +142,7 @@
                 class='position-absolute bottom-0 w-100'
                 style='height: 61px;'
             >
-                <TableFooter
+                <TablerTableFooter
                     :limit='paging.limit'
                     :total='list.total'
                     @page='paging.page = $event'
@@ -156,7 +156,6 @@
 import { ref, watch, onMounted } from 'vue';
 import { server } from '../../std.ts';
 import type { ErrorReportList } from '../../types.ts';
-import TableFooter from '../util/TableFooter.vue';
 import StandardItemError from '../CloudTAK/util/StandardItemError.vue';
 import {
     IconX,
@@ -168,6 +167,7 @@ import {
     TablerDelete,
     TablerLoading,
     TablerRefreshButton,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 
 type ErrorSort = 'id' | 'created' | 'updated' | 'username' | 'session_id' | 'message' | 'trace';

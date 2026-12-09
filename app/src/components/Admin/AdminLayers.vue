@@ -91,7 +91,7 @@
                 class='position-absolute bottom-0 w-100'
                 style='height: 61px;'
             >
-                <TableFooter
+                <TablerTableFooter
                     :limit='paging.limit'
                     :total='list.total'
                     @page='paging.page = $event'
@@ -107,7 +107,6 @@ import { useRouter } from 'vue-router';
 import { openSecondaryView } from '../../utils/capacitor.ts';
 import { server } from '../../std.ts';
 import type { ETLLayerList } from '../../types.ts';
-import TableFooter from '../util/TableFooter.vue'
 import StandardItemLayer from '../CloudTAK/util/StandardItemLayer.vue';
 import TaskSelect from './TaskSelect.vue';
 import {
@@ -116,7 +115,8 @@ import {
     TablerLoading,
     TablerAlert,
     TablerIconButton,
-    TablerRefreshButton
+    TablerRefreshButton,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 import {
     IconPlus,

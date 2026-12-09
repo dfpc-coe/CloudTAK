@@ -157,7 +157,7 @@
                 class='position-absolute bottom-0 w-100'
                 style='height: 61px;'
             >
-                <TableFooter
+                <TablerTableFooter
                     :limit='paging.limit'
                     :total='list.total'
                     @page='paging.page = $event'
@@ -173,7 +173,6 @@ import { useRoute } from 'vue-router';
 import { stdurl, server, downloadUrl } from '../../std.ts';
 import type { paths } from '@cloudtak/api-types';
 import type { ImportList } from '../../types.ts';
-import TableFooter from '../util/TableFooter.vue';
 import StandardItemImport from '../CloudTAK/util/StandardItemImport.vue';
 import {
     TablerNone,
@@ -182,7 +181,8 @@ import {
     TablerAlert,
     TablerIconButton,
     TablerRefreshButton,
-    TablerLoading
+    TablerLoading,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 import {
     IconRestore,

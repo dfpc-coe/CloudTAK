@@ -131,7 +131,7 @@
                     class='table-responsive'
                 >
                     <table class='table card-table table-hover table-vcenter datatable'>
-                        <TableHeader
+                        <TablerTableHeader
                             v-model:sort='paging.sort'
                             v-model:order='paging.order'
                             v-model:header='header'
@@ -181,7 +181,7 @@
                     class='position-absolute bottom-0 w-100'
                     style='height: 61px;'
                 >
-                    <TableFooter
+                    <TablerTableFooter
                         :limit='paging.limit'
                         :total='list.total'
                         @page='paging.page = $event'
@@ -197,8 +197,6 @@ import { ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router';
 import { server } from '../../../std.ts';
 import type { APIList } from '../../../types.ts';
-import TableHeader from '../../util/TableHeader.vue'
-import TableFooter from '../../util/TableFooter.vue'
 import {
     TablerNone,
     TablerInput,
@@ -207,7 +205,9 @@ import {
     TablerLoading,
     TablerIconButton,
     TablerRefreshButton,
-    TablerUploadLogo
+    TablerUploadLogo,
+    TablerTableHeader,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 import {
     IconStar,

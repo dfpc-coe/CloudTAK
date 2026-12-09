@@ -3,7 +3,7 @@
         <NavHeader>
             <template #left>
                 <TablerIconButton
-                    v-if='mode === "editor"'
+                    v-if='mode !== "list"'
                     title='Back to Forms'
                     @click='closeEditor'
                 >
@@ -13,7 +13,7 @@
                     />
                 </TablerIconButton>
                 <div
-                    class='fs-3 fw-bold user-select-none'
+                    class='fs-3 fw-bold user-select-none text-truncate'
                     v-text='title'
                 />
             </template>
@@ -36,6 +36,24 @@
                     @click='listForms'
                 />
             </template>
+            <template v-else-if='mode === "responses"'>
+                <TablerIconButton
+                    title='New Response'
+                    @click='responses?.openCreate()'
+                >
+                    <IconPlus
+                        :size='24'
+                        stroke='1'
+                    />
+                </TablerIconButton>
+
+                <TablerRefreshButton
+                    title='Refresh Responses'
+                    :size='24'
+                    :loading='responses?.loading ?? false'
+                    @click='responses?.refresh()'
+                />
+            </template>
         </NavHeader>
 
         <div
@@ -50,6 +68,12 @@
                 />
             </div>
         </div>
+        <FormResponses
+            v-else-if='mode === "responses" && editForm'
+            ref='responses'
+            :form='editForm'
+            :profile='profile'
+        />
         <div
             v-else
             class='flex-grow-1 d-flex flex-column overflow-hidden'
@@ -110,8 +134,8 @@
                         <tr
                             v-for='form in list.items'
                             :key='form.id'
-                            :class='{ "cursor-pointer": isEditable(form) }'
-                            @click='isEditable(form) && openEdit(form)'
+                            class='cursor-pointer'
+                            @click='openResponses(form)'
                         >
                             <td>
                                 <div class='d-flex align-items-center gap-2'>
@@ -167,26 +191,39 @@
                             </td>
                             <td>
                                 <div
-                                    v-if='isEditable(form)'
                                     class='btn-list flex-nowrap justify-content-end'
                                     @click.stop
                                 >
-                                    <TablerIconButton
-                                        title='Edit Form'
-                                        @click='openEdit(form)'
+                                    <button
+                                        class='btn btn-sm btn-primary'
+                                        title='Fill In Form'
+                                        @click='fillForm = form'
                                     >
-                                        <IconPencil
-                                            :size='18'
-                                            stroke='1'
+                                        <IconWriting
+                                            :size='16'
+                                            stroke='1.5'
+                                            class='me-1'
                                         />
-                                    </TablerIconButton>
-                                    <TablerDelete
-                                        displaytype='icon'
-                                        :size='18'
-                                        label='Delete Form'
-                                        title='Delete Form'
-                                        @delete='deleteForm(form)'
-                                    />
+                                        Fill In
+                                    </button>
+                                    <template v-if='isEditable(form)'>
+                                        <TablerIconButton
+                                            title='Edit Form'
+                                            @click='openEdit(form)'
+                                        >
+                                            <IconPencil
+                                                :size='18'
+                                                stroke='1'
+                                            />
+                                        </TablerIconButton>
+                                        <TablerDelete
+                                            displaytype='icon'
+                                            :size='18'
+                                            label='Delete Form'
+                                            title='Delete Form'
+                                            @delete='deleteForm(form)'
+                                        />
+                                    </template>
                                 </div>
                             </td>
                         </tr>
@@ -198,7 +235,7 @@
                 v-if='!loading && !error && list.total > paging.limit'
                 class='border-top'
             >
-                <TableFooter
+                <TablerTableFooter
                     :limit='paging.limit'
                     :total='list.total'
                     :page='paging.page'
@@ -206,6 +243,14 @@
                 />
             </div>
         </div>
+
+        <FormWizard
+            v-if='fillForm'
+            :forms='[fillForm]'
+            title='New Response'
+            @complete='completeFill'
+            @close='fillForm = undefined'
+        />
     </div>
 </template>
 
@@ -213,23 +258,26 @@
 /**
  * Forms - standalone page for managing the Core Forms that Events and Board
  * Columns use. Lists every Form visible to the user (authored or shared via
- * one of their Channels) and hands creation & editing to FormEditor - only
- * the author or a System Admin can edit or delete a Form.
+ * one of their Channels) - picking one opens its Responses. Creation &
+ * editing is handed to FormEditor - only the author or a System Admin can
+ * edit or delete a Form.
  */
 
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, useTemplateRef } from 'vue';
 import { server } from '../../std.ts';
 import timeDiff from '../../timediff.ts';
 import type { CoreForm, CoreFormList } from '../../types.ts';
 import GroupManager from '../../base/group.ts';
 import ProfileConfig from '../../base/profile.ts';
 import NavHeader from '../util/NavHeader.vue';
-import TableFooter from '../util/TableFooter.vue';
 import FormEditor from './FormEditor.vue';
+import FormResponses from './FormResponses.vue';
+import FormWizard from '../CloudTAK/util/FormWizard.vue';
 import {
     IconPlus,
     IconForms,
     IconPencil,
+    IconWriting,
     IconCircleArrowLeft,
 } from '@tabler/icons-vue';
 import {
@@ -240,10 +288,13 @@ import {
     TablerLoading,
     TablerIconButton,
     TablerRefreshButton,
+    TablerTableFooter,
 } from '@tak-ps/vue-tabler';
 
-const mode = ref<'list' | 'editor'>('list');
+const mode = ref<'list' | 'editor' | 'responses'>('list');
 const editForm = ref<CoreForm | undefined>();
+const responses = useTemplateRef('responses');
+const fillForm = ref<CoreForm | undefined>();
 
 const loading = ref(true);
 const error = ref<Error | undefined>();
@@ -261,6 +312,7 @@ const channels = ref<Map<number, string>>(new Map());
 
 const title = computed<string>(() => {
     if (mode.value === 'list') return 'Forms';
+    if (mode.value === 'responses') return editForm.value?.name || 'Responses';
     return editForm.value ? 'Edit Form' : 'New Form';
 });
 
@@ -336,6 +388,17 @@ function openCreate(): void {
     mode.value = 'editor';
 }
 
+function openResponses(form: CoreForm): void {
+    editForm.value = form;
+    mode.value = 'responses';
+}
+
+function completeFill(): void {
+    const form = fillForm.value;
+    fillForm.value = undefined;
+    if (form) openResponses(form);
+}
+
 function openEdit(form: CoreForm): void {
     editForm.value = form;
     mode.value = 'editor';
@@ -390,6 +453,6 @@ async function deleteForm(form: CoreForm): Promise<void> {
 }
 
 .forms-page .forms-list-actions {
-    width: 90px;
+    width: 180px;
 }
 </style>
