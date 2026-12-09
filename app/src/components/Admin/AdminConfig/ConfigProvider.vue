@@ -1,94 +1,51 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
-        >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
-            >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
-                />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-                <div class='row'>
-                    <div class='col-lg-12'>
-                        <TablerInput
-                            v-model='config[`provider::url`]'
-                            label='Provider URL'
-                            :disabled='!edit'
-                        />
-                    </div>
-                    <div class='col-lg-12'>
-                        <TablerInput
-                            v-model='config[`provider::secret`]'
-                            label='Provider Secret'
-                            :disabled='!edit'
-                        />
-                    </div>
-                    <div class='col-lg-12'>
-                        <TablerInput
-                            v-model='config[`provider::client`]'
-                            label='Provider Client'
-                            :disabled='!edit'
-                        />
-                    </div>
-                </div>
-            </template>
-        </div>
-    </div>
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup>
+            <ConfigField
+                v-model='config["provider::url"]'
+                :edit='edit'
+                :icon='IconLink'
+                title='Provider URL'
+                description='Base URL of the OAuth provider.'
+                mono
+            />
+            <ConfigField
+                v-model='config["provider::client"]'
+                :edit='edit'
+                :icon='IconId'
+                title='Client'
+                description='Client identifier registered with the provider.'
+                mono
+            />
+            <ConfigField
+                v-model='config["provider::secret"]'
+                :edit='edit'
+                :icon='IconKey'
+                title='Secret'
+                description='Client secret issued by the provider.'
+                secret
+            />
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { server } from '../../../std.ts';
 import {
-    TablerLoading,
-    TablerInput,
-    TablerIconButton,
-    TablerAlert
-} from '@tak-ps/vue-tabler';
-import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconX,
+    IconLink,
+    IconId,
+    IconKey,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigField from './util/ConfigField.vue';
 
 interface ProviderConfig {
     'provider::url': string;

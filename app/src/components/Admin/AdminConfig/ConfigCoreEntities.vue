@@ -1,191 +1,120 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup
+            label='Event Types'
+            description='Preconfigured types that users can choose from when creating a new Core Event.'
+            :none='config["core::event::types"].length ? "" : "No preconfigured Event Types."'
         >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+            <template
+                v-if='edit'
+                #actions
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
-                />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-
-        <div class='col-lg-12 py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-
-                <div class='d-flex align-items-center justify-content-between mb-3'>
-                    <p class='text-secondary mb-0'>
-                        Configure preconfigured Event Types that users can choose from when creating a new Core Event.
-                    </p>
-
-                    <TablerIconButton
-                        v-if='edit'
-                        title='Add Event Type'
-                        @click='addType()'
-                    >
-                        <IconPlus
-                            color='rgb(var(--tblr-primary-rgb))'
-                            stroke='1'
-                        />
-                    </TablerIconButton>
-                </div>
-
-                <template v-if='config["core::event::types"].length'>
-                    <div
-                        v-for='(eventType, index) in config["core::event::types"]'
-                        :key='index'
-                        class='border rounded p-3 mb-3'
-                    >
-                        <div class='d-flex align-items-center justify-content-between mb-3'>
-                            <h4 class='card-title mb-0'>
-                                Event Type {{ index + 1 }}
-                            </h4>
-
-                            <TablerIconButton
-                                v-if='edit'
-                                title='Remove Event Type'
-                                @click='removeType(index)'
-                            >
-                                <IconTrash
-                                    color='rgb(var(--tblr-danger-rgb))'
-                                    stroke='1'
-                                />
-                            </TablerIconButton>
-                        </div>
-
-                        <div class='row g-3'>
-                            <div
-                                v-if='!edit && eventType.icon'
-                                class='col-lg-3 col-md-4'
-                            >
-                                <label class='form-label'>Custom Icon</label>
-                                <div class='border rounded d-flex align-items-center justify-content-center p-3 h-100'>
-                                    <img
-                                        :src='eventType.icon'
-                                        alt='Event Type icon'
-                                        class='img-fluid'
-                                        style='max-height: 120px; object-fit: contain;'
-                                    >
-                                </div>
-                            </div>
-
-                            <div :class='!edit && eventType.icon ? "col-lg-9 col-md-8" : "col-12"'>
-                                <TablerInput
-                                    v-model='eventType.name'
-                                    :disabled='!edit'
-                                    :error='edit ? typeNameError(eventType) : ""'
-                                    label='Name'
-                                    placeholder='Wildfire'
-                                />
-
-                                <label class='form-label mt-3'>2525E Symbol</label>
-                                <template v-if='eventType.type'>
-                                    <div
-                                        class='d-flex align-items-center gap-2 px-3 form-select'
-                                        style='cursor: default;'
-                                    >
-                                        <span
-                                            class='flex-grow-1 user-select-none text-truncate font-monospace'
-                                            v-text='symbolLabel(eventType.type)'
-                                        />
-                                        <IconX
-                                            v-if='edit'
-                                            :size='16'
-                                            stroke='1'
-                                            class='cursor-pointer flex-shrink-0 text-muted'
-                                            @click.stop='clearSymbol(index)'
-                                        />
-                                    </div>
-                                </template>
-                                <template v-else-if='edit'>
-                                    <TablerInput
-                                        v-model='symbolFilter'
-                                        icon='search'
-                                        placeholder='Search 2525E Symbols...'
-                                        @update:model-value='pickerIndex = index'
-                                    />
-                                    <TablerLoading
-                                        v-if='symbolLoading'
-                                        :compact='true'
-                                        desc='Loading Symbols'
-                                    />
-                                    <TablerNone
-                                        v-else-if='!symbols.length'
-                                        :compact='true'
-                                        :create='false'
-                                        label='No Symbols'
-                                    />
-                                    <div
-                                        v-else
-                                        class='overflow-auto border rounded'
-                                        style='max-height: 200px;'
-                                    >
-                                        <div
-                                            v-for='symbol in symbols'
-                                            :key='symbol.sidc'
-                                            class='px-2 py-1 cloudtak-hover cursor-pointer user-select-none text-truncate'
-                                            @click='selectSymbol(index, symbol)'
-                                        >
-                                            {{ symbol.name }}
-                                        </div>
-                                    </div>
-                                </template>
-
-                                <TablerUploadLogo
-                                    v-if='edit'
-                                    v-model='eventType.icon'
-                                    :input-id='`core-entity-type-icon-${index}`'
-                                    label='Custom Icon (Optional)'
-                                />
-                            </div>
-                        </div>
-                    </div>
-                </template>
-
-                <TablerNone
-                    v-else
-                    label='No preconfigured Event Types'
-                    :create='false'
+                <ConfigAdd
+                    title='Add Event Type'
+                    @click='addType()'
                 />
             </template>
-        </div>
-    </div>
+
+            <ConfigRow
+                v-for='(eventType, index) in config["core::event::types"]'
+                :key='index'
+                :title='edit ? "" : eventType.name'
+                :description='edit ? "" : (eventType.type ? symbolLabel(eventType.type) : "No 2525E symbol")'
+            >
+                <template #icon>
+                    <img
+                        v-if='eventType.icon'
+                        :src='eventType.icon'
+                        alt='Event Type icon'
+                        class='event-type-icon'
+                    >
+                    <IconCalendarEvent
+                        v-else
+                        :size='32'
+                        stroke='1'
+                    />
+                </template>
+                <template
+                    v-if='edit'
+                    #below
+                >
+                    <TablerInput
+                        v-model='eventType.name'
+                        :error='typeNameError(eventType)'
+                        label='Name'
+                        placeholder='Wildfire'
+                    />
+
+                    <label class='form-label mt-3'>2525E Symbol</label>
+                    <div
+                        v-if='eventType.type'
+                        class='d-flex align-items-center gap-2 px-3 form-select event-type-symbol'
+                    >
+                        <span
+                            class='flex-grow-1 user-select-none text-truncate font-monospace'
+                            v-text='symbolLabel(eventType.type)'
+                        />
+                        <IconX
+                            :size='16'
+                            stroke='1'
+                            class='cursor-pointer flex-shrink-0 text-muted'
+                            @click.stop='clearSymbol(index)'
+                        />
+                    </div>
+                    <template v-else>
+                        <TablerInput
+                            v-model='symbolFilter'
+                            icon='search'
+                            placeholder='Search 2525E Symbols...'
+                            @update:model-value='pickerIndex = index'
+                        />
+
+                        <TablerLoading
+                            v-if='symbolLoading'
+                            :compact='true'
+                            desc='Loading Symbols'
+                        />
+                        <TablerNone
+                            v-else-if='!symbols.length'
+                            :compact='true'
+                            :create='false'
+                            label='No Symbols'
+                        />
+                        <div
+                            v-else
+                            class='overflow-auto border rounded event-type-symbols'
+                        >
+                            <div
+                                v-for='symbol in symbols'
+                                :key='symbol.sidc'
+                                class='px-2 py-1 cloudtak-hover cursor-pointer user-select-none text-truncate'
+                                @click='selectSymbol(index, symbol)'
+                            >
+                                {{ symbol.name }}
+                            </div>
+                        </div>
+                    </template>
+
+                    <TablerUploadLogo
+                        v-model='eventType.icon'
+                        :input-id='`core-entity-type-icon-${index}`'
+                        label='Custom Icon (Optional)'
+                    />
+                </template>
+                <ConfigRemove
+                    v-if='edit'
+                    title='Remove Event Type'
+                    @click='removeType(index)'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
@@ -196,17 +125,17 @@ import {
     TablerLoading,
     TablerNone,
     TablerInput,
-    TablerIconButton,
-    TablerAlert,
-    TablerUploadLogo
+    TablerUploadLogo,
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconPlus,
-    IconTrash,
+    IconCalendarEvent,
     IconX,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
+import ConfigAdd from './util/ConfigAdd.vue';
+import ConfigRemove from './util/ConfigRemove.vue';
 
 type CoreEntityType = {
     name: string;
@@ -387,3 +316,19 @@ async function save(): Promise<void> {
     loading.value = false;
 }
 </script>
+
+<style scoped>
+.event-type-icon {
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
+}
+
+.event-type-symbol {
+    cursor: default;
+}
+
+.event-type-symbols {
+    max-height: 200px;
+}
+</style>

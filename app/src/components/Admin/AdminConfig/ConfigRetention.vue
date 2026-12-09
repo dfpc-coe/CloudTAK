@@ -1,144 +1,79 @@
 <template>
-    <div>
-        <Teleport
-            defer
-            to='#admin-config-actions'
+    <ConfigPage
+        v-model:edit='edit'
+        :loading='loading'
+        :err='err'
+        @save='save'
+        @cancel='fetch'
+    >
+        <ConfigGroup>
+            <ConfigRow
+                :icon='IconClockPlay'
+                title='Retention Service'
+                :description='config["retention::enabled"]
+                    ? "Scheduled cleanup is running. Each policy below is applied on every run."
+                    : "Scheduled cleanup is off. Nothing is deleted, regardless of the policies below."'
+            >
+                <TablerToggle
+                    v-model='config["retention::enabled"]'
+                    :disabled='!edit'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+
+        <ConfigGroup
+            label='Policies'
+            :dimmed='!config["retention::enabled"]'
         >
-            <TablerIconButton
-                v-if='!edit'
-                title='Edit'
-                @click.stop='edit = true'
+            <ConfigRow
+                v-for='policy in policies'
+                :key='policy.id'
+                :icon='policy.icon'
+                :title='policy.name'
+                :description='policy.description'
             >
-                <IconPencil
-                    :size='32'
-                    stroke='1'
-                />
-            </TablerIconButton>
-            <div
-                v-else
-                class='d-flex gap-1'
-            >
-                <TablerIconButton
-                    color='rgba(var(--tblr-primary-rgb), 0.14)'
-                    title='Save'
-                    @click.stop='save'
-                >
-                    <IconDeviceFloppy
-                        :size='32'
-                        color='rgb(var(--tblr-primary-rgb))'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-                <TablerIconButton
-                    title='Cancel'
-                    @click.stop='edit = false; fetch()'
-                >
-                    <IconX
-                        :size='32'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-            </div>
-        </Teleport>
-        <div class='py-2 px-2'>
-            <TablerLoading v-if='loading' />
-            <template v-else>
-                <TablerAlert
-                    v-if='err'
-                    :err='err'
-                />
-
-                <div class='d-flex align-items-center gap-3 px-3 py-3 rounded border'>
-                    <IconClockPlay
-                        :size='32'
-                        stroke='1'
-                        class='flex-shrink-0'
-                    />
-                    <div class='flex-grow-1 user-select-none'>
-                        <div class='fw-bold'>
-                            Retention Service
-                        </div>
-                        <div class='text-secondary small'>
-                            {{ config['retention::enabled']
-                                ? 'Scheduled cleanup is running. Each policy below is applied on every run.'
-                                : 'Scheduled cleanup is off. Nothing is deleted, regardless of the policies below.' }}
-                        </div>
-                    </div>
-                    <TablerToggle
-                        v-model='config["retention::enabled"]'
-                        :disabled='!edit'
-                    />
-                </div>
-
-                <label class='subheader user-select-none mt-3 mb-2 px-1'>Policies</label>
-
-                <div
-                    class='rounded border'
-                    :class='{ "opacity-50": !config["retention::enabled"] }'
-                >
+                <template #below>
                     <div
-                        v-for='(policy, index) in policies'
-                        :key='policy.id'
-                        class='d-flex align-items-start gap-3 px-3 py-3'
-                        :class='{ "border-top": index > 0 }'
+                        v-if='!config[policy.enabled]'
+                        class='small user-select-none'
                     >
-                        <component
-                            :is='policy.icon'
-                            :size='32'
-                            stroke='1'
-                            class='flex-shrink-0'
-                        />
-                        <div class='flex-grow-1'>
-                            <div class='fw-bold user-select-none'>
-                                {{ policy.name }}
-                            </div>
-                            <div class='text-secondary small user-select-none'>
-                                {{ policy.description }}
-                            </div>
-
-                            <div
-                                v-if='!config[policy.enabled]'
-                                class='mt-2 small user-select-none'
-                            >
-                                Kept indefinitely
-                            </div>
-                            <div
-                                v-else-if='!policy.days'
-                                class='mt-2 small user-select-none'
-                            >
-                                Deleted {{ policy.after }}
-                            </div>
-                            <div
-                                v-else-if='!edit'
-                                class='mt-2 small user-select-none'
-                            >
-                                Deleted <span class='fw-bold'>{{ config[policy.days] }} {{ config[policy.days] === 1 ? 'day' : 'days' }}</span> {{ policy.after }}
-                            </div>
-                            <div
-                                v-else
-                                class='mt-2 d-flex align-items-start gap-2 small'
-                            >
-                                <span class='retention-inline-label user-select-none'>Delete</span>
-                                <div class='retention-days'>
-                                    <TablerInput
-                                        v-model='config[policy.days]'
-                                        type='integer'
-                                        :error='daysError(policy.days)'
-                                        @submit='save'
-                                    />
-                                </div>
-                                <span class='retention-inline-label user-select-none'>days {{ policy.after }}</span>
-                            </div>
-                        </div>
-                        <TablerToggle
-                            v-model='config[policy.enabled]'
-                            :disabled='!edit || !config["retention::enabled"]'
-                        />
+                        Kept indefinitely
                     </div>
-                </div>
-            </template>
-        </div>
-    </div>
+                    <div
+                        v-else-if='!policy.days'
+                        class='small user-select-none'
+                    >
+                        Deleted {{ policy.after }}
+                    </div>
+                    <div
+                        v-else-if='!edit'
+                        class='small user-select-none'
+                    >
+                        Deleted <span class='fw-bold'>{{ config[policy.days] }} {{ config[policy.days] === 1 ? 'day' : 'days' }}</span> {{ policy.after }}
+                    </div>
+                    <div
+                        v-else
+                        class='d-flex align-items-start gap-2 small'
+                    >
+                        <span class='retention-inline-label user-select-none'>Delete</span>
+                        <div class='retention-days'>
+                            <TablerInput
+                                v-model='config[policy.days]'
+                                type='integer'
+                                :error='daysError(policy.days)'
+                                @submit='save'
+                            />
+                        </div>
+                        <span class='retention-inline-label user-select-none'>days {{ policy.after }}</span>
+                    </div>
+                </template>
+                <TablerToggle
+                    v-model='config[policy.enabled]'
+                    :disabled='!edit || !config["retention::enabled"]'
+                />
+            </ConfigRow>
+        </ConfigGroup>
+    </ConfigPage>
 </template>
 
 <script setup lang="ts">
@@ -146,16 +81,10 @@ import { onMounted, ref } from 'vue';
 import type { Component } from 'vue';
 import { server } from '../../../std.ts';
 import {
-    TablerLoading,
     TablerToggle,
     TablerInput,
-    TablerIconButton,
-    TablerAlert,
 } from '@tak-ps/vue-tabler';
 import {
-    IconPencil,
-    IconDeviceFloppy,
-    IconX,
     IconClockPlay,
     IconPlugConnected,
     IconMessage,
@@ -163,6 +92,9 @@ import {
     IconTrash,
     IconCalendarCheck,
 } from '@tabler/icons-vue';
+import ConfigPage from './util/ConfigPage.vue';
+import ConfigGroup from './util/ConfigGroup.vue';
+import ConfigRow from './util/ConfigRow.vue';
 
 type TimedPolicy = 'chat' | 'import' | 'feature' | 'event';
 type EnabledKey = `retention::${TimedPolicy | 'connection-feature'}::enabled`;

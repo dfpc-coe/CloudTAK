@@ -35,6 +35,8 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'proxy::enabled': false,
     'scim::enabled': false,
     'proxy::whitelist': [],
+    'proxy::max_response_bytes': 1024 * 1024,
+    'proxy::timeout_ms': 15_000,
     'media::proxy::allow': [],
     'osm::enabled': false,
     'osm::url': 'https://photon.komoot.io',
