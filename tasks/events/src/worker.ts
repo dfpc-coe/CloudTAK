@@ -465,6 +465,9 @@ export default class Worker extends EventEmitter {
                     lookup.set(path.parse(file).base, file);
                 }
 
+                const icon_url = new URL(`/api/iconset/${iconset.uid}/icon`, this.msg.api);
+                icon_url.searchParams.append('regen', 'false');
+
                 for (const icon of iconset.icons()) {
                     const ext = path.parse(icon.name).ext;
 
@@ -478,7 +481,7 @@ export default class Worker extends EventEmitter {
                         continue;
                     }
 
-                    const icon_req = await fetch(new URL(`/api/iconset/${iconset.uid}/icon`, this.msg.api), {
+                    const icon_req = await fetch(icon_url, {
                         safeUrlAllow: [this.msg.api],
                         method: 'POST',
                         headers: {
@@ -495,6 +498,16 @@ export default class Worker extends EventEmitter {
 
                     if (!icon_req.ok) console.error(await icon_req.text());
                 }
+
+                const regen_req = await fetch(new URL(`/api/iconset/${iconset.uid}/regen`, this.msg.api), {
+                    safeUrlAllow: [this.msg.api],
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    },
+                });
+
+                if (!regen_req.ok) console.error(`Iconset ${iconset.name} (${iconset.uid}) - Failed to regenerate spritesheet: ${await regen_req.text()}`);
             }
         } catch (err) {
             console.log(`Import: ${this.msg.job.id} - Is not an Iconset:`, err instanceof Error ? err.message : String(err));
