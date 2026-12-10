@@ -55,6 +55,20 @@
                             :inline='true'
                             desc=''
                         />
+                        <button
+                            v-else-if='pluginUpdates.has(plugin.id) && !pluginUpdates.get(plugin.id)?.blocked'
+                            class='btn btn-sm btn-primary py-0'
+                            :title='`Restart CloudTAK onto the new version of ${plugin.name}`'
+                            :disabled='updating'
+                            @click.stop='update'
+                        >
+                            Update
+                        </button>
+                        <span
+                            v-if='pluginUpdates.has(plugin.id)'
+                            class='badge bg-yellow text-white'
+                            :title='pluginUpdates.get(plugin.id)?.blocked'
+                        >Update available</span>
                         <span
                             v-else-if='loadedPlugins.has(plugin.id)'
                             class='badge bg-green text-white'
@@ -101,7 +115,7 @@
 <script setup lang='ts'>
 import { ref, onMounted, watch } from 'vue';
 import type { Plugin, PluginList } from '../../types.ts';
-import { loadedPlugins, loadPlugin, unloadPlugin, reconcilePlugins } from '../../plugin-loader.ts';
+import { loadedPlugins, pluginUpdates, loadPlugin, unloadPlugin, reconcilePlugins, applyPluginUpdates } from '../../plugin-loader.ts';
 import { listStoredPlugins } from '../../utils/plugin-store.ts';
 import { server } from '../../std.ts';
 import {
@@ -121,6 +135,7 @@ import PluginSummary from '../../components/util/PluginSummary.vue';
 const error = ref<Error | undefined>();
 const toggleError = ref<Error | undefined>();
 const busy = ref<string | undefined>();
+const updating = ref(false);
 const pending = ref<Plugin | undefined>();
 const confirmLoad = ref(false);
 const confirmUnload = ref(false);
@@ -164,6 +179,18 @@ async function toggle() {
         busy.value = undefined;
         confirmLoad.value = false;
         confirmUnload.value = false;
+    }
+}
+
+async function update() {
+    updating.value = true;
+    toggleError.value = undefined;
+
+    try {
+        await applyPluginUpdates();
+    } catch (err) {
+        toggleError.value = err instanceof Error ? err : new Error(String(err));
+        updating.value = false;
     }
 }
 

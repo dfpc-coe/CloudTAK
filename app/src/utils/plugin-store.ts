@@ -18,11 +18,13 @@ const MANIFEST = 'plugin.json';
  */
 interface PluginFiles {
     ids(): Promise<string[]>;
+    names(id: string): Promise<string[]>;
     read(id: string, name: string): Promise<string>;
     write(id: string, name: string, data: string): Promise<void>;
     /** URL the file can be imported from */
     url(id: string, name: string): Promise<string>;
     remove(id: string): Promise<void>;
+    removeFile(id: string, name: string): Promise<void>;
 }
 
 function nativePath(...parts: string[]) {
@@ -36,6 +38,11 @@ const native: PluginFiles = {
     async ids() {
         const { files } = await Filesystem.readdir(nativePath());
         return files.filter((file) => file.type === 'directory').map((file) => file.name);
+    },
+
+    async names(id) {
+        const { files } = await Filesystem.readdir(nativePath(id));
+        return files.filter((file) => file.type === 'file').map((file) => file.name);
     },
 
     async read(id, name) {
@@ -54,6 +61,10 @@ const native: PluginFiles = {
 
     async remove(id) {
         await Filesystem.rmdir({ ...nativePath(id), recursive: true });
+    },
+
+    async removeFile(id, name) {
+        await Filesystem.deleteFile(nativePath(id, name));
     }
 };
 
@@ -79,6 +90,15 @@ const opfs: PluginFiles = {
         return ids;
     },
 
+    async names(id) {
+        const names: string[] = [];
+        for await (const entry of (await opfsDir(id)).values()) {
+            if (entry.kind === 'file') names.push(entry.name);
+        }
+
+        return names;
+    },
+
     async read(id, name) {
         return (await opfsFile(id, name)).text();
     },
@@ -100,6 +120,10 @@ const opfs: PluginFiles = {
 
     async remove(id) {
         await (await opfsDir()).removeEntry(id, { recursive: true });
+    },
+
+    async removeFile(id, name) {
+        await (await opfsDir(id)).removeEntry(name);
     }
 };
 
@@ -165,13 +189,47 @@ export async function pluginUrl(plugin: Plugin): Promise<string> {
     const stored = await files.url(plugin.id, name).catch(missing);
     if (stored) return stored;
 
+    await save(files, plugin);
+
+    return files.url(plugin.id, name);
+}
+
+/**
+ * Download, verify and store the bundle of a plugin. Whatever was stored
+ * before is only deleted once the new bundle and its manifest are written
+ */
+async function save(files: PluginFiles, plugin: Plugin): Promise<void> {
+    const name = `${plugin.sha256}.js`;
     const source = await download(plugin);
 
-    await files.remove(plugin.id).catch(missing);
     await files.write(plugin.id, name, source);
     await files.write(plugin.id, MANIFEST, JSON.stringify(plugin));
 
-    return files.url(plugin.id, name);
+    for (const stale of await files.names(plugin.id).catch(() => [])) {
+        if (stale !== name && stale !== MANIFEST) {
+            await files.removeFile(plugin.id, stale).catch(missing);
+        }
+    }
+}
+
+/**
+ * Replace the stored bundle of a plugin with the version given, which
+ * is what the next start of the app loads. Resolves false on a platform
+ * with nowhere to store bundles
+ */
+export async function stagePlugin(plugin: Plugin): Promise<boolean> {
+    const files = store();
+    if (!files) return false;
+
+    const stored = await files.url(plugin.id, `${plugin.sha256}.js`).catch(missing);
+    if (stored) {
+        if (stored.startsWith('blob:')) URL.revokeObjectURL(stored);
+        await files.write(plugin.id, MANIFEST, JSON.stringify(plugin));
+    } else {
+        await save(files, plugin);
+    }
+
+    return true;
 }
 
 /**
