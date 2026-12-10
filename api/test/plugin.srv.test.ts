@@ -85,7 +85,6 @@ function manifest(overrides: Record<string, unknown> = {}): string {
         homepage: 'https://example.com/sample',
         logo,
         sha256,
-        api_version: 1,
         ...overrides,
     });
 }
@@ -168,9 +167,6 @@ test('POST: api/plugin/bundle - rejects invalid bundles', async () => {
             body: await archive([{ name: 'manifest.json', body: manifest({ name: undefined }) }, valid[1]]),
             message: 'Invalid manifest.json: /name Expected required property',
         },{
-            body: await archive([{ name: 'manifest.json', body: manifest({ api_version: 2 }) }, valid[1]]),
-            message: 'Plugin requires API version 2 but this server supports 1',
-        },{
             body: await archive([{ name: 'manifest.json', body: manifest({ sha256: undefined }) }, valid[1]]),
             message: 'Invalid manifest.json: /sha256 Expected required property',
         },{
@@ -226,7 +222,6 @@ test('POST: api/plugin/bundle - creates plugin', async () => {
         assert.equal(res.body.homepage, 'https://example.com/sample');
         assert.equal(res.body.logo, logo);
         assert.equal(res.body.enabled, false);
-        assert.equal(res.body.api_version, 1);
         assert.equal(res.body.cloudtak, '>=14.0.0');
         assert.equal(res.body.version, '1.0.0');
         assert.equal(res.body.sha256, sha256);

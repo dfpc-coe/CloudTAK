@@ -1660,6 +1660,13 @@
       "when": 1796833329069,
       "tag": "0237_proxy_whitelist_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1796921653290,
+      "tag": "0238_plugin_drop_api_version",
+      "breakpoints": true
     }
   ]
 }

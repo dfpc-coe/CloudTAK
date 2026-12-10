@@ -41,9 +41,9 @@
                     v-for='plugin in list.items'
                     :key='plugin.id'
                     class='cursor-pointer'
-                    :class='{ "plugin-loaded": loadedPlugins.has(plugin.id) }'
-                    :aria-pressed='loadedPlugins.has(plugin.id)'
-                    :title='loadedPlugins.has(plugin.id) ? `Unload ${plugin.name}` : `Load ${plugin.name}`'
+                    :class='{ "plugin-loaded": runningPlugins.has(plugin.id) }'
+                    :aria-pressed='runningPlugins.has(plugin.id)'
+                    :title='runningPlugins.has(plugin.id) ? `Unload ${plugin.name}` : `Load ${plugin.name}`'
                     @click='request(plugin)'
                 >
                     <PluginSummary
@@ -59,18 +59,17 @@
                             v-else-if='pluginUpdates.has(plugin.id) && !pluginUpdates.get(plugin.id)?.blocked'
                             class='btn btn-sm btn-primary py-0'
                             :title='`Restart CloudTAK onto the new version of ${plugin.name}`'
-                            :disabled='updating'
-                            @click.stop='update'
+                            @click.stop='restart'
                         >
-                            Update
+                            Restart to update
                         </button>
                         <span
-                            v-if='pluginUpdates.has(plugin.id)'
+                            v-else-if='pluginUpdates.has(plugin.id)'
                             class='badge bg-yellow text-white'
                             :title='pluginUpdates.get(plugin.id)?.blocked'
-                        >Update available</span>
+                        >Update unavailable</span>
                         <span
-                            v-else-if='loadedPlugins.has(plugin.id)'
+                            v-else-if='runningPlugins.has(plugin.id)'
                             class='badge bg-green text-white'
                         >Loaded</span>
                         <div
@@ -115,8 +114,8 @@
 <script setup lang='ts'>
 import { ref, onMounted, watch } from 'vue';
 import type { Plugin, PluginList } from '../../types.ts';
-import { loadedPlugins, pluginUpdates, loadPlugin, unloadPlugin, reconcilePlugins, applyPluginUpdates } from '../../plugin-loader.ts';
-import { listStoredPlugins } from '../../utils/plugin-store.ts';
+import { runningPlugins, pluginUpdates, loadPlugin, unloadPlugin, checkPlugins } from '../../plugin-loader.ts';
+import { listInstalledPlugins } from '../../utils/plugin-store.ts';
 import { server } from '../../std.ts';
 import {
     TablerNone,
@@ -135,7 +134,6 @@ import PluginSummary from '../../components/util/PluginSummary.vue';
 const error = ref<Error | undefined>();
 const toggleError = ref<Error | undefined>();
 const busy = ref<string | undefined>();
-const updating = ref(false);
 const pending = ref<Plugin | undefined>();
 const confirmLoad = ref(false);
 const confirmUnload = ref(false);
@@ -159,7 +157,7 @@ function request(plugin: Plugin) {
 
     pending.value = plugin;
 
-    if (loadedPlugins.has(plugin.id)) confirmUnload.value = true;
+    if (runningPlugins.has(plugin.id)) confirmUnload.value = true;
     else confirmLoad.value = true;
 }
 
@@ -171,7 +169,7 @@ async function toggle() {
     toggleError.value = undefined;
 
     try {
-        if (loadedPlugins.has(plugin.id)) await unloadPlugin(plugin.id);
+        if (runningPlugins.has(plugin.id)) await unloadPlugin(plugin.id);
         else await loadPlugin(plugin);
     } catch (err) {
         toggleError.value = err instanceof Error ? err : new Error(String(err));
@@ -182,16 +180,8 @@ async function toggle() {
     }
 }
 
-async function update() {
-    updating.value = true;
-    toggleError.value = undefined;
-
-    try {
-        await applyPluginUpdates();
-    } catch (err) {
-        toggleError.value = err instanceof Error ? err : new Error(String(err));
-        updating.value = false;
-    }
+function restart() {
+    window.location.reload();
 }
 
 async function fetchList() {
@@ -217,9 +207,9 @@ async function fetchList() {
 
         list.value = res.data;
 
-        await reconcilePlugins();
+        void checkPlugins();
     } catch (err) {
-        const stored = await listStoredPlugins();
+        const stored = await listInstalledPlugins();
 
         if (stored.length) {
             offline.value = true;

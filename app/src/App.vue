@@ -88,7 +88,6 @@
             :key='n.id'
             @close='TAKNotification.update(n.id, { toast: false })'
         />
-        <PluginUpdateToast />
     </div>
 </template>
 
@@ -111,7 +110,6 @@ import {
 import ChannelChangeModal from './plugins/channels/ChannelChangeModal.vue';
 import NotificationToast from './components/CloudTAK/util/NotificationToast.vue';
 import TAKNotification, { NotificationType } from './base/notification.ts';
-import PluginUpdateToast from './components/CloudTAK/util/PluginUpdateToast.vue';
 import { supportsServiceWorker, addBackButtonListener, minimizeApp } from './utils/capacitor.ts';
 import { useObservable } from '@vueuse/rxjs';
 import { from } from 'rxjs';

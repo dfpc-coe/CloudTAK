@@ -5,7 +5,7 @@ import router from './router.ts'
 import { createPinia } from 'pinia'
 import { useMapStore } from './stores/map.ts';
 import { installCorePlugins } from './plugins/index.ts';
-import { initPluginLoader, installPlugin, setPluginsEnabled, autoloadPlugins, checkPluginUpdates, watchPluginUpdates } from './plugin-loader.ts';
+import { initPluginLoader, installPlugin, setPluginsEnabled, startPlugins } from './plugin-loader.ts';
 import { isNativePlatform, supportsServiceWorker } from './utils/capacitor.ts';
 import { initServiceWorker } from './utils/service-worker.ts';
 import { initGlobalErrorReporting, vueErrorHandler } from './lib/reporting/index.ts';
@@ -122,13 +122,9 @@ for (const path in plugins) {
     await installPlugin(path, plugins[path].default);
 }
 
-await autoloadPlugins();
-void watchPluginUpdates();
+void startPlugins();
 
 const mapStore = useMapStore(pinia);
-watch(() => mapStore.isOpen, (isOpen) => {
-    if (isOpen) checkPluginUpdates();
-});
 watch(() => mapStore.isMapLoadedFully, (isLoaded) => setPluginsEnabled(isLoaded), { immediate: true });
 
 app.mount('#app');
