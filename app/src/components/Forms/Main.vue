@@ -4,8 +4,8 @@
             <template #left>
                 <TablerIconButton
                     v-if='mode !== "list"'
-                    title='Back to Forms'
-                    @click='closeEditor'
+                    :title='mode === "response" ? "Back to Responses" : "Back to Forms"'
+                    @click='goBack'
                 >
                     <IconCircleArrowLeft
                         :size='32'
@@ -54,6 +54,14 @@
                     @click='responses?.refresh()'
                 />
             </template>
+            <template v-else-if='mode === "response"'>
+                <TablerRefreshButton
+                    title='Refresh Response'
+                    :size='32'
+                    :loading='response?.loading ?? false'
+                    @click='response?.refresh()'
+                />
+            </template>
         </NavHeader>
 
         <div
@@ -90,6 +98,15 @@
             ref='responses'
             :form='editForm'
             :profile='profile'
+        />
+        <FormResponse
+            v-else-if='mode === "response" && editForm && responseid'
+            :key='`${editForm.id}:${responseid}`'
+            ref='response'
+            :form='editForm'
+            :responseid='responseid'
+            :profile='profile'
+            @deleted='goBack'
         />
         <div
             v-else-if='mode === "list"'
@@ -277,7 +294,7 @@
  * one of their Channels) - picking one opens its Responses. Creation &
  * editing is handed to FormEditor - only the author or a System Admin can
  * edit or delete a Form. The view shown is driven by the route so that a
- * Form's Responses and editor have shareable URLs.
+ * Form's Responses, each single Response and the editor have shareable URLs.
  */
 
 import { ref, computed, watch, onMounted, useTemplateRef } from 'vue';
@@ -290,6 +307,7 @@ import ProfileConfig from '../../base/profile.ts';
 import NavHeader from '../util/NavHeader.vue';
 import FormEditor from './FormEditor.vue';
 import FormResponses from './FormResponses.vue';
+import FormResponse from './FormResponse.vue';
 import FormWizard from '../CloudTAK/util/FormWizard.vue';
 import {
     IconPlus,
@@ -313,8 +331,9 @@ import {
 const route = useRoute();
 const router = useRouter();
 
-const mode = computed<'list' | 'editor' | 'responses'>(() => {
+const mode = computed<'list' | 'editor' | 'responses' | 'response'>(() => {
     if (route.name === 'forms-responses') return 'responses';
+    if (route.name === 'forms-response') return 'response';
     if (route.name === 'forms-new' || route.name === 'forms-edit') return 'editor';
     return 'list';
 });
@@ -323,10 +342,15 @@ const formid = computed<string | undefined>(() => {
     return typeof route.params.formid === 'string' ? route.params.formid : undefined;
 });
 
+const responseid = computed<string | undefined>(() => {
+    return typeof route.params.responseid === 'string' ? route.params.responseid : undefined;
+});
+
 const editForm = ref<CoreForm | undefined>();
 const formLoading = ref(false);
 const formError = ref<Error | undefined>();
 const responses = useTemplateRef('responses');
+const response = useTemplateRef('response');
 const fillForm = ref<CoreForm | undefined>();
 
 const loading = ref(true);
@@ -360,6 +384,7 @@ const channels = ref<Map<number, string>>(new Map());
 const title = computed<string>(() => {
     if (mode.value === 'list') return 'Forms';
     if (mode.value === 'responses') return editForm.value?.name || 'Responses';
+    if (mode.value === 'response') return editForm.value?.name || 'Response';
     return formid.value ? 'Edit Form' : 'New Form';
 });
 
@@ -483,6 +508,14 @@ function openEdit(form: CoreForm): void {
 
 function closeEditor(): void {
     router.push({ name: 'forms' });
+}
+
+function goBack(): void {
+    if (mode.value === 'response' && formid.value) {
+        router.push({ name: 'forms-responses', params: { formid: formid.value } });
+    } else {
+        closeEditor();
+    }
 }
 
 async function onSaved(): Promise<void> {

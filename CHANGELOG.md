@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :tada: Each Form Response has its own shareable URL, `/forms/:form/responses/:response`, with a Copy Link button
+
 ### v14.15.0 - 2026-12-10
 
 - :tada: Installed Plugins are checked against the server on start & each time the app returns to the foreground - a Plugin the server has removed or disabled is unloaded and an updated bundle is downloaded to run on the next start

@@ -48,19 +48,23 @@
             </div>
 
             <div class='col-12'>
+                <SearchBox
+                    label='Location'
+                    placeholder='Address or place name'
+                    :location-picker='true'
+                    :marker='false'
+                    :initial-value='config.location'
+                    @text='config.location = $event'
+                    @select='selectLocation($event)'
+                />
+            </div>
+
+            <div class='col-12'>
                 <Coordinate
                     v-model='config.coordinates'
                     label-position='top'
                     :edit='true'
                     :hover='true'
-                />
-            </div>
-
-            <div class='col-12'>
-                <TablerInput
-                    v-model='config.location'
-                    label='Location'
-                    placeholder='Address or place name'
                 />
             </div>
 
@@ -110,6 +114,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { server } from '../../../std.ts';
 import Coordinate from './Coordinate.vue';
+import SearchBox from './SearchBox.vue';
 import FloatingPane from './FloatingPane.vue';
 import CoreEntityType from './CoreEntityType.vue';
 import GroupSelect from '../../util/GroupSelect.vue';
@@ -203,6 +208,14 @@ onMounted(async () => {
         console.error('Failed to preselect Channel:', err);
     }
 });
+
+function selectLocation(selection: { name: string, coordinates: [number, number] }): void {
+    config.value.location = selection.name;
+    config.value.coordinates = [
+        Math.round(selection.coordinates[0] * 1000000) / 1000000,
+        Math.round(selection.coordinates[1] * 1000000) / 1000000,
+    ];
+}
 
 async function submit(): Promise<void> {
     if (!valid.value) return;

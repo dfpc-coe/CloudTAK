@@ -28,6 +28,11 @@ const router = VueRouter.createRouter({
             component: () => import('../../components/Forms.vue'),
         },
         {
+            path: '/forms/:formid/responses/:responseid',
+            name: 'forms-response',
+            component: () => import('../../components/Forms.vue'),
+        },
+        {
             path: '/forms/:formid/edit',
             name: 'forms-edit',
             component: () => import('../../components/Forms.vue'),
