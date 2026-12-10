@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.15.0 - 2026-12-10
+
 - :tada: Installed Plugins are checked against the server on start & each time the app returns to the foreground - a Plugin the server has removed or disabled is unloaded and an updated bundle is downloaded to run on the next start
 - :tada: The Plugins settings menu shows a `Restart to update` button when a new version of a running Plugin has been downloaded, or `Update unavailable` when the new version requires a different CloudTAK version
 - :rocket: Installed Plugins are recorded in the local database with bundles stored by hash - existing installs are migrated automatically
