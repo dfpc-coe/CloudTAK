@@ -14,9 +14,27 @@ const router = VueRouter.createRouter({
     routes: [
         {
             path: '/forms',
-            name: 'home',
+            name: 'forms',
             component: () => import('../../components/Forms.vue'),
-            children: []
+        },
+        {
+            path: '/forms/new',
+            name: 'forms-new',
+            component: () => import('../../components/Forms.vue'),
+        },
+        {
+            path: '/forms/:formid/responses',
+            name: 'forms-responses',
+            component: () => import('../../components/Forms.vue'),
+        },
+        {
+            path: '/forms/:formid/edit',
+            name: 'forms-edit',
+            component: () => import('../../components/Forms.vue'),
+        },
+        {
+            path: '/forms/:pathMatch(.*)*',
+            redirect: { name: 'forms' },
         }
     ]
 });

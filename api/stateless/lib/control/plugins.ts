@@ -10,7 +10,7 @@ import type { AuthUser } from '../../../common/auth.js';
 import S3 from '../../../common/aws/s3.js';
 import type { Plugin } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
-import { readUpload, PLUGIN_API_VERSION } from '../plugin-bundle.js';
+import { readUpload } from '../plugin-bundle.js';
 
 type PluginRow = InferSelectModel<typeof Plugin>;
 
@@ -90,7 +90,6 @@ export default class PluginControl {
             license: manifest.license ?? '',
             homepage: manifest.homepage ?? '',
             logo: manifest.logo ?? null,
-            api_version: manifest.api_version ?? PLUGIN_API_VERSION,
             cloudtak: manifest.cloudtak ?? null,
             version: manifest.version,
             sha256: manifest.sha256,

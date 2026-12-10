@@ -1,28 +1,32 @@
 /*
-* Plugin bundles kept on the device so a plugin that has been loaded once
-* can be loaded again without a connection: the app's data directory on iOS
-* and Android, the Origin Private File System in a browser
+* Plugins installed on this device. The database row of a plugin is the
+* record of what runs when the app starts. Its bundle is kept beside it so
+* that it loads without a connection: the app's data directory on iOS and
+* Android, the Origin Private File System in a browser
 */
 
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { stdurl, getRuntimeToken } from '../std.ts';
 import type { Plugin } from '../types.ts';
+import { db } from '../database.ts';
 
 const PLUGINS_DIR = 'Plugins';
 const MANIFEST = 'plugin.json';
 
 /**
- * One directory per plugin id holding its bundle and manifest.
+ * One directory per plugin id holding its bundle.
  * Every method rejects when what it is asked for is not stored
  */
 interface PluginFiles {
     ids(): Promise<string[]>;
+    names(id: string): Promise<string[]>;
     read(id: string, name: string): Promise<string>;
     write(id: string, name: string, data: string): Promise<void>;
     /** URL the file can be imported from */
     url(id: string, name: string): Promise<string>;
     remove(id: string): Promise<void>;
+    removeFile(id: string, name: string): Promise<void>;
 }
 
 function nativePath(...parts: string[]) {
@@ -36,6 +40,11 @@ const native: PluginFiles = {
     async ids() {
         const { files } = await Filesystem.readdir(nativePath());
         return files.filter((file) => file.type === 'directory').map((file) => file.name);
+    },
+
+    async names(id) {
+        const { files } = await Filesystem.readdir(nativePath(id));
+        return files.filter((file) => file.type === 'file').map((file) => file.name);
     },
 
     async read(id, name) {
@@ -54,6 +63,10 @@ const native: PluginFiles = {
 
     async remove(id) {
         await Filesystem.rmdir({ ...nativePath(id), recursive: true });
+    },
+
+    async removeFile(id, name) {
+        await Filesystem.deleteFile(nativePath(id, name));
     }
 };
 
@@ -79,6 +92,15 @@ const opfs: PluginFiles = {
         return ids;
     },
 
+    async names(id) {
+        const names: string[] = [];
+        for await (const entry of (await opfsDir(id)).values()) {
+            if (entry.kind === 'file') names.push(entry.name);
+        }
+
+        return names;
+    },
+
     async read(id, name) {
         return (await opfsFile(id, name)).text();
     },
@@ -100,6 +122,10 @@ const opfs: PluginFiles = {
 
     async remove(id) {
         await (await opfsDir()).removeEntry(id, { recursive: true });
+    },
+
+    async removeFile(id, name) {
+        await (await opfsDir(id)).removeEntry(name);
     }
 };
 
@@ -117,6 +143,10 @@ function store(): PluginFiles | undefined {
 }
 
 const missing = () => undefined;
+
+function bundleName(plugin: Plugin): string {
+    return `${plugin.sha256}.js`;
+}
 
 function bundleUrl(plugin: Plugin): URL {
     const url = stdurl(`/api/plugin/${plugin.id}/bundle`);
@@ -145,54 +175,86 @@ async function download(plugin: Plugin): Promise<string> {
     return source;
 }
 
-/**
- * URL the plugin's bundle can be imported from. The bundle is downloaded
- * and stored on first use, then served from the device. A platform with
- * nowhere to store bundles imports straight from the server
- */
-export async function pluginUrl(plugin: Plugin): Promise<string> {
-    const files = store();
+let adopted: Promise<void> | undefined;
 
-    if (!files) {
-        const url = bundleUrl(plugin);
-        const token = await getRuntimeToken();
-        if (token) url.searchParams.set('token', token);
-        return url.href;
+// Installs recorded as a manifest file beside the bundle move into the database
+async function adopt(files: PluginFiles): Promise<void> {
+    for (const id of await files.ids().catch(() => [])) {
+        const manifest = await files.read(id, MANIFEST).catch(missing);
+        if (manifest === undefined) continue;
+
+        try {
+            const plugin = JSON.parse(manifest) as Plugin;
+            if (!await db.plugin.get(plugin.id)) await db.plugin.put(plugin);
+        } catch (err) {
+            if (!(err instanceof SyntaxError)) throw err;
+        }
+
+        await files.removeFile(id, MANIFEST).catch(missing);
     }
-
-    const name = `${plugin.sha256}.js`;
-
-    const stored = await files.url(plugin.id, name).catch(missing);
-    if (stored) return stored;
-
-    const source = await download(plugin);
-
-    await files.remove(plugin.id).catch(missing);
-    await files.write(plugin.id, name, source);
-    await files.write(plugin.id, MANIFEST, JSON.stringify(plugin));
-
-    return files.url(plugin.id, name);
 }
 
 /**
- * Plugins whose bundle is stored on the device
+ * Plugins that run when the app starts
  */
-export async function listStoredPlugins(): Promise<Plugin[]> {
+export async function listInstalledPlugins(): Promise<Plugin[]> {
     const files = store();
-    if (!files) return [];
-
-    const plugins: Plugin[] = [];
-    for (const id of await files.ids().catch(() => [])) {
-        try {
-            plugins.push(JSON.parse(await files.read(id, MANIFEST)) as Plugin);
-        } catch {
-            // No readable manifest means the download was interrupted
-        }
+    if (files) {
+        await (adopted ??= adopt(files).catch((err) => {
+            console.warn('Failed to read stored plugin manifests', err);
+        }));
     }
+
+    const plugins = await db.plugin.toArray();
 
     return plugins.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function removeStoredPlugin(id: string): Promise<void> {
+/**
+ * Record the version given as the one that runs when the app starts,
+ * downloading and verifying its bundle wherever the platform can keep one.
+ * Other bundles of the plugin are only deleted once the record is written
+ */
+export async function storePlugin(plugin: Plugin): Promise<void> {
+    const files = store();
+    const name = bundleName(plugin);
+    const names = files ? await files.names(plugin.id).catch(() => []) : [];
+
+    if (files && !names.includes(name)) {
+        await files.write(plugin.id, name, await download(plugin));
+    }
+
+    await db.plugin.put({ ...plugin });
+
+    for (const stale of names) {
+        if (stale !== name) await files?.removeFile(plugin.id, stale).catch(missing);
+    }
+}
+
+/**
+ * URL the bundle of an installed plugin can be imported from. A platform
+ * with nowhere to keep bundles downloads it each time
+ */
+export async function pluginUrl(plugin: Plugin): Promise<string> {
+    const files = store();
+    if (files) return files.url(plugin.id, bundleName(plugin));
+
+    return URL.createObjectURL(new Blob([await download(plugin)], { type: 'text/javascript' }));
+}
+
+export async function removePlugin(id: string): Promise<void> {
+    await db.plugin.delete(id);
     await store()?.remove(id).catch(missing);
+}
+
+/**
+ * Delete every stored bundle
+ */
+export async function clearPluginFiles(): Promise<void> {
+    const files = store();
+    if (!files) return;
+
+    for (const id of await files.ids().catch(() => [])) {
+        await files.remove(id).catch(missing);
+    }
 }

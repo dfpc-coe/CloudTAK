@@ -5,6 +5,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import KV from '../base/kv.ts';
 import { db, liveQuery } from '../database.ts';
 import { withTimeout } from '../utils/async.ts';
+import { clearPluginFiles } from '../utils/plugin-store.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
@@ -173,6 +174,10 @@ export const useAppStore = defineStore('cloudtak-app', {
             } catch (err) {
                 console.warn('Browser storage cleanup did not complete', err);
             }
+
+            await clearPluginFiles().catch((err) => {
+                console.warn('Plugin cleanup did not complete', err);
+            });
 
             await db.delete();
             await db.open();

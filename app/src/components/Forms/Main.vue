@@ -57,11 +57,27 @@
         </NavHeader>
 
         <div
-            v-if='mode === "editor"'
+            v-if='mode !== "list" && formLoading'
+            class='flex-grow-1 d-flex align-items-center justify-content-center'
+        >
+            <TablerLoading desc='Loading Form' />
+        </div>
+        <div
+            v-else-if='mode !== "list" && formError'
+            class='flex-grow-1 d-flex align-items-center justify-content-center'
+        >
+            <TablerAlert
+                title='Form Error'
+                :err='formError'
+            />
+        </div>
+        <div
+            v-else-if='mode === "editor" && (!formid || editForm)'
             class='flex-grow-1 overflow-auto'
         >
             <div class='forms-editor px-3 py-3'>
                 <FormEditor
+                    :key='formid || "new"'
                     :form='editForm'
                     @saved='onSaved'
                     @cancel='closeEditor'
@@ -70,12 +86,13 @@
         </div>
         <FormResponses
             v-else-if='mode === "responses" && editForm'
+            :key='editForm.id'
             ref='responses'
             :form='editForm'
             :profile='profile'
         />
         <div
-            v-else
+            v-else-if='mode === "list"'
             class='flex-grow-1 d-flex flex-column overflow-hidden'
         >
             <div class='px-3 py-2'>
@@ -259,10 +276,12 @@
  * Columns use. Lists every Form visible to the user (authored or shared via
  * one of their Channels) - picking one opens its Responses. Creation &
  * editing is handed to FormEditor - only the author or a System Admin can
- * edit or delete a Form.
+ * edit or delete a Form. The view shown is driven by the route so that a
+ * Form's Responses and editor have shareable URLs.
  */
 
 import { ref, computed, watch, onMounted, useTemplateRef } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { server } from '../../std.ts';
 import timeDiff from '../../timediff.ts';
 import type { CoreForm, CoreFormList } from '../../types.ts';
@@ -291,8 +310,22 @@ import {
     TablerTableHeader,
 } from '@tak-ps/vue-tabler';
 
-const mode = ref<'list' | 'editor' | 'responses'>('list');
+const route = useRoute();
+const router = useRouter();
+
+const mode = computed<'list' | 'editor' | 'responses'>(() => {
+    if (route.name === 'forms-responses') return 'responses';
+    if (route.name === 'forms-new' || route.name === 'forms-edit') return 'editor';
+    return 'list';
+});
+
+const formid = computed<string | undefined>(() => {
+    return typeof route.params.formid === 'string' ? route.params.formid : undefined;
+});
+
 const editForm = ref<CoreForm | undefined>();
+const formLoading = ref(false);
+const formError = ref<Error | undefined>();
 const responses = useTemplateRef('responses');
 const fillForm = ref<CoreForm | undefined>();
 
@@ -327,8 +360,39 @@ const channels = ref<Map<number, string>>(new Map());
 const title = computed<string>(() => {
     if (mode.value === 'list') return 'Forms';
     if (mode.value === 'responses') return editForm.value?.name || 'Responses';
-    return editForm.value ? 'Edit Form' : 'New Form';
+    return formid.value ? 'Edit Form' : 'New Form';
 });
+
+watch(formid, async (id) => {
+    formError.value = undefined;
+
+    if (!id) {
+        editForm.value = undefined;
+        formLoading.value = false;
+        return;
+    }
+
+    if (editForm.value?.id === id) return;
+
+    editForm.value = undefined;
+    formLoading.value = true;
+
+    try {
+        const res = await server.GET('/api/core/form/{:form}', {
+            params: { path: { ':form': id } }
+        });
+
+        if (res.error) throw new Error(res.error.message);
+        if (formid.value !== id) return;
+
+        editForm.value = res.data;
+    } catch (err) {
+        if (formid.value !== id) return;
+        formError.value = err instanceof Error ? err : new Error(String(err));
+    }
+
+    formLoading.value = false;
+}, { immediate: true });
 
 watch(() => [paging.value.filter, paging.value.sort, paging.value.order], () => {
     if (paging.value.page !== 0) paging.value.page = 0;
@@ -398,13 +462,12 @@ async function listForms(): Promise<void> {
 }
 
 function openCreate(): void {
-    editForm.value = undefined;
-    mode.value = 'editor';
+    router.push({ name: 'forms-new' });
 }
 
 function openResponses(form: CoreForm): void {
     editForm.value = form;
-    mode.value = 'responses';
+    router.push({ name: 'forms-responses', params: { formid: form.id } });
 }
 
 function completeFill(): void {
@@ -415,12 +478,11 @@ function completeFill(): void {
 
 function openEdit(form: CoreForm): void {
     editForm.value = form;
-    mode.value = 'editor';
+    router.push({ name: 'forms-edit', params: { formid: form.id } });
 }
 
 function closeEditor(): void {
-    mode.value = 'list';
-    editForm.value = undefined;
+    router.push({ name: 'forms' });
 }
 
 async function onSaved(): Promise<void> {

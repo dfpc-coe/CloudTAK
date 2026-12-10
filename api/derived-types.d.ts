@@ -49454,7 +49454,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "created" | "updated" | "name" | "description" | "author" | "license" | "homepage" | "logo" | "enabled" | "api_version" | "cloudtak" | "version" | "sha256" | "size" | "username" | "enableRLS";
+                    sort: "id" | "created" | "updated" | "name" | "description" | "author" | "license" | "homepage" | "logo" | "enabled" | "cloudtak" | "version" | "sha256" | "size" | "username" | "enableRLS";
                     /** @description Filter results by a human readable name field */
                     filter: string;
                     /** @description Filter by enabled state */
@@ -49486,7 +49486,6 @@ export interface paths {
                                 homepage: string;
                                 logo: null | string;
                                 enabled: boolean;
-                                api_version: number;
                                 /** @description Semver range of CloudTAK versions the Plugin supports */
                                 cloudtak: null | string;
                                 version: null | string;
@@ -49615,7 +49614,6 @@ export interface paths {
                             homepage: string;
                             logo: null | string;
                             enabled: boolean;
-                            api_version: number;
                             /** @description Semver range of CloudTAK versions the Plugin supports */
                             cloudtak: null | string;
                             version: null | string;
@@ -49837,7 +49835,6 @@ export interface paths {
                             homepage: string;
                             logo: null | string;
                             enabled: boolean;
-                            api_version: number;
                             /** @description Semver range of CloudTAK versions the Plugin supports */
                             cloudtak: null | string;
                             version: null | string;
@@ -49962,7 +49959,6 @@ export interface paths {
                             homepage: string;
                             logo: null | string;
                             enabled: boolean;
-                            api_version: number;
                             /** @description Semver range of CloudTAK versions the Plugin supports */
                             cloudtak: null | string;
                             version: null | string;

@@ -24,6 +24,17 @@
 
 ### Pending Release
 
+- :tada: Installed Plugins are checked against the server on start & each time the app returns to the foreground - a Plugin the server has removed or disabled is unloaded and an updated bundle is downloaded to run on the next start
+- :tada: The Plugins settings menu shows a `Restart to update` button when a new version of a running Plugin has been downloaded, or `Update unavailable` when the new version requires a different CloudTAK version
+- :rocket: Installed Plugins are recorded in the local database with bundles stored by hash - existing installs are migrated automatically
+- :rocket: Loading installed Plugins no longer blocks app start
+- :rocket: Clearing local app data now also removes downloaded Plugin bundles
+- :rocket: Remove `api_version` from the Plugin manifest, the `plugin` table & the `/api/plugin` responses - compatibility is declared by the `cloudtak` semver range alone
+- :tada: The Forms page now has shareable URLs: `/forms`, `/forms/new`, `/forms/:form/responses` & `/forms/:form/edit`
+- :bug: Keep the main menu clear of the bottom map inset & the right safe area
+- :bug: Read the previous route from `window.history.state` for back button handling
+- :arrow_up: Update Core & Cloud dependencies
+
 ### v14.14.0 - 2026-12-09
 
 - :rocket: A CoT delivered to many connected users is parsed, converted to GeoJSON & serialized once by the stateful task instead of once per user

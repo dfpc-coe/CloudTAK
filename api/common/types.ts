@@ -635,7 +635,6 @@ export const VideoLeaseResponse = createSelectSchema(schemas.VideoLease, {
 });
 
 export const PluginResponse = createSelectSchema(schemas.Plugin, {
-    api_version: Type.Integer(),
     version: Type.Union([Type.Null(), Type.String()]),
     sha256: Type.Union([Type.Null(), Type.String()]),
     size: Type.Union([Type.Null(), Type.Integer()]),
