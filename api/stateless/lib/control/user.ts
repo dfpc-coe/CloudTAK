@@ -9,6 +9,7 @@ import { profileUid } from '../../../common/control/takserver.js';
 import VideoServiceControl from './video-service.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
 import { revokeSessions } from '../user/session.js';
+import { canonicalUsername } from '../../../common/models/Profile.js';
 
 export default class UserControl {
     config: Config;
@@ -24,7 +25,10 @@ export default class UserControl {
     async generate(
         input: InferInsertModel<typeof Profile>,
     ): Promise<InferSelectModel<typeof Profile>> {
-        const profile = await this.config.models.Profile.generate(input);
+        const profile = await this.config.models.Profile.generate({
+            ...input,
+            username: canonicalUsername(input.username),
+        });
 
         // Create a new ProfileConfig for each default setting.
         // For display settings (present in FullConfig) check for admin-configured system defaults;

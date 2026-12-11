@@ -20,7 +20,7 @@ import {
     ChatMessageStatus, ChatroomType, ChatMemberRole, CoreEvent_Priority, CoreEventBoardColumn_Type, CoreEventEffect_Status,
     CoreEntityTimeline_Type, LayerMapping_Destination,
 } from './enums.js';
-import { bigint, boolean, uuid, numeric, integer, doublePrecision, timestamp, pgTable, serial, varchar, text, unique, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, uuid, numeric, integer, doublePrecision, timestamp, pgTable, serial, varchar, text, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 /** Internal Tables for Postgis for use with drizzle-kit push:pg */
@@ -306,6 +306,10 @@ export const MissionTemplateLog = pgTable('mission_template_log', {
 /** ==== END ==== */
 
 export const Profile = pgTable('profile', {
+    // Immutable identity of the Profile - the username can be changed by an Identity Provider
+    uuid: uuid().notNull().unique().default(sql`gen_random_uuid()`),
+    // ID of the user in the Identity Provider that provisioned them (SCIM externalId)
+    external_id: text().unique(),
     id: integer(),
     name: text().default('Unknown'),
     username: text().primaryKey(),
@@ -316,7 +320,9 @@ export const Profile = pgTable('profile', {
     system_admin: boolean().notNull().default(false),
     agency_admin: jsonb().notNull().$type<Array<number>>().default([]),
     disabled: boolean().notNull().default(false),
-});
+}, () => ({
+    username_canonical: check('profile_username_canonical', sql`username = lower(btrim(username))`),
+}));
 
 export const ProfileSetting = pgTable('profile_settings',
     {

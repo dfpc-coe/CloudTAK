@@ -294,6 +294,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             profile = await scim.update(profile, {
                 name: body.name,
+                externalId: body.externalId,
                 active: body.active ?? true,
             });
 

@@ -25,6 +25,7 @@ import { PackageResponse } from './types.js';
 import { authenticatedProfile } from '../../common/control/profile.js';
 import TAKServerControl, { profileUid } from '../../common/control/takserver.js';
 import MissionControl from '../lib/control/mission.js';
+import { canonicalUsername } from '../../common/models/Profile.js';
 
 async function activeChannelNames(api: TAKAPI): Promise<Set<string>> {
     const groups = await api.Group.list({ useCache: true });
@@ -767,7 +768,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.query.impersonate) {
                 await Auth.as_user(config, req, { admin: true });
             } else if (
-                pkg.SubmissionUser !== user.email
+                (!pkg.SubmissionUser || canonicalUsername(pkg.SubmissionUser) !== user.email)
                 && user.access !== AuthUserAccess.ADMIN
             ) {
                 throw new Err(403, null, 'Insufficient Access to delete Package');

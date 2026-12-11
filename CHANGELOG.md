@@ -24,6 +24,19 @@
 
 ### Pending Release
 
+> [!WARNING]
+> Usernames are case insensitive as of this release. The database migration lowercases every username and merges
+> accounts that differed only by case - this cannot be undone, back up your database before updating.
+>
+> After updating, run the one-off script in `migrations/v14.16.0/` to move user uploads in S3 to their lowercase
+> `profile/<username>/` prefix - until it has run, users whose username contained a capital letter cannot open their files.
+>
+> Users whose username contained a capital letter are given a new TAK UID (`ANDROID-CloudTAK-<username>`).
+
+- :rocket: Usernames are case insensitive - logins, the `/api/user/:username` routes & SCIM resolve any casing to a single lowercase account
+- :rocket: Profiles have a stable `uuid` and store the SCIM `externalId` of the Identity Provider that provisioned them, `externalId eq` filters match on it
+- :bug: Data Package ownership is compared case insensitively against the TAK Server submitter
+- :bug: Only run `patch-package` on install inside the CloudTAK repo - Plugins that depend on `@tak-ps/cloudtak` failed to `npm ci` with `patch-package: not found`
 - :bug: Fix CSV escaping issues when importing environment data into a layer
 - :rocket: Remove the legacy `std()` API handler and fully migrate to the strongly typed `server()` calls
 - :rocket: Return human readable network errors instead of parse errors when there is a network call failure that is displayed to the user

@@ -8,6 +8,7 @@ import type { CertificateResponse } from '../../common/types.js';
 import { TAKAPI, APIAuthPassword } from '@tak-ps/node-tak';
 import type { CertificateValidation, CertificateProbe } from '@tak-ps/node-tak/lib/api/certificate';
 import UserControl from './control/user.js';
+import { canonicalUsername } from '../../common/models/Profile.js';
 import TAKServerControl from '../../common/control/takserver.js';
 
 /**
@@ -79,14 +80,15 @@ export default class AuthProvider {
         const api = await TAKAPI.init(new URL(this.config.server.webtak), auth);
 
         const contents = api.OAuth.parse(auth.jwt);
+        const canonical = canonicalUsername(contents.sub);
 
         let profile;
         try {
-            profile = await this.config.models.Profile.from(username);
+            profile = await this.config.models.Profile.from(canonical);
         } catch (err) {
             if (err instanceof Error && err.message.includes('Item Not Found')) {
                 profile = await this.userControl.generate({
-                    username: username,
+                    username: canonical,
                     auth: await api.Credentials.generate(),
                 });
             } else {
@@ -96,14 +98,18 @@ export default class AuthProvider {
 
         if (profile.disabled) throw new Err(403, null, 'User is disabled - Contact your administrator');
 
-        await this.valid(profile, password);
+        await this.valid(profile, password, username);
 
-        return contents.sub;
+        return profile.username;
     }
 
+    /**
+     * @param login - Username as the user typed it, a TAK Server may authenticate it case sensitively
+     */
     async valid(
         profile: InferSelectModel<typeof Profile>,
         password?: string,
+        login: string = profile.username,
     ): Promise<InferSelectModel<typeof Profile>> {
         let auth = profile.auth;
 
@@ -113,7 +119,7 @@ export default class AuthProvider {
             }
 
             if (password) {
-                const api = await TAKAPI.init(new URL(this.config.server.webtak), new APIAuthPassword(profile.username, password));
+                const api = await TAKAPI.init(new URL(this.config.server.webtak), new APIAuthPassword(login, password));
                 auth = await api.Credentials.generate();
                 profile = await this.config.models.Profile.commit(profile.username, { auth });
                 await this.profileSync(profile.username);
@@ -130,7 +136,7 @@ export default class AuthProvider {
             console.error(`Error: CertificateRejected: ${profile.username}: ${probe.reason}: ${probe.message}`);
 
             if (password) {
-                const api = await TAKAPI.init(new URL(this.config.server.webtak), new APIAuthPassword(profile.username, password));
+                const api = await TAKAPI.init(new URL(this.config.server.webtak), new APIAuthPassword(login, password));
                 profile = await this.config.models.Profile.commit(profile.username, {
                     auth: await api.Credentials.generate(),
                 });
