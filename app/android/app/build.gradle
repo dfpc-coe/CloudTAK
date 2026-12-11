@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "io.cloudtak.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 14015001
-        versionName "14.15.1"
+        versionCode 14016000
+        versionName "14.16.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
