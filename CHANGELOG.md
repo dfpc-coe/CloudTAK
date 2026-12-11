@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.16.0 - 2026-12-11
+
 > [!WARNING]
 > Usernames are case insensitive as of this release. The database migration lowercases every username and merges
 > accounts that differed only by case - this cannot be undone, back up your database before updating.
