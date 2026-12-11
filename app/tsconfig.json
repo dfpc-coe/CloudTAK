@@ -26,7 +26,8 @@
     "moduleResolution": "bundler",
     "paths": {
       "@tak-ps/cloudtak": ["./plugin.ts"],
-      "@cloudtak/api-types": ["../api/derived-types.d.ts"]
+      "@cloudtak/api-types": ["../api/derived-types.d.ts"],
+      "@cloudtak/tiles-types": ["../tasks/pmtiles/derived-types.d.ts"]
     },
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,

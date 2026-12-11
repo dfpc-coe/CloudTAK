@@ -63,7 +63,8 @@ export interface VectorLayerDescriptor {
     fields?: VectorLayerFieldMap;
 }
 
-export type BasemapImport = paths['/api/basemap']['put']['responses']['200']['content']['application/json'] & {
+export type BasemapImport = Omit<paths['/api/basemap']['put']['responses']['200']['content']['application/json'], 'bounds' | 'vector_layers'> & {
+    bounds?: number[];
     vector_layers?: VectorLayerDescriptor[];
     tilesize?: number;
 };

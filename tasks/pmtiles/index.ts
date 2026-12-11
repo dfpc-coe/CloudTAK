@@ -1,5 +1,6 @@
 import express from 'express';
 import Schema from '@openaddresses/batch-schema';
+import { Type } from '@sinclair/typebox';
 import cors from 'cors';
 import serverless from '@tak-ps/serverless-http';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
@@ -57,9 +58,21 @@ type CliArgs = {
 export const app = express();
 const config = {};
 
+const ErrorResponse = Type.Object({
+    status: Type.Integer(),
+    message: Type.String(),
+});
+
 const schema = new Schema(express.Router(), {
     logging: true,
     limit: 50,
+    error: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        500: ErrorResponse,
+    },
 });
 
 app.disable('x-powered-by');

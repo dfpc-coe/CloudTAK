@@ -3,6 +3,7 @@ import { Browser } from '@capacitor/browser';
 import { Preferences } from '@capacitor/preferences';
 import type { Middleware } from "openapi-fetch";
 import type { paths } from '@cloudtak/api-types'
+import type { paths as tilePaths } from '@cloudtak/tiles-types'
 import type { APIError } from './types.js'
 import type { Router } from 'vue-router'
 import { isNativePlatform, openSecondaryView } from './utils/capacitor.ts';
@@ -35,6 +36,34 @@ export async function getServer() {
         fetch: timedFetch,
     });
 
+    server.use(...clientMiddleware(timedFetch));
+
+    return server;
+}
+
+/**
+ * Typed client for the tile server advertised by `/api/config/tiles`
+ *
+ * TileJSON only carries a token on its tile URLs when `token` is passed as a query parameter
+ */
+export async function getTiles() {
+    const { data, error } = await server.GET('/api/config/tiles');
+    if (error) throw new Error(error.message || 'Failed to load tile configuration');
+    if (!data.url) throw new Error('Tile configuration did not include a tile server URL');
+
+    const timedFetch = fetchWithTimeout(DEFAULT_REQUEST_TIMEOUT_MS);
+
+    const tiles = createClient<tilePaths>({
+        baseUrl: data.url,
+        fetch: timedFetch,
+    });
+
+    tiles.use(...clientMiddleware(timedFetch));
+
+    return tiles;
+}
+
+function clientMiddleware(timedFetch: typeof fetch): Middleware[] {
     const authMiddleware: Middleware = {
         async onRequest({ request }) {
             const token = await getRuntimeToken();
@@ -44,6 +73,12 @@ export async function getServer() {
             }
 
             return request;
+        },
+    };
+
+    const normalizeMiddleware: Middleware = {
+        async onResponse({ response }) {
+            return await normalizeErrorResponse(response);
         },
     };
 
@@ -105,9 +140,8 @@ export async function getServer() {
         },
     };
 
-    server.use(authMiddleware, refreshMiddleware, errorReportMiddleware);
-
-    return server;
+    // onResponse runs in reverse order - normalize sees the final response
+    return [normalizeMiddleware, authMiddleware, refreshMiddleware, errorReportMiddleware];
 }
 
 /**
@@ -132,15 +166,106 @@ export function fetchWithTimeout(timeoutMs: number): typeof fetch {
         try {
             return await fetch(input, { ...init, signal });
         } catch (err) {
-            if (controller.signal.aborted && !upstream?.aborted) {
-                const url = input instanceof Request ? input.url : String(input);
-                throw new Error(`Request timed out after ${timeoutMs}ms: ${url}`, { cause: err });
-            }
-            throw err;
+            throw networkError(err, {
+                timedOut: controller.signal.aborted && !upstream?.aborted,
+                url: input instanceof Request ? input.url : String(input)
+            });
         } finally {
             clearTimeout(timeoutId);
         }
     };
+}
+
+const STATUS_MESSAGES: Record<number, string> = {
+    400: 'The server could not understand the request',
+    401: 'You are not signed in or your session has expired',
+    403: 'You do not have permission to do this',
+    404: 'The requested item could not be found',
+    408: 'The server took too long to respond',
+    413: 'The request was too large for the server to accept',
+    429: 'Too many requests - wait a moment and try again',
+    500: 'The server ran into an unexpected problem',
+    502: 'The server could not be reached - it may be restarting',
+    503: 'The server is temporarily unavailable',
+    504: 'The server took too long to respond',
+};
+
+export function httpErrorMessage(status: number): string {
+    const message = STATUS_MESSAGES[status]
+        || (status >= 500 ? 'The server ran into an unexpected problem' : 'The request could not be completed');
+
+    return `${message} (HTTP ${status})`;
+}
+
+/**
+ * Human readable Error for a fetch() that rejected before any response arrived
+ *
+ * Callers classify these by type and wording: an unreachable server stays a
+ * TypeError and a timeout message contains "timed out"
+ */
+export function networkError(err: unknown, opts: { timedOut?: boolean, url?: string } = {}): Error {
+    if (opts.timedOut) {
+        return describe(new Error('The request timed out - check your connection and try again', { cause: err }), opts.url);
+    }
+
+    if (!(err instanceof TypeError)) return err instanceof Error ? err : toError(err);
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return describe(new TypeError('You appear to be offline - check your network connection', { cause: err }), opts.url);
+    }
+
+    return describe(new TypeError('Unable to reach the server - check your network connection', { cause: err }), opts.url);
+}
+
+function toError(err: unknown): Error {
+    if (err && typeof err === 'object' && 'name' in err && 'message' in err) return err as Error;
+    return new Error(String(err));
+}
+
+function describe(error: Error, url?: string): Error {
+    const detail = toError(error.cause).message;
+    // @ts-expect-error Shown in TablerAlert's "Advanced" dropdown
+    error.body = url ? `${detail}: ${url}` : detail;
+    return error;
+}
+
+/**
+ * Give an error Response without a usable JSON `message` a readable one,
+ * so `res.error.message` is always populated for callers of the typed client
+ */
+export async function normalizeErrorResponse(response: Response): Promise<Response> {
+    if (response.status < 400) return response;
+
+    let text = '';
+    try {
+        text = await response.clone().text();
+    } catch {
+        // Unreadable bodies are treated as empty
+    }
+
+    try {
+        const body = JSON.parse(text) as { message?: unknown } | null;
+        if (body && typeof body === 'object' && typeof body.message === 'string' && body.message.length) {
+            return response;
+        }
+    } catch {
+        // Not JSON
+    }
+
+    const headers = new Headers(response.headers);
+    headers.set('Content-Type', 'application/json');
+    headers.delete('Content-Length');
+    headers.delete('Content-Encoding');
+
+    return new Response(JSON.stringify({
+        status: response.status,
+        message: httpErrorMessage(response.status),
+        details: text.slice(0, 2048)
+    }), {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+    });
 }
 
 export async function getRuntimeToken(): Promise<string | undefined> {
@@ -242,24 +367,19 @@ export async function std(
     try {
         res = await fetch(url, { ...(opts as RequestInit), signal });
     } catch (err) {
-        if (timeoutController.signal.aborted) {
-            throw new Error(`Request timed out after ${timeoutMs}ms: ${String(url)}`, { cause: err });
-        }
-        throw err;
+        throw networkError(err, {
+            timedOut: timeoutController.signal.aborted && !opts.signal?.aborted,
+            url: String(url)
+        });
     } finally {
         clearTimeout(timeoutId);
     }
 
     if ((res.status < 200 || res.status >= 400) && ![401].includes(res.status)) {
-        let bdy: Record<string, unknown> | APIError;
-        try {
-            bdy = await res.json() as Record<string, unknown>;
-        } catch (cause) {
-            throw new Error(`Status Code: ${res.status}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
-        }
+        const bdy = await (await normalizeErrorResponse(res)).json() as Record<string, unknown> | APIError;
 
         const errbody = bdy as APIError;
-        const err = new Error(errbody.message || `Status Code: ${res.status}`);
+        const err = new Error(errbody.message || httpErrorMessage(res.status));
         // Shown in TablerAlert's "Advanced" dropdown
         // @ts-expect-error TODO Fix this
         err.body = typeof errbody.details === 'string' && errbody.details.length ? errbody.details : bdy;

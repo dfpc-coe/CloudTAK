@@ -58,6 +58,7 @@ COPY app/src-cap/ ./src-cap/
 RUN npm install
 
 COPY api/ $HOME/api/
+COPY tasks/pmtiles/derived-types.d.ts $HOME/tasks/pmtiles/derived-types.d.ts
 COPY app/ $HOME/app/
 
 WORKDIR $HOME/api
