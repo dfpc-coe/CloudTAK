@@ -70,6 +70,9 @@
                             <th>Size</th>
                             <th>Updated</th>
                             <th>Enabled</th>
+                            <th title='Load on every device without the user asking. The iOS and Android apps ask the user once'>
+                                Default
+                            </th>
                             <th />
                         </tr>
                     </thead>
@@ -100,7 +103,14 @@
                                 <TablerToggle
                                     :model-value='plugin.enabled'
                                     :disabled='!plugin.sha256'
-                                    @update:model-value='setEnabled(plugin, $event)'
+                                    @update:model-value='update(plugin, { enabled: $event })'
+                                />
+                            </td>
+                            <td>
+                                <TablerToggle
+                                    :model-value='plugin.autoload'
+                                    :disabled='!plugin.enabled'
+                                    @update:model-value='update(plugin, { autoload: $event })'
                                 />
                             </td>
                             <td>
@@ -178,7 +188,7 @@ async function fetchList() {
     }
 }
 
-async function setEnabled(plugin: Plugin, enabled: boolean) {
+async function update(plugin: Plugin, body: { enabled?: boolean, autoload?: boolean }) {
     try {
         const res = await server.PATCH('/api/plugin/{:plugin}', {
             params: {
@@ -186,9 +196,7 @@ async function setEnabled(plugin: Plugin, enabled: boolean) {
                     ':plugin': plugin.id,
                 },
             },
-            body: {
-                enabled,
-            },
+            body,
         });
 
         if (res.error) throw new Error(res.error.message);

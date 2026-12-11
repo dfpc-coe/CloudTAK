@@ -7,8 +7,8 @@ import { version } from '../package.json';
 import type { PluginAPI, PluginStatic, PluginInstance, PluginIdentity } from '../plugin.ts';
 import { server, getRuntimeToken } from './std.ts';
 import type { Plugin } from './types.ts';
-import { pluginUrl, listInstalledPlugins, storePlugin, removePlugin } from './utils/plugin-store.ts';
-import { addBackgroundStateListener } from './utils/capacitor.ts';
+import { pluginUrl, listInstalledPlugins, storePlugin, removePlugin, listDeclinedPlugins, declinePlugin } from './utils/plugin-store.ts';
+import { addBackgroundStateListener, isNativePlatform } from './utils/capacitor.ts';
 
 const CHECK_TIMEOUT_MS = 30 * 1000;
 
@@ -29,6 +29,12 @@ export interface PluginUpdate {
 
 /** Running plugins the server has a different bundle of, by id */
 export const pluginUpdates = Vue.reactive(new Map<string, PluginUpdate>());
+
+/**
+ * Plugins the server loads by default that wait on the user to accept them, by id.
+ * Only a native app offers: a browser loads them without asking
+ */
+export const pluginOffers = Vue.reactive(new Map<string, Plugin>());
 
 export function initPluginLoader(app: Vue.App, api: PluginAPI): void {
     host = { app, api };
@@ -79,6 +85,7 @@ export async function loadPlugin(plugin: Plugin): Promise<void> {
 
     await installPlugin(plugin.id, mod.default, plugin);
     runningPlugins.set(plugin.id, plugin);
+    pluginOffers.delete(plugin.id);
 }
 
 function unsupported(plugin: Plugin): string | undefined {
@@ -89,7 +96,12 @@ function unsupported(plugin: Plugin): string | undefined {
     return undefined;
 }
 
-export async function unloadPlugin(id: string): Promise<void> {
+/**
+ * @param opts.declined - The user is unloading it, so it is not loaded or offered by default again
+ */
+export async function unloadPlugin(id: string, opts: { declined?: boolean } = {}): Promise<void> {
+    if (opts.declined) await declinePlugin(id);
+
     await removePlugin(id);
 
     runningPlugins.delete(id);
@@ -106,10 +118,10 @@ export async function unloadPlugin(id: string): Promise<void> {
 let checking: Promise<void> | undefined;
 
 /**
- * Ask the server about the installed plugins: unload those it has removed
- * or disabled and store the new bundle of those it has replaced, which the
- * next start of the app runs. Never rejects, and a plugin is kept as it is
- * whenever the server cannot be asked
+ * Ask the server about its plugins: unload the installed ones it has removed
+ * or disabled, store the new bundle of those it has replaced, which the
+ * next start of the app runs, and load or offer the ones it loads by default.
+ * Never rejects, and a plugin is kept as it is whenever the server cannot be asked
  */
 export function checkPlugins(): Promise<void> {
     checking ??= check()
@@ -120,8 +132,9 @@ export function checkPlugins(): Promise<void> {
 }
 
 async function check(): Promise<void> {
+    if (!await getRuntimeToken()) return;
+
     const installed = await listInstalledPlugins();
-    if (!installed.length || !await getRuntimeToken()) return;
 
     const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS);
 
@@ -145,6 +158,59 @@ async function check(): Promise<void> {
         } catch (err) {
             console.warn(`Failed to check plugin '${stored.name}'`, err);
         }
+    }
+
+    await autoload(res.data.items, new Set(installed.map((plugin) => plugin.id)));
+}
+
+async function autoload(listed: Plugin[], installed: Set<string>): Promise<void> {
+    const declined = await listDeclinedPlugins();
+
+    const wanted = listed.filter((plugin) => {
+        return plugin.autoload
+            && plugin.sha256
+            && !installed.has(plugin.id)
+            && !instances.has(plugin.id)
+            && !declined.has(plugin.id)
+            && !unsupported(plugin);
+    });
+
+    for (const id of pluginOffers.keys()) {
+        if (!wanted.some((plugin) => plugin.id === id)) pluginOffers.delete(id);
+    }
+
+    for (const plugin of wanted) {
+        if (isNativePlatform()) {
+            pluginOffers.set(plugin.id, plugin);
+            continue;
+        }
+
+        try {
+            await loadPlugin(plugin);
+        } catch (err) {
+            console.warn(`Failed to load plugin '${plugin.name}'`, err);
+        }
+    }
+}
+
+/** Load every offered plugin. One that fails is offered again by the next check */
+export async function acceptPluginOffers(): Promise<void> {
+    for (const plugin of [...pluginOffers.values()]) {
+        try {
+            await loadPlugin(plugin);
+        } catch (err) {
+            console.error(`Failed to load plugin '${plugin.name}'`, err);
+        }
+
+        pluginOffers.delete(plugin.id);
+    }
+}
+
+/** Turn down every offered plugin for good. Each can still be loaded from the Plugins settings */
+export async function declinePluginOffers(): Promise<void> {
+    for (const id of [...pluginOffers.keys()]) {
+        await declinePlugin(id);
+        pluginOffers.delete(id);
     }
 }
 

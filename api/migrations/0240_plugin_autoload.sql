@@ -1,0 +1,1 @@
+ALTER TABLE "plugin" ADD COLUMN "autoload" boolean DEFAULT false NOT NULL;

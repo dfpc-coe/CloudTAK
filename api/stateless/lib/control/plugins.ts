@@ -51,15 +51,16 @@ export default class PluginControl {
         return plugin;
     }
 
-    async enable(id: string, enabled?: boolean): Promise<PluginRow> {
+    async update(id: string, input: { enabled?: boolean; autoload?: boolean }): Promise<PluginRow> {
         const existing = await this.config.models.Plugin.from(id);
 
-        if (enabled && !existing.sha256) {
+        if (input.enabled && !existing.sha256) {
             throw new Err(400, null, 'A bundle must be uploaded before a Plugin can be enabled');
         }
 
         return await this.config.models.Plugin.commit(existing.id, {
-            enabled,
+            enabled: input.enabled,
+            autoload: input.autoload,
             updated: sql`Now()`,
         });
     }

@@ -72,6 +72,11 @@
                             v-else-if='runningPlugins.has(plugin.id)'
                             class='badge bg-green text-white'
                         >Loaded</span>
+                        <span
+                            v-else-if='plugin.autoload'
+                            class='badge bg-blue text-white'
+                            title='Recommended by your administrator'
+                        >Recommended</span>
                         <div
                             v-if='plugin.version'
                             class='subheader'
@@ -169,7 +174,7 @@ async function toggle() {
     toggleError.value = undefined;
 
     try {
-        if (runningPlugins.has(plugin.id)) await unloadPlugin(plugin.id);
+        if (runningPlugins.has(plugin.id)) await unloadPlugin(plugin.id, { declined: true });
         else await loadPlugin(plugin);
     } catch (err) {
         toggleError.value = err instanceof Error ? err : new Error(String(err));

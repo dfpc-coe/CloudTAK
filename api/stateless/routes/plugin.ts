@@ -63,12 +63,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     await schema.patch('/plugin/:plugin', {
         name: 'Update Plugin',
         group: 'Plugin',
-        description: 'Enable or disable a Plugin',
+        description: 'Enable or disable a Plugin, or change whether clients load it by default',
         params: Type.Object({
             plugin: Type.String({ format: 'uuid' }),
         }),
         body: Type.Object({
             enabled: Type.Optional(Type.Boolean()),
+            autoload: Type.Optional(Type.Boolean({
+                description: 'Clients load the Plugin without the user asking, or offer it where a store requires consent',
+            })),
         }),
         res: PluginResponse,
         security: Auth.security({ admin: true }),
@@ -76,7 +79,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.as_user(config, req);
 
-            res.json(await pluginControl.enable(req.params.plugin, req.body.enabled));
+            res.json(await pluginControl.update(req.params.plugin, req.body));
         } catch (err) {
             Err.respond(err, res);
         }

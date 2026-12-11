@@ -5,7 +5,7 @@ import router from './router.ts'
 import { createPinia } from 'pinia'
 import { useMapStore } from './stores/map.ts';
 import { installCorePlugins } from './plugins/index.ts';
-import { initPluginLoader, installPlugin, setPluginsEnabled, startPlugins } from './plugin-loader.ts';
+import { initPluginLoader, installPlugin, setPluginsEnabled, startPlugins, checkPlugins } from './plugin-loader.ts';
 import { isNativePlatform, supportsServiceWorker } from './utils/capacitor.ts';
 import { initServiceWorker } from './utils/service-worker.ts';
 import { initGlobalErrorReporting, vueErrorHandler } from './lib/reporting/index.ts';
@@ -125,6 +125,11 @@ for (const path in plugins) {
 void startPlugins();
 
 const mapStore = useMapStore(pinia);
-watch(() => mapStore.isMapLoadedFully, (isLoaded) => setPluginsEnabled(isLoaded), { immediate: true });
+watch(() => mapStore.isMapLoadedFully, async (isLoaded) => {
+    await setPluginsEnabled(isLoaded);
+
+    // The check at startup is skipped without a session, the map only loads with one
+    if (isLoaded) void checkPlugins();
+}, { immediate: true });
 
 app.mount('#app');

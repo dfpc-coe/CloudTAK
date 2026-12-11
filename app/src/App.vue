@@ -57,6 +57,8 @@
             />
         </div>
 
+        <PluginOffer />
+
         <Loading
             v-if='!mounted || (appStore.loading && !route.path.includes("configure") && !route.path.includes("login"))'
             :stage='appStore.loadingStage'
@@ -104,6 +106,7 @@ import {
     IconRefresh,
 } from '@tabler/icons-vue';
 import Loading from './components/Loading.vue';
+import PluginOffer from './components/PluginOffer.vue';
 import {
     TablerError
 } from '@tak-ps/vue-tabler';

@@ -635,6 +635,9 @@ export const VideoLeaseResponse = createSelectSchema(schemas.VideoLease, {
 });
 
 export const PluginResponse = createSelectSchema(schemas.Plugin, {
+    autoload: Type.Boolean({
+        description: 'Clients load the Plugin without the user asking, or offer it where a store requires consent',
+    }),
     version: Type.Union([Type.Null(), Type.String()]),
     sha256: Type.Union([Type.Null(), Type.String()]),
     size: Type.Union([Type.Null(), Type.Integer()]),

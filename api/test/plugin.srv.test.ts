@@ -222,6 +222,7 @@ test('POST: api/plugin/bundle - creates plugin', async () => {
         assert.equal(res.body.homepage, 'https://example.com/sample');
         assert.equal(res.body.logo, logo);
         assert.equal(res.body.enabled, false);
+        assert.equal(res.body.autoload, false);
         assert.equal(res.body.cloudtak, '>=14.0.0');
         assert.equal(res.body.version, '1.0.0');
         assert.equal(res.body.sha256, sha256);
@@ -285,6 +286,32 @@ test('PATCH: api/plugin/:plugin - enable', async () => {
 
     assert.equal(res.body.enabled, true);
     assert.equal(res.body.name, 'Sample');
+});
+
+test('PATCH: api/plugin/:plugin - autoload', async () => {
+    const res = await flight.fetch(`/api/plugin/${id}`, {
+        method: 'PATCH',
+        auth: { bearer: flight.token.admin },
+        body: { autoload: true },
+    }, true);
+
+    assert.equal(res.body.autoload, true);
+    assert.equal(res.body.enabled, true);
+
+    const user = await flight.fetch(`/api/plugin/${id}`, {
+        method: 'GET',
+        auth: { bearer: flight.token.user },
+    }, true);
+
+    assert.equal(user.body.autoload, true);
+
+    const denied = await flight.fetch(`/api/plugin/${id}`, {
+        method: 'PATCH',
+        auth: { bearer: flight.token.user },
+        body: { autoload: false },
+    }, false);
+
+    assert.equal(denied.status, 401);
 });
 
 test('GET: api/plugin - enabled visible to users', async () => {

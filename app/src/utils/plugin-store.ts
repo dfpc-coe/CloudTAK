@@ -225,6 +225,7 @@ export async function storePlugin(plugin: Plugin): Promise<void> {
     }
 
     await db.plugin.put({ ...plugin });
+    await db.plugin_declined.delete(plugin.id);
 
     for (const stale of names) {
         if (stale !== name) await files?.removeFile(plugin.id, stale).catch(missing);
@@ -245,6 +246,18 @@ export async function pluginUrl(plugin: Plugin): Promise<string> {
 export async function removePlugin(id: string): Promise<void> {
     await db.plugin.delete(id);
     await store()?.remove(id).catch(missing);
+}
+
+/**
+ * Ids of the plugins the user has turned down or unloaded on this device,
+ * which are never loaded or offered by default again
+ */
+export async function listDeclinedPlugins(): Promise<Set<string>> {
+    return new Set(await db.plugin_declined.toCollection().primaryKeys());
+}
+
+export async function declinePlugin(id: string): Promise<void> {
+    await db.plugin_declined.put({ id });
 }
 
 /**

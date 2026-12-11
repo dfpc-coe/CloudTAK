@@ -7,7 +7,9 @@ const store = vi.hoisted(() => ({
     pluginUrl: vi.fn(),
     listInstalledPlugins: vi.fn(),
     storePlugin: vi.fn(),
-    removePlugin: vi.fn()
+    removePlugin: vi.fn(),
+    listDeclinedPlugins: vi.fn(),
+    declinePlugin: vi.fn()
 }));
 
 const std = vi.hoisted(() => ({
@@ -15,7 +17,7 @@ const std = vi.hoisted(() => ({
     getRuntimeToken: vi.fn()
 }));
 
-const capacitor = vi.hoisted(() => ({ addBackgroundStateListener: vi.fn() }));
+const capacitor = vi.hoisted(() => ({ addBackgroundStateListener: vi.fn(), isNativePlatform: vi.fn() }));
 
 vi.mock('maplibre-gl', () => ({}));
 vi.mock('@tak-ps/vue-tabler', () => ({}));
@@ -77,6 +79,9 @@ describe('plugin loader', () => {
         store.pluginUrl.mockResolvedValue(BUNDLE);
         store.storePlugin.mockResolvedValue(undefined);
         store.removePlugin.mockResolvedValue(undefined);
+        store.listDeclinedPlugins.mockResolvedValue(new Set());
+        store.declinePlugin.mockResolvedValue(undefined);
+        capacitor.isNativePlatform.mockReturnValue(false);
         std.getRuntimeToken.mockResolvedValue('token');
         capacitor.addBackgroundStateListener.mockResolvedValue(() => undefined);
 
@@ -224,6 +229,91 @@ describe('plugin loader', () => {
         await mod.checkPlugins();
 
         expect(std.server.GET).not.toHaveBeenCalled();
+    });
+
+    it('loads a default plugin in a browser without asking', async () => {
+        const mod = await loader(null);
+        serve([manifest({ autoload: true }), manifest({ id: 'other', name: 'Other' })]);
+
+        await mod.checkPlugins();
+
+        expect([...mod.runningPlugins.keys()]).toEqual([manifest().id]);
+        expect(store.storePlugin).toHaveBeenCalledWith(manifest({ autoload: true }));
+        expect(mod.pluginOffers.size).toBe(0);
+    });
+
+    it('does not load a default plugin the user has declined', async () => {
+        const mod = await loader(null);
+        serve([manifest({ autoload: true })]);
+        store.listDeclinedPlugins.mockResolvedValue(new Set([manifest().id]));
+
+        await mod.checkPlugins();
+
+        expect(mod.runningPlugins.size).toBe(0);
+        expect(mod.pluginOffers.size).toBe(0);
+    });
+
+    it('does not load a default plugin this app cannot run', async () => {
+        const mod = await loader(null);
+        serve([manifest({ autoload: true, cloudtak: '>=999.0.0' })]);
+
+        await mod.checkPlugins();
+
+        expect(store.storePlugin).not.toHaveBeenCalled();
+    });
+
+    it('offers a default plugin on a native app and loads it once accepted', async () => {
+        const mod = await loader(null);
+        capacitor.isNativePlatform.mockReturnValue(true);
+        serve([manifest({ autoload: true })]);
+
+        await mod.checkPlugins();
+
+        expect(mod.runningPlugins.size).toBe(0);
+        expect(store.storePlugin).not.toHaveBeenCalled();
+        expect([...mod.pluginOffers.keys()]).toEqual([manifest().id]);
+
+        await mod.acceptPluginOffers();
+
+        expect(mod.runningPlugins.has(manifest().id)).toBe(true);
+        expect(mod.pluginOffers.size).toBe(0);
+        expect(store.declinePlugin).not.toHaveBeenCalled();
+    });
+
+    it('records an offer that is turned down and loads nothing', async () => {
+        const mod = await loader(null);
+        capacitor.isNativePlatform.mockReturnValue(true);
+        serve([manifest({ autoload: true })]);
+
+        await mod.checkPlugins();
+        await mod.declinePluginOffers();
+
+        expect(store.declinePlugin).toHaveBeenCalledWith(manifest().id);
+        expect(mod.pluginOffers.size).toBe(0);
+        expect(mod.runningPlugins.size).toBe(0);
+    });
+
+    it('withdraws an offer the server no longer loads by default', async () => {
+        const mod = await loader(null);
+        capacitor.isNativePlatform.mockReturnValue(true);
+        serve([manifest({ autoload: true })]);
+        await mod.checkPlugins();
+
+        serve([manifest()]);
+        await mod.checkPlugins();
+
+        expect(mod.pluginOffers.size).toBe(0);
+    });
+
+    it('records a plugin the user unloads as declined, but not one the server removes', async () => {
+        const mod = await loader();
+        serve([], 404);
+
+        await mod.checkPlugins();
+        expect(store.declinePlugin).not.toHaveBeenCalled();
+
+        await mod.unloadPlugin(manifest().id, { declined: true });
+        expect(store.declinePlugin).toHaveBeenCalledWith(manifest().id);
     });
 
     it('starts installed plugins from the device without waiting on the server', async () => {

@@ -372,7 +372,8 @@ export type DatabaseType = Dexie & {
     cache: EntityTable<DBCache, 'key'>,
     contact: EntityTable<Contact, 'uid'>,
     taxonomy: EntityTable<DBTaxonomy, 'type'>,
-    plugin: EntityTable<Plugin, 'id'>
+    plugin: EntityTable<Plugin, 'id'>,
+    plugin_declined: EntityTable<{ id: string }, 'id'>
 };
 
 // Dexie's default result cache deep-clones every live query delivery on the
@@ -466,6 +467,10 @@ db.version(8).stores({
 
 db.version(9).stores({
     plugin: 'id',
+});
+
+db.version(10).stores({
+    plugin_declined: 'id',
 });
 
 let reopenPromise: Promise<void> | null = null;
