@@ -110,6 +110,7 @@ export default defineConfig(({ mode }) => {
                 '@tak-ps/cloudtak': path.resolve(import.meta.dirname, './plugin.ts'),
                 '@': path.resolve(import.meta.dirname, './src'),
                 '@cloudtak/api-types': path.resolve(import.meta.dirname, '../api/derived-types.d.ts'),
+                '@cloudtak/tiles-types': path.resolve(import.meta.dirname, '../tasks/pmtiles/derived-types.d.ts'),
             }
         },
         build: {

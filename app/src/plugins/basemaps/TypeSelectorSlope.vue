@@ -71,8 +71,7 @@
 
 <script setup lang='ts'>
 import { ref } from 'vue';
-import { Preferences } from '@capacitor/preferences';
-import { server, std, stdurl } from '../../std.ts';
+import { server, getRuntimeToken, getTiles } from '../../std.ts';
 import BasemapPicker from './BasemapPicker.vue';
 import type { PickableBasemap } from './BasemapPicker.vue';
 import SlopeClasses from './SlopeClasses.vue';
@@ -89,7 +88,7 @@ import {
 } from './slope.ts';
 import type { SlopeSource } from './slope.ts';
 import type { BasemapImported, BasemapErrors, BasemapScope } from './modes.ts';
-import type { BasemapImport, BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from './types.ts';
+import type { BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from './types.ts';
 import {
     TablerInput,
     TablerLoading,
@@ -126,11 +125,16 @@ async function select(dem: PickableBasemap): Promise<void> {
 
         const host = config.data.url;
 
-        const url = stdurl(new URL(slopeTileJSONURL(host, dem.id)));
-        const { value: token } = await Preferences.get({ key: 'token' });
-        if (token) url.searchParams.set('token', token);
+        const tiles = await getTiles();
+        const res = await tiles.GET('/tiles/slope/{:basemapid}', {
+            params: {
+                path: { ':basemapid': dem.id },
+                query: { token: await getRuntimeToken() }
+            }
+        });
+        if (res.error) throw new Error(res.error.message);
 
-        const detail = await std(url) as BasemapImport;
+        const detail = res.data;
 
         const imported = fromImport({ ...detail, name: `${dem.name} Slope` }, props.type);
         imported.editing.url = slopeTileURL(host, dem.id);

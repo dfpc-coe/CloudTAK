@@ -61,13 +61,12 @@
 
 <script setup lang='ts'>
 import { ref, watch, onMounted } from 'vue';
-import { Preferences } from '@capacitor/preferences';
-import { server, std, stdurl } from '../../std.ts';
+import { getRuntimeToken, getTiles } from '../../std.ts';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
 import TypeSelectorSelected from './TypeSelectorSelected.vue';
 import { fromImport } from './modes.ts';
 import type { BasemapImported } from './modes.ts';
-import type { BasemapImport, BasemapSourceType } from './types.ts';
+import type { BasemapSourceType } from './types.ts';
 import {
     TablerNone,
     TablerInput,
@@ -93,7 +92,7 @@ const loading = ref({
 });
 
 const selected = ref<string | null>(null);
-const config = ref<{ url: string }>();
+let tiles: Awaited<ReturnType<typeof getTiles>>;
 
 const paging = ref({
     filter: '',
@@ -111,9 +110,7 @@ watch(paging.value, async () => {
 });
 
 onMounted(async () => {
-    const { data, error } = await server.GET('/api/config/tiles');
-    if (error) throw new Error(String(error));
-    config.value = data;
+    tiles = await getTiles();
     loading.value.config = false;
     await listTiles();
 });
@@ -126,18 +123,18 @@ async function select(tile: { name: string }) {
     selected.value = tile.name;
 
     const name = tile.name.replace(/^public\//, '').replace(/\.pmtiles$/, '');
-    const url = stdurl(new URL(config.value!.url + `/tiles/public/${name}`));
-    const { value: token } = await Preferences.get({ key: 'token' });
-    if (token) url.searchParams.set('token', token);
+    const res = await tiles.GET('/tiles/public/{:name}', {
+        params: {
+            path: { ':name': name },
+            query: { token: await getRuntimeToken() ?? '' }
+        }
+    });
+    if (res.error) throw new Error(res.error.message);
 
-    const detail = await std(url) as Record<string, unknown>;
-    detail.url = url.toString();
-
-    if (Array.isArray(detail.tiles)) {
-        detail.tiles = detail.tiles.map((tile) => stripToken(String(tile)));
-    }
-
-    emit('imported', fromImport(detail as BasemapImport));
+    emit('imported', fromImport({
+        ...res.data,
+        tiles: res.data.tiles.map(stripToken)
+    }));
 }
 
 function stripToken(tile: string): string {
@@ -150,13 +147,11 @@ function stripToken(tile: string): string {
 
 async function listTiles() {
     loading.value.list = true;
-    const url = stdurl(new URL(config.value!.url + '/tiles/public'));
-    const { value: token } = await Preferences.get({ key: 'token' });
-    if (token) url.searchParams.set('token', token);
-    url.searchParams.set('filter', paging.value.filter);
-    url.searchParams.set('limit', String(paging.value.limit));
-    url.searchParams.set('page', String(paging.value.page));
-    list.value = await std(url) as { total: number; items: Array<{ name: string }> };
+    const res = await tiles.GET('/tiles/public', {
+        params: { query: { token: await getRuntimeToken() ?? '' } }
+    });
+    if (res.error) throw new Error(res.error.message);
+    list.value = res.data;
     loading.value.list = false;
 }
 </script>

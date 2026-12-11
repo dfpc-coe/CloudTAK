@@ -1,4 +1,4 @@
-import { server, std } from '../std.ts';
+import { getTiles } from '../std.ts';
 
 const BASEMAP_TILEJSON_URL = /^(?:https?:\/\/[^/]+)?\/api\/basemap\/(\d+)\/tiles\/?$/;
 
@@ -10,11 +10,14 @@ export function basemapIdFromUrl(url: string): number | undefined {
 
 /** Basemap TileJSON from the PMTiles tile server */
 export async function fetchBasemapTileJSON<T>(id: number): Promise<T> {
-    const { data, error } = await server.GET('/api/config/tiles');
-    if (error) throw new Error(error.message || 'Failed to load tile configuration');
-    if (!data?.url) throw new Error('Tile configuration did not include a PMTiles URL');
+    const tiles = await getTiles();
 
-    return await std(`${data.url.replace(/\/$/, '')}/tiles/basemap/${id}/tiles`) as T;
+    const { data, error } = await tiles.GET('/tiles/basemap/{:basemapid}/tiles', {
+        params: { path: { ':basemapid': id } }
+    });
+    if (error) throw new Error(error.message);
+
+    return data as T;
 }
 
 /**
