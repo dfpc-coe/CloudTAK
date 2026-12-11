@@ -24,6 +24,9 @@
 
 ### Pending Release
 
+- :rocket: Remove the legacy `std()` API handler and fully migrate to the strongly typed `server()` calls
+- :rocket: Return human readable network errors instead of parse errors when there is a network call failure that is displayed to the user
+
 ### v14.15.1 - 2026-12-11
 
 - :tada: Each Form Response has its own shareable URL, `/forms/:form/responses/:response`, with a Copy Link button
