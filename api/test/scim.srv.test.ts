@@ -118,6 +118,7 @@ test('POST: api/scim/v2/Users', async () => {
         schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
         id: 'scim.user@example.com',
         userName: 'scim.user@example.com',
+        externalId: 'idp-1234',
         name: { formatted: 'Scim User' },
         displayName: 'Scim User',
         emails: [{ value: 'scim.user@example.com', type: 'work', primary: true }],
@@ -170,6 +171,55 @@ test('GET: api/scim/v2/Users?filter', async () => {
 
     assert.equal(bad.status, 400);
     assert.equal(bad.body.scimType, 'invalidFilter');
+});
+
+test('api/scim/v2/Users - externalId', async () => {
+    const filter = (value: string) => `/api/scim/v2/Users?filter=${encodeURIComponent(`externalId eq "${value}"`)}`;
+
+    const stored = await flight.fetch(filter('idp-1234'), { method: 'GET', auth: { bearer: SCIM_TOKEN } }, true);
+    assert.equal(stored.body.totalResults, 1);
+    assert.equal(stored.body.Resources[0].userName, 'scim.user@example.com');
+
+    // Profiles provisioned before external IDs were stored are found by a username external ID
+    const legacy = await flight.fetch(filter('Admin@example.com'), { method: 'GET', auth: { bearer: SCIM_TOKEN } }, true);
+    assert.equal(legacy.body.totalResults, 1);
+    assert.equal(legacy.body.Resources[0].userName, 'admin@example.com');
+    assert.equal(legacy.body.Resources[0].externalId, undefined);
+
+    const missing = await flight.fetch(filter('idp-0000'), { method: 'GET', auth: { bearer: SCIM_TOKEN } }, true);
+    assert.equal(missing.body.totalResults, 0);
+
+    const duplicate = await flight.fetch('/api/scim/v2/Users', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { userName: 'other.user@example.com', externalId: 'idp-1234' },
+    }, false);
+    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.body.scimType, 'uniqueness');
+
+    const patched = await flight.fetch('/api/scim/v2/Users/admin%40example.com', {
+        method: 'PATCH',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [{ op: 'replace', path: 'externalId', value: 'idp-admin' }],
+        },
+    }, true);
+    assert.equal(patched.body.externalId, 'idp-admin');
+
+    const taken = await flight.fetch('/api/scim/v2/Users/admin%40example.com', {
+        method: 'PATCH',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [{ op: 'replace', path: 'externalId', value: 'idp-1234' }],
+        },
+    }, false);
+    assert.equal(taken.status, 409);
+
+    const profile = await flight.config!.models.Profile.from('admin@example.com');
+    assert.equal(profile.external_id, 'idp-admin');
+    assert.match(profile.uuid, /^[0-9a-f-]{36}$/);
 });
 
 test('GET: api/scim/v2/Users - paging', async () => {

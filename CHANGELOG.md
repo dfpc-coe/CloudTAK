@@ -24,6 +24,7 @@
 
 ### Pending Release
 
+- :bug: Only run `patch-package` on install inside the CloudTAK repo - Plugins that depend on `@tak-ps/cloudtak` failed to `npm ci` with `patch-package: not found`
 - :bug: Fix CSV escaping issues when importing environment data into a layer
 - :rocket: Remove the legacy `std()` API handler and fully migrate to the strongly typed `server()` calls
 - :rocket: Return human readable network errors instead of parse errors when there is a network call failure that is displayed to the user

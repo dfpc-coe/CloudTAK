@@ -26,7 +26,7 @@
         "lint": "eslint --config eslint.config.js ./src/ ./src-cap/ ./public/ ./plugins/",
         "test": "vitest run",
         "coverage": "vitest run --coverage",
-        "postinstall": "patch-package"
+        "postinstall": "node -e \"require('fs').existsSync('patches') && require('child_process').execSync('patch-package', { stdio: 'inherit' })\""
     },
     "repository": {
         "type": "git",

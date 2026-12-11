@@ -59,6 +59,7 @@ export const ScimUser = Type.Object({
     schemas: Type.Array(Type.String()),
     id: Type.String(),
     userName: Type.String(),
+    externalId: Type.Optional(Type.String()),
     name: Type.Object({
         formatted: Type.String(),
     }),
@@ -132,6 +133,7 @@ export const ScimError = Type.Object({
 
 export type ScimUserInput = {
     name?: Static<typeof ScimName>;
+    externalId?: string | null;
     active?: boolean;
 };
 
@@ -240,6 +242,7 @@ export default class ScimControl {
             schemas: [SCIM_USER_SCHEMA],
             id: profile.username,
             userName: profile.username,
+            ...(profile.external_id ? { externalId: profile.external_id } : {}),
             name: {
                 formatted: profile.name || '',
             },
@@ -261,9 +264,9 @@ export default class ScimControl {
 
     /**
      * Parse the subset of the SCIM filter grammar that Identity Providers use for
-     * lookups - a single equality on the username attribute
+     * lookups - a single equality on the username or externalId attribute
      */
-    static parseFilter(filter?: string): string | undefined {
+    static parseFilter(filter?: string): { username?: string; external_id?: string } | undefined {
         if (!filter || !filter.trim()) return undefined;
 
         const match = filter.trim().match(/^(userName|emails(?:\.value)?|externalId|id)\s+eq\s+"((?:[^"\\]|\\.)*)"$/i);
@@ -272,7 +275,11 @@ export default class ScimControl {
             throw new ScimErr(400, 'Only "userName eq \\"value\\"" filters are supported', 'invalidFilter');
         }
 
-        return match[2].replace(/\\(.)/g, '$1').toLowerCase();
+        const value = match[2].replace(/\\(.)/g, '$1');
+
+        if (match[1].toLowerCase() === 'externalid') return { external_id: value };
+
+        return { username: value.toLowerCase() };
     }
 
     async from(id: string): Promise<InferSelectModel<typeof Profile>> {
@@ -292,10 +299,8 @@ export default class ScimControl {
         startIndex: number;
         count: number;
     }): Promise<Static<typeof ScimUserList>> {
-        const username = ScimControl.parseFilter(opts.filter);
-
         const { total, items: profiles } = await this.config.models.Profile.page({
-            username,
+            ...ScimControl.parseFilter(opts.filter),
             limit: opts.count,
             offset: opts.startIndex - 1,
         });
@@ -307,6 +312,12 @@ export default class ScimControl {
             itemsPerPage: profiles.length,
             Resources: profiles.map(profile => this.serialize(profile)),
         };
+    }
+
+    async externalAvailable(externalId: string): Promise<void> {
+        if (await this.config.models.Profile.fromExternal(externalId)) {
+            throw new ScimErr(409, `externalId ${externalId} is already in use`, 'uniqueness');
+        }
     }
 
     async create(body: Static<typeof ScimUserBody>): Promise<InferSelectModel<typeof Profile>> {
@@ -323,10 +334,13 @@ export default class ScimControl {
             throw new ScimErr(409, `User ${username} already exists`, 'uniqueness');
         }
 
+        if (body.externalId) await this.externalAvailable(body.externalId);
+
         // A null auth marks a provisioned user - the certificate is issued on their first login
         const profile = await this.userControl.generate({
             username,
             name: formatName(body.name) ?? 'Unknown',
+            external_id: body.externalId || null,
             auth: null,
             last_login: null,
             disabled: body.active === false,
@@ -345,6 +359,11 @@ export default class ScimControl {
         if (name !== undefined) patch.name = name;
 
         if (input.active !== undefined) patch.disabled = !input.active;
+
+        if (input.externalId !== undefined && (input.externalId || null) !== profile.external_id) {
+            if (input.externalId) await this.externalAvailable(input.externalId);
+            patch.external_id = input.externalId || null;
+        }
 
         if (Object.keys(patch).length) {
             profile = await this.config.models.Profile.commit(profile.username, {
@@ -379,6 +398,8 @@ export default class ScimControl {
                 input.name[field] = value === null || value === undefined ? '' : stringify(value);
             } else if (key === 'name' && value && typeof value === 'object') {
                 input.name = { ...(input.name || {}), ...(value as Static<typeof ScimName>) };
+            } else if (key === 'externalid') {
+                input.externalId = value === null || value === undefined ? null : stringify(value);
             } else if (key === 'username') {
                 if (String(value).trim().toLowerCase() !== id.toLowerCase()) {
                     throw new ScimErr(400, 'userName cannot be changed', 'mutability');

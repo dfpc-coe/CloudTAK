@@ -1,4 +1,7 @@
 import Modeler from '@openaddresses/batch-generic';
+import type { GenericID } from '@openaddresses/batch-generic';
+import type { InferSelectModel } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import Err from '@openaddresses/batch-error';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { sql, eq, or, inArray, asc, desc, count, getTableColumns } from 'drizzle-orm';
@@ -10,11 +13,24 @@ import {
     CoreEntity, CoreForm, CoreFormResponse, Connection, Layer, Data,
 } from '../schema.js';
 
+/** Usernames are case insensitive - every Profile is stored under its lowercase form */
+export function canonicalUsername(username: string): string {
+    return username.trim().toLowerCase();
+}
+
 export default class ProfileModel extends Modeler<typeof Profile> {
     constructor(
         pool: PostgresJsDatabase<Record<string, unknown>>,
     ) {
         super(pool, Profile);
+    }
+
+    async from(id: GenericID): Promise<InferSelectModel<typeof Profile>> {
+        return await super.from(typeof id === 'string' ? canonicalUsername(id) : id);
+    }
+
+    async commit(id: GenericID, values: PgUpdateSetSource<typeof Profile>): Promise<InferSelectModel<typeof Profile>> {
+        return await super.commit(typeof id === 'string' ? canonicalUsername(id) : id, values);
     }
 
     async listUsers(query: {
@@ -54,13 +70,25 @@ export default class ProfileModel extends Modeler<typeof Profile> {
         };
     }
 
-    /** Page through Profiles in username order, optionally restricted to a single username */
+    /**
+     * Page through Profiles in username order, optionally restricted to a single username or external ID
+     *
+     * Profiles provisioned before external IDs were stored are matched by an external ID that is their username
+     */
     async page(query: {
         username?: string;
+        external_id?: string;
         limit: number;
         offset: number;
     }) {
-        const where = query.username ? eq(this.generic.username, query.username) : undefined;
+        let where = query.username ? eq(this.generic.username, query.username) : undefined;
+
+        if (query.external_id) {
+            where = or(
+                eq(this.generic.external_id, query.external_id),
+                eq(this.generic.username, canonicalUsername(query.external_id)),
+            );
+        }
 
         const [{ total }] = await this.pool
             .select({ total: count() })
@@ -76,6 +104,17 @@ export default class ProfileModel extends Modeler<typeof Profile> {
             .offset(query.offset);
 
         return { total, items };
+    }
+
+    /** The Profile an Identity Provider knows by the given external ID */
+    async fromExternal(external_id: string): Promise<InferSelectModel<typeof Profile> | undefined> {
+        const profiles = await this.pool
+            .select()
+            .from(this.generic)
+            .where(eq(this.generic.external_id, external_id))
+            .limit(1);
+
+        return profiles[0];
     }
 
     async eraseVideo(username: string, db: Db = this.pool): Promise<void> {
