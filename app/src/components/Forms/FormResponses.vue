@@ -93,26 +93,36 @@
                             </td>
                             <td>
                                 <div
-                                    v-if='canEdit(item)'
                                     class='btn-list flex-nowrap justify-content-end'
                                     @click.stop
                                 >
                                     <TablerIconButton
-                                        title='Edit Response'
-                                        @click='openEdit(item)'
+                                        title='Open Response'
+                                        @click='openResponse(item)'
                                     >
-                                        <IconPencil
+                                        <IconExternalLink
                                             :size='18'
                                             stroke='1'
                                         />
                                     </TablerIconButton>
-                                    <TablerDelete
-                                        displaytype='icon'
-                                        :size='18'
-                                        label='Delete Response'
-                                        title='Delete Response'
-                                        @delete='deleteResponse(item)'
-                                    />
+                                    <template v-if='canEdit(item)'>
+                                        <TablerIconButton
+                                            title='Edit Response'
+                                            @click='openEdit(item)'
+                                        >
+                                            <IconPencil
+                                                :size='18'
+                                                stroke='1'
+                                            />
+                                        </TablerIconButton>
+                                        <TablerDelete
+                                            displaytype='icon'
+                                            :size='18'
+                                            label='Delete Response'
+                                            title='Delete Response'
+                                            @delete='deleteResponse(item)'
+                                        />
+                                    </template>
                                 </div>
                             </td>
                         </tr>
@@ -156,12 +166,14 @@
 <script setup lang='ts'>
 /**
  * FormResponses - every Response submitted against a single Core Form,
- * expandable into a read-only render of the submitted values. New Responses
+ * expandable into a read-only render of the submitted values and each
+ * linking to its own page. New Responses
  * are submitted standalone, without a Core Event link. A Response's
  * submitter, the Form's author and System Admins can edit or delete it
  */
 
 import { ref, computed, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { server } from '../../std.ts';
 import timeDiff from '../../timediff.ts';
 import type { CoreForm, CoreFormResponse, CoreFormResponseList } from '../../types.ts';
@@ -169,6 +181,7 @@ import FormWizard from '../CloudTAK/util/FormWizard.vue';
 import {
     IconPencil,
     IconChevronUp,
+    IconExternalLink,
     IconChevronDown,
 } from '@tabler/icons-vue';
 import {
@@ -186,6 +199,8 @@ const props = defineProps<{
     form: CoreForm;
     profile: { username?: string; system_admin?: boolean };
 }>();
+
+const router = useRouter();
 
 const loading = ref(true);
 const error = ref<Error | undefined>();
@@ -274,6 +289,13 @@ function toggle(id: string): void {
     }
 }
 
+function openResponse(item: CoreFormResponse): void {
+    router.push({
+        name: 'forms-response',
+        params: { formid: props.form.id, responseid: item.id },
+    });
+}
+
 function openCreate(): void {
     wizard.value = {};
 }
@@ -321,6 +343,6 @@ defineExpose({ loading, refresh, openCreate });
 }
 
 .form-responses .form-responses-actions {
-    width: 90px;
+    width: 130px;
 }
 </style>

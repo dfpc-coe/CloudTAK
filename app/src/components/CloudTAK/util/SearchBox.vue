@@ -19,7 +19,7 @@
                 @keydown='onKeydown'
             />
             <TablerIconButton
-                v-if='props.locationPicker'
+                v-if='props.locationPicker && hasMap'
                 class='location-picker-btn mb-1 d-flex align-items-center justify-content-center flex-shrink-0'
                 :color='pickingLocation ? "var(--tblr-primary)" : undefined'
                 :title='pickingLocation ? "Click on map to select location" : "Select location on map"'
@@ -300,6 +300,10 @@ const props = defineProps({
     overlays: {
         type: Boolean,
         default: false
+    },
+    marker: {
+        type: Boolean,
+        default: true
     }
 });
 
@@ -307,6 +311,7 @@ const mapStore = useMapStore();
 
 const emit = defineEmits<{
     (e: 'select', value: { name: string, coordinates: [number, number] }): void
+    (e: 'text', value: string): void
     (e: 'close'): void
 }>();
 
@@ -314,6 +319,7 @@ const router = useRouter();
 
 const listId = `search-box-${randomUUID()}`;
 const isPanel = computed(() => props.variant === 'panel');
+const hasMap = computed(() => !!mapStore._map);
 
 const filter = ref('');
 const selectedLabel = ref<string | null>(null);
@@ -448,6 +454,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let sequence = 0;
 
 watch(filter, (value) => {
+    emit('text', value);
+
     if (timer) clearTimeout(timer);
 
     if (value === selectedLabel.value) return;
@@ -491,6 +499,8 @@ function remarksSnippet(remarks: string, needle: string): string {
 }
 
 async function searchFeatures(needle: string): Promise<Array<{ cot: COT, detail?: string }>> {
+    if (!mapStore.workerStarted) return [];
+
     const cots = await mapStore.worker.db.search(needle, { mission: true, limit: FEATURE_LIMIT });
 
     return Array.from(cots, (cot) => {
@@ -515,7 +525,7 @@ async function search(value: string): Promise<void> {
 
     loading.value = true;
 
-    const center = mapStore.map.getCenter();
+    const center = hasMap.value ? mapStore.map.getCenter() : undefined;
     let settled = false;
 
     // Local matches are shown as soon as they resolve rather than waiting on the network
@@ -542,8 +552,8 @@ async function search(value: string): Promise<void> {
             query: {
                 query: text,
                 limit: 5,
-                longitude: center.lng,
-                latitude: center.lat
+                longitude: center?.lng,
+                latitude: center?.lat
             }
         }
     }).then((suggest) => {
@@ -608,6 +618,8 @@ function applySelection(name: string, coordinates: [number, number]): void {
 }
 
 async function addMarker(callsign: string, coordinates: [number, number]): Promise<void> {
+    if (!props.marker || !mapStore.workerStarted) return;
+
     const now = new Date().toISOString();
     const id = randomUUID();
 
@@ -652,10 +664,12 @@ async function select(option: Option, opts: { fly?: boolean } = {}): Promise<voi
 async function selectCoordinate(coordinates: [number, number]): Promise<void> {
     const [lon, lat] = coordinates;
 
-    mapStore.map.flyTo({
-        center: coordinates,
-        zoom: 15
-    });
+    if (hasMap.value) {
+        mapStore.map.flyTo({
+            center: coordinates,
+            zoom: 15
+        });
+    }
 
     await addMarker('Search Feature', coordinates);
 
@@ -686,14 +700,14 @@ async function selectOverlay(overlay: DBOverlay): Promise<void> {
 }
 
 async function selectPlace(item: SuggestItem): Promise<void> {
-    const center = mapStore.map.getCenter();
+    const center = hasMap.value ? mapStore.map.getCenter() : undefined;
     const { data, error } = await server.GET('/api/search/forward', {
         params: {
             query: {
                 query: item.text,
                 magicKey: item.magicKey,
-                longitude: center.lng,
-                latitude: center.lat
+                longitude: center?.lng,
+                latitude: center?.lat
             }
         }
     });
@@ -703,18 +717,20 @@ async function selectPlace(item: SuggestItem): Promise<void> {
     const result = (data?.items || [])[0];
     if (!result) return;
 
-    mapStore.map.fitBounds([
-        [result.extent.xmin, result.extent.ymin],
-        [result.extent.xmax, result.extent.ymax],
-    ], {
-        duration: 0,
-        padding: {
-            top: 25,
-            bottom: 25,
-            left: 25,
-            right: 25
-        }
-    });
+    if (hasMap.value) {
+        mapStore.map.fitBounds([
+            [result.extent.xmin, result.extent.ymin],
+            [result.extent.xmax, result.extent.ymax],
+        ], {
+            duration: 0,
+            padding: {
+                top: 25,
+                bottom: 25,
+                left: 25,
+                right: 25
+            }
+        });
+    }
 
     const coordinates: [number, number] = [result.location.x, result.location.y];
 
