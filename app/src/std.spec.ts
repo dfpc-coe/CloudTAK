@@ -14,7 +14,7 @@ describe('httpErrorMessage', () => {
 describe('networkError', () => {
     it('describes a timeout', () => {
         const err = networkError(new DOMException('aborted', 'AbortError'), { timedOut: true, url: 'http://x/api' });
-        expect(err.message).toMatch(/took too long/);
+        expect(err.message).toMatch(/timed out/i);
         expect((err as Error & { body: string }).body).toBe('aborted: http://x/api');
     });
 
@@ -30,6 +30,7 @@ describe('networkError', () => {
         vi.stubGlobal('navigator', { onLine: true });
         const err = networkError(new TypeError('Failed to fetch'));
         expect(err.message).toMatch(/Unable to reach the server/);
+        expect(err).toBeInstanceOf(TypeError);
         expect(err.cause).toBeInstanceOf(TypeError);
     });
 });

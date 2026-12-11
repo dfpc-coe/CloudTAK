@@ -199,19 +199,22 @@ export function httpErrorMessage(status: number): string {
 
 /**
  * Human readable Error for a fetch() that rejected before any response arrived
+ *
+ * Callers classify these by type and wording: an unreachable server stays a
+ * TypeError and a timeout message contains "timed out"
  */
 export function networkError(err: unknown, opts: { timedOut?: boolean, url?: string } = {}): Error {
     if (opts.timedOut) {
-        return describe('The server took too long to respond - check your connection and try again', err, opts.url);
+        return describe(new Error('The request timed out - check your connection and try again', { cause: err }), opts.url);
     }
 
     if (!(err instanceof TypeError)) return err instanceof Error ? err : toError(err);
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return describe('You appear to be offline - check your network connection', err, opts.url);
+        return describe(new TypeError('You appear to be offline - check your network connection', { cause: err }), opts.url);
     }
 
-    return describe('Unable to reach the server - check your network connection', err, opts.url);
+    return describe(new TypeError('Unable to reach the server - check your network connection', { cause: err }), opts.url);
 }
 
 function toError(err: unknown): Error {
@@ -219,9 +222,8 @@ function toError(err: unknown): Error {
     return new Error(String(err));
 }
 
-function describe(message: string, cause: unknown, url?: string): Error {
-    const error = new Error(message, { cause });
-    const detail = toError(cause).message;
+function describe(error: Error, url?: string): Error {
+    const detail = toError(error.cause).message;
     // @ts-expect-error Shown in TablerAlert's "Advanced" dropdown
     error.body = url ? `${detail}: ${url}` : detail;
     return error;
