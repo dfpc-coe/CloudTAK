@@ -113,7 +113,7 @@ export default class ETLEvents {
                     body: {
                         type: OutgoingMessageType.Feature,
                         xml: CoTParser.to_xml(cot),
-                        geojson: await CoTParser.to_geojson(cot),
+                        geojson: await CoTParser.to_geojson(cot, { extensions: true }),
                     },
                 });
             }

@@ -39,7 +39,7 @@ export async function archiveCots(config: ConfigStateless, cots: CoT[], connecti
     try {
         const features = [];
         for (const cot of cots) {
-            const feat = await CoTParser.to_geojson(cot);
+            const feat = await CoTParser.to_geojson(cot, { extensions: true });
 
             coordEach(feat, (coords) => {
                 if (coords.length === 2) coords.push(0);
