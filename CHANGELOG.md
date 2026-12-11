@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.16.0 - 2026-12-11
+
 - :tada: Each Form Response has its own shareable URL, `/forms/:form/responses/:response`, with a Copy Link button
 - :tada: Layer Environment inputs hinted with `'@widget': 'icon'` are edited with the Icon picker, including inside table rows
 
