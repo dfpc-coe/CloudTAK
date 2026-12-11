@@ -65,6 +65,7 @@ function precacheWorkerAssetsPlugin(): Plugin {
 
 export default defineConfig(({ mode }) => {
     return {
+        tsconfig: path.resolve(import.meta.dirname, './tsconfig.json'),
         define: {
             'import.meta.env.HASH': JSON.stringify(Math.random().toString(36).substring(2, 15)),
         },
