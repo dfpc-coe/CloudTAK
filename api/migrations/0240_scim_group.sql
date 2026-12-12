@@ -1,5 +1,5 @@
-DROP TABLE "channel" CASCADE;--> statement-breakpoint
-CREATE TABLE "scim_group" (
+DROP TABLE IF EXISTS "channel" CASCADE;--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "scim_group" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"created" timestamp with time zone DEFAULT Now() NOT NULL,
 	"updated" timestamp with time zone DEFAULT Now() NOT NULL,
@@ -15,14 +15,21 @@ CREATE TABLE "scim_group" (
 	CONSTRAINT "scim_group_external_id_unique" UNIQUE("external_id")
 );
 --> statement-breakpoint
-CREATE TABLE "scim_group_member" (
+ALTER TABLE "scim_group" ADD COLUMN IF NOT EXISTS "provisioned" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "scim_group_member" (
 	"group" uuid NOT NULL,
 	"username" text NOT NULL,
 	CONSTRAINT "scim_group_member_group_username_pk" PRIMARY KEY("group","username")
 );
 --> statement-breakpoint
-ALTER TABLE "scim_group_member" ADD CONSTRAINT "scim_group_member_group_scim_group_id_fk" FOREIGN KEY ("group") REFERENCES "public"."scim_group"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "scim_group_member" ADD CONSTRAINT "scim_group_member_username_profile_username_fk" FOREIGN KEY ("username") REFERENCES "public"."profile"("username") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
-CREATE INDEX "scim_group_name_idx" ON "scim_group" USING btree ("name");--> statement-breakpoint
-CREATE INDEX "scim_group_member_username_idx" ON "scim_group_member" USING btree ("username");--> statement-breakpoint
-CREATE INDEX "scim_group_bitpos_idx" ON "scim_group" USING btree ("bitpos");
+DO $$ BEGIN
+	ALTER TABLE "scim_group_member" ADD CONSTRAINT "scim_group_member_group_scim_group_id_fk" FOREIGN KEY ("group") REFERENCES "public"."scim_group"("id") ON DELETE cascade ON UPDATE no action;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+DO $$ BEGIN
+	ALTER TABLE "scim_group_member" ADD CONSTRAINT "scim_group_member_username_profile_username_fk" FOREIGN KEY ("username") REFERENCES "public"."profile"("username") ON DELETE cascade ON UPDATE cascade;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "scim_group_name_idx" ON "scim_group" USING btree ("name");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "scim_group_member_username_idx" ON "scim_group_member" USING btree ("username");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "scim_group_bitpos_idx" ON "scim_group" USING btree ("bitpos");
