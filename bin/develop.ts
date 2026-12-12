@@ -16,7 +16,7 @@ import process from 'node:process';
  *    npm run dev -- <stack> [options]
  *
  * Options:
- *    --profile <aws-profile>    AWS profile (default: .deploy profile, "coestaging" for *staging* stacks)
+ *    --profile <aws-profile>    AWS profile (default: .deploy profile, "cotak-staging" for *staging* stacks)
  *    --region <aws-region>      AWS region (default: .deploy region, us-east-1 for *staging* stacks)
  *    --api-url <url|stack>      API_URL written to api/.env-<stack> (default: http://localhost:8080)
  *    --pmtiles-url <url|stack>  PMTILES_URL written to api/.env-<stack> (default: http://localhost:5002)
@@ -93,7 +93,7 @@ const region = opts.region
     || deploy.region;
 
 const profile = opts.profile
-    || (staging ? 'coestaging' : undefined)
+    || (staging ? 'cotak-staging' : undefined)
     || deploy.profile;
 
 if (!region) fail(`no region for ${stack}: set .region in .deploy or pass --region`);

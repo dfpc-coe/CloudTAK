@@ -24,10 +24,14 @@
 
 ### Pending Release
 
-- :tada: Add Agency provisioning to SCIM - Groups named `<prefix><Agency ID>` manage Agency membership, toggled with a configurable prefix in Admin Config
-- :tada: Add TAK Server Group provisioning to SCIM - Groups named `<prefix><TAK Server Group>` are stored with their members and addressed by a stable ID, toggled with a configurable prefix in Admin Config
-- :rocket: Replace the `channel` table with `scim_group` - TAK Server Groups are mirrored into it every 5 minutes, or have their bitpos, type & description set on the SCIM provisioned Groups while TAK Server Group provisioning is enabled
-- :rocket: Enabling or disabling SCIM TAK Server Group provisioning, or changing its prefix, immediately syncs the stored Groups - Groups mirrored from the TAK Server and Groups of the Identity Provider are never mixed
+- :tada: Add Agency provisioning to SCIM - the members of a Group named `<prefix><Agency ID>` become the members of that Agency, stored in the new `profile_agency` table. Agency Admin access is not changed. Off by default, the prefix defaults to `agency_`
+- :tada: Add TAK Server Group provisioning to SCIM - a Group named `<prefix><TAK Server Group>` is stored with its members in the new `scim_group` & `scim_group_member` tables and addressed by a stable ID, a `_READ` or `_WRITE` suffix limits it to that direction. Off by default, the prefix defaults to `tak_`
+- :tada: `UI` Add Agency & TAK Server Group provisioning to the SCIM Admin Config, a change that replaces the stored Groups has to be confirmed with a second save
+- :rocket: Replace the `channel` table with `scim_group` - every 5 minutes it mirrors the TAK Server Groups, or while TAK Server Group provisioning is enabled, sets the bitpos, type & description the TAK Server reports on the provisioned Groups of the same name
+- :rocket: Groups mirrored from the TAK Server and Groups of the Identity Provider are never mixed - enabling or disabling TAK Server Group provisioning, or changing its prefix, removes the Groups of the other and syncs immediately
+- :rocket: SCIM Group names, prefixes & the `_READ`/`_WRITE` suffix are case sensitive, matching the TAK Server - member usernames remain case insensitive
+- :rocket: Creating a SCIM Group that already exists returns the existing Group instead of a `409`, concurrent creates of the same Group return a single Group
+- :rocket: `scim::agency::prefix` & `scim::group::prefix` can no longer be saved empty
 
 ### v14.16.0 - 2026-12-11
 
