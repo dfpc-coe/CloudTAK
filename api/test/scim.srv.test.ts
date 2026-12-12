@@ -602,13 +602,13 @@ test('PUT: api/config - enable SCIM Agency provisioning', async () => {
         'scim::agency::prefix': 'Agency-',
     });
 
-    await flight.config!.models.Profile.commit('scim.user@example.com', { agency_admin: [3] });
+    await flight.config!.models.Profile.commit('scim.user@example.com', { agencies: [3], agency_admin: [5] });
 });
 
 const agencyGroupId = Buffer.from('Agency-7', 'utf8').toString('base64url');
 
 async function agencies(username: string): Promise<number[]> {
-    return (await flight.config!.models.Profile.from(username)).agency_admin;
+    return (await flight.config!.models.Profile.from(username)).agencies;
 }
 
 test('POST: api/scim/v2/Groups - Agency Group', async () => {
@@ -637,6 +637,7 @@ test('POST: api/scim/v2/Groups - Agency Group', async () => {
     assert.deepEqual(await agencies('scim.user@example.com'), [3, 7], 'existing Agencies are retained');
     assert.deepEqual(await agencies('scim.json@example.com'), [7]);
     assert.deepEqual(await agencies('admin@example.com'), []);
+    assert.deepEqual((await flight.config!.models.Profile.from('scim.user@example.com')).agency_admin, [5], 'Agency Admin access is not changed');
 });
 
 test('GET: api/scim/v2/Groups - Agency Group members', async () => {
@@ -701,6 +702,7 @@ test('PUT: api/scim/v2/Groups/:id - Agency Group', async () => {
 
     assert.deepEqual(res.body.members.map((m: { value: string }) => m.value), ['scim.user@example.com']);
     assert.deepEqual(await agencies('admin@example.com'), []);
+    assert.deepEqual((await flight.config!.models.Profile.from('scim.user@example.com')).agency_admin, [5], 'Agency Admin access is not changed');
 
     const renamed = await flight.fetch(`/api/scim/v2/Groups/${agencyGroupId}`, {
         method: 'PUT',

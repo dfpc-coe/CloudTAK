@@ -310,6 +310,8 @@ export const Profile = pgTable('profile', {
     updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
     system_admin: boolean().notNull().default(false),
     agency_admin: jsonb().notNull().$type<Array<number>>().default([]),
+    // Agencies the user is a member of - grants no access, unlike agency_admin
+    agencies: jsonb().notNull().$type<Array<number>>().default([]),
     disabled: boolean().notNull().default(false),
 }, () => ({
     username_canonical: check('profile_username_canonical', sql`username = lower(btrim(username))`),

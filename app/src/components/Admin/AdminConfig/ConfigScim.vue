@@ -72,7 +72,7 @@
             <ConfigRow
                 :icon='IconBuilding'
                 title='Enable Agency Provisioning via SCIM Groups'
-                description='A SCIM Group named with the prefix followed by an Agency ID makes its members Agency Admins of that Agency. Groups that do not match are accepted but not stored.'
+                description='A SCIM Group named with the prefix followed by an Agency ID makes its members the members of that Agency. It does not make them Agency Admins. Groups that do not match are accepted but not stored.'
             >
                 <TablerToggle
                     v-model='config["scim::agency::enabled"]'

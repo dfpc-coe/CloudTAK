@@ -1,5 +1,5 @@
 {
-  "id": "707d3a9e-9758-4dff-baea-5103a07f0954",
+  "id": "cb840877-ff60-4b2b-9145-006d1ef8489a",
   "prevId": "4fec6e5c-5f04-4f14-be56-c25f61732772",
   "version": "7",
   "dialect": "postgresql",
@@ -4647,6 +4647,13 @@
         },
         "agency_admin": {
           "name": "agency_admin",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "agencies": {
+          "name": "agencies",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,

@@ -467,7 +467,7 @@ export default class ScimControl {
     /**
      * Stored Groups are addressed by their UUID. Every other Group is addressed by a
      * reversible encoding of its displayName so an Identity Provider can address the
-     * Group on later syncs - Agency Groups persist their membership as Profile.agency_admin
+     * Group on later syncs - Agency Groups persist their membership as Profile.agencies
      */
     static groupId(displayName: string): string {
         return Buffer.from(displayName, 'utf8').toString('base64url');
@@ -558,14 +558,14 @@ export default class ScimControl {
         const profiles = await this.config.models.Profile.pool
             .select({ username: Profile.username })
             .from(Profile)
-            .where(sql`${Profile.agency_admin} @> ${JSON.stringify([agency])}::text::jsonb`)
+            .where(sql`${Profile.agencies} @> ${JSON.stringify([agency])}::text::jsonb`)
             .orderBy(Profile.username);
 
         return profiles.map(profile => profile.username);
     }
 
     /**
-     * Make the Agency Admins of an Agency exactly the given usernames - usernames
+     * Make the members of an Agency exactly the given usernames - usernames
      * without a Profile are ignored
      */
     async setAgencyMembers(agency: number, usernames: string[]): Promise<string[]> {
@@ -585,11 +585,11 @@ export default class ScimControl {
             .where(inArray(Profile.username, changes));
 
         for (const profile of profiles) {
-            const agency_admin = (profile.agency_admin || []).filter(id => id !== agency);
-            if (wanted.has(profile.username)) agency_admin.push(agency);
+            const agencies = (profile.agencies || []).filter(id => id !== agency);
+            if (wanted.has(profile.username)) agencies.push(agency);
 
             await this.config.models.Profile.commit(profile.username, {
-                agency_admin: agency_admin.sort((a, b) => a - b),
+                agencies: agencies.sort((a, b) => a - b),
                 updated: new Date().toISOString(),
             });
         }
@@ -666,7 +666,7 @@ export default class ScimControl {
 
     /**
      * A Group by displayName - stored Groups list their members and Agency Groups
-     * their current Agency Admins
+     * the current members of their Agency
      */
     async groupNamed(
         settings: ScimGroupSettings,
@@ -754,7 +754,7 @@ export default class ScimControl {
 
     /**
      * Write a Group, replacing `previous` when given - an Agency Group's members become
-     * that Agency's Admins, a TAK Server Group is stored with its members and a previous
+     * that Agency's members, a TAK Server Group is stored with its members and a previous
      * Group that no longer maps to the same Agency or TAK Server Group is released
      */
     async groupWrite(
@@ -879,7 +879,7 @@ export default class ScimControl {
     }
 
     /**
-     * Delete a Group - a stored Group is removed and an Agency Group releases its Agency Admins
+     * Delete a Group - a stored Group is removed and an Agency Group releases its Agency members
      */
     async groupDelete(id: string): Promise<void> {
         const settings = await this.groupSettings();

@@ -1,4 +1,5 @@
 DROP TABLE IF EXISTS "channel" CASCADE;--> statement-breakpoint
+ALTER TABLE "profile" ADD COLUMN IF NOT EXISTS "agencies" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "scim_group" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"created" timestamp with time zone DEFAULT Now() NOT NULL,
