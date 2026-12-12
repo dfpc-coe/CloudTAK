@@ -8,7 +8,7 @@ import TAKServerControl from '../../common/control/takserver.js';
  *
  * While an Identity Provider provisions TAK Server Groups over SCIM the Groups
  * are its to create and remove, and the sync only sets what the TAK Server
- * reports for them. Otherwise the table mirrors the TAK Server Groups
+ * reports for them by name. Otherwise the table mirrors the TAK Server Groups
  * @class
  */
 export default class Groups {
@@ -20,10 +20,7 @@ export default class Groups {
      */
     syncing: boolean;
 
-    /**
-     * A sync requested while one is running, which may have read settings
-     * that have since changed - run again once it finishes
-     */
+    /** A sync requested while one is running - run again once it finishes */
     pending: boolean;
 
     syncInterval?: ReturnType<typeof setInterval>;
@@ -78,48 +75,58 @@ export default class Groups {
             return;
         }
 
-        // Re-checked for TypeScript's benefit - configured() cannot narrow class properties
-        const { cert, key } = this.config.server.auth;
-        if (!cert || !key) return;
-
         this.syncing = true;
 
         try {
-            const api = await new TAKServerControl(this.config).withAuth({ cert, key });
-
-            // The same Group is returned once per direction (IN/OUT) - dedupe on bitpos
-            const groups = new Map<number, TakGroup>();
-            for (const group of (await api.Group.list({ useCache: true })).data) {
-                groups.set(group.bitpos, {
-                    bitpos: group.bitpos,
-                    name: group.name,
-                    type: group.type,
-                    description: group.description || '',
-                });
-            }
-
-            // The Admin cert is always a member of at least one Group - treat an
-            // empty response as an anomaly rather than truncating the table
-            if (!groups.size) return;
-
-            const settings = await this.config.models.Setting.typedMany({
-                'scim::enabled': false,
-                'scim::group::enabled': false,
-                'scim::group::prefix': '',
-            });
-
-            if (settings['scim::enabled'] && settings['scim::group::enabled']) {
-                await this.config.models.ScimGroup.augment([...groups.values()]);
-            } else {
-                await this.config.models.ScimGroup.replace(settings['scim::group::prefix'], [...groups.values()]);
-            }
+            await this.#sync();
         } finally {
             this.syncing = false;
+
+            if (this.pending) {
+                this.pending = false;
+
+                this.sync().catch((err) => {
+                    console.error('not ok - failed to sync TAK Server Groups:', err);
+                });
+            }
+        }
+    }
+
+    async #sync(): Promise<void> {
+        const { cert, key } = this.config.server.auth;
+        if (!cert || !key) return;
+
+        const settings = await this.config.models.Setting.typedMany({
+            'scim::enabled': false,
+            'scim::group::enabled': false,
+            'scim::group::prefix': '',
+        });
+
+        const provisioned = settings['scim::enabled'] && settings['scim::group::enabled'];
+
+        await this.config.models.ScimGroup.reset(provisioned, settings['scim::group::prefix']);
+
+        const api = await new TAKServerControl(this.config).withAuth({ cert, key });
+
+        // The name identifies a TAK Server Group, which is returned once per direction (IN/OUT)
+        const groups = new Map<string, TakGroup>();
+        for (const group of (await api.Group.list({ useCache: true })).data) {
+            groups.set(group.name, {
+                bitpos: group.bitpos,
+                name: group.name,
+                type: group.type,
+                description: group.description || '',
+            });
         }
 
-        if (this.pending) {
-            this.pending = false;
-            await this.sync();
+        // The Admin cert is always a member of at least one Group - treat an
+        // empty response as an anomaly rather than truncating the table
+        if (!groups.size) return;
+
+        if (provisioned) {
+            await this.config.models.ScimGroup.augment([...groups.values()]);
+        } else {
+            await this.config.models.ScimGroup.replace(settings['scim::group::prefix'], [...groups.values()]);
         }
     }
 }

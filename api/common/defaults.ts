@@ -35,7 +35,7 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'proxy::enabled': false,
     'scim::enabled': false,
     'scim::agency::enabled': false,
-    'scim::agency::prefix': 'Agency-',
+    'scim::agency::prefix': 'agency_',
     'scim::group::enabled': false,
     'scim::group::prefix': 'tak_',
     'proxy::whitelist': [],

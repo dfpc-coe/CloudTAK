@@ -7,6 +7,7 @@ CREATE TABLE "scim_group" (
 	"external_id" text,
 	"name" text NOT NULL,
 	"direction" text DEFAULT 'BOTH' NOT NULL,
+	"provisioned" boolean DEFAULT false NOT NULL,
 	"bitpos" integer,
 	"type" text DEFAULT '' NOT NULL,
 	"description" text DEFAULT '' NOT NULL,

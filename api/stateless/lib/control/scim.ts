@@ -504,30 +504,17 @@ export default class ScimControl {
     }
 
     /**
-     * Whether an Identity Provider provisions the stored Groups - otherwise they
-     * mirror the TAK Server Groups
+     * Who provisions the stored Groups and under which prefix - the Groups
+     * have to be synced when this changes
      */
-    async groupProvisioning(): Promise<boolean> {
+    async groupState(): Promise<string> {
         const settings = await this.config.models.Setting.typedMany({
             'scim::enabled': false,
             'scim::group::enabled': false,
+            'scim::group::prefix': '',
         });
 
-        return settings['scim::enabled'] && settings['scim::group::enabled'];
-    }
-
-    /**
-     * Clear the stored Groups when who provisions them changed from `previous` -
-     * Groups of an Identity Provider and Groups mirrored from the TAK Server are
-     * never mixed. Returns whether the Groups now have to be synced from the TAK Server
-     */
-    async groupReset(previous: boolean): Promise<boolean> {
-        const provisioning = await this.groupProvisioning();
-        if (provisioning === previous) return false;
-
-        await this.config.models.ScimGroup.clear();
-
-        return !provisioning;
+        return JSON.stringify([settings['scim::enabled'] && settings['scim::group::enabled'], settings['scim::group::prefix']]);
     }
 
     /**
@@ -545,7 +532,8 @@ export default class ScimControl {
 
     /**
      * The TAK Server Group a Group displayName of the form `<prefix><TAK Server Group>` maps
-     * to - a `_READ` or `_WRITE` suffix limits the Group to a single direction
+     * to - a `_READ` or `_WRITE` suffix limits the Group to a single direction, matched
+     * with case as the TAK Server does
      */
     static takGroup(displayName: string, settings?: ScimPrefixSettings): ScimTakGroup | undefined {
         if (!settings || !displayName.startsWith(settings.prefix)) return undefined;
@@ -553,10 +541,10 @@ export default class ScimControl {
         let name = displayName.slice(settings.prefix.length);
         let direction = ScimGroupDirection.BOTH;
 
-        if (/_READ$/i.test(name)) {
+        if (name.endsWith('_READ')) {
             name = name.slice(0, -'_READ'.length);
             direction = ScimGroupDirection.OUT;
-        } else if (/_WRITE$/i.test(name)) {
+        } else if (name.endsWith('_WRITE')) {
             name = name.slice(0, -'_WRITE'.length);
             direction = ScimGroupDirection.IN;
         }
@@ -826,11 +814,7 @@ export default class ScimControl {
             ...(stored?.name === tak.name ? {} : await this.config.models.ScimGroup.takFields(tak.name)),
         };
 
-        const group = stored
-            ? await this.config.models.ScimGroup.commit(stored.id, { ...values, updated: new Date().toISOString() })
-            : await this.config.models.ScimGroup.generate(values);
-
-        await this.config.models.ScimGroup.setMembers(group.id, members);
+        const group = await this.config.models.ScimGroup.store(stored?.id, values, members);
 
         return this.serializeStored(group, await this.storedMembers(group.id));
     }
@@ -850,6 +834,22 @@ export default class ScimControl {
         const settings = await this.groupSettings();
         const previous = await this.groupResolve(id, settings);
         const agency = ScimControl.agencyId(previous.displayName, settings.agency);
+
+        if (
+            previous.stored
+            && agency === undefined
+            && input.displayName === undefined
+            && input.externalId === undefined
+            && !input.members
+            && ScimControl.takGroup(previous.displayName, settings.tak)
+        ) {
+            const group = await this.config.models.ScimGroup.changeMembers(previous.stored.id, {
+                add: input.addMembers || [],
+                remove: input.removeMembers || [],
+            });
+
+            return this.serializeStored(group, await this.storedMembers(group.id));
+        }
 
         let members: string[];
         if (input.members) {

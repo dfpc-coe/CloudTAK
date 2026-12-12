@@ -328,6 +328,8 @@ export const ScimGroup = pgTable('scim_group', {
     // TAK Server Group the SCIM Group maps to
     name: text().notNull(),
     direction: text().$type<ScimGroupDirection>().notNull().default(ScimGroupDirection.BOTH),
+    // Provisioned by an Identity Provider rather than mirrored from the TAK Server
+    provisioned: boolean().notNull().default(false),
     // Synced from the TAK Server - a null bitpos is a Group the TAK Server does not have
     bitpos: integer(),
     type: text().notNull().default(''),

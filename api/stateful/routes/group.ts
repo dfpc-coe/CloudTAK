@@ -8,14 +8,16 @@ export default async function router(schema: Schema, config: ConfigStateful) {
     await schema.post('/group/sync', {
         name: 'Sync Groups',
         group: 'HubGroup',
-        description: 'Sync the TAK Server Groups immediately rather than waiting for the next scheduled sync',
+        description: 'Start a sync of the TAK Server Groups rather than waiting for the next scheduled sync',
         body: Type.Object({}),
         res: StandardResponse,
     }, async (req, res) => {
         try {
-            await config.hub.groupSync();
+            config.hub.groupSync().catch((err) => {
+                console.error('not ok - failed to sync TAK Server Groups:', err);
+            });
 
-            res.json({ status: 200, message: 'Groups Synced' });
+            res.json({ status: 200, message: 'Groups Sync Started' });
         } catch (err) {
             Err.respond(err, res);
         }

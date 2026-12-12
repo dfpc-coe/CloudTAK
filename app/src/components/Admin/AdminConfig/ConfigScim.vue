@@ -153,6 +153,7 @@ const edit = ref<boolean>(false);
 const err = ref<Error | null>(null);
 const confirm = ref<string>('');
 const provisioned = ref<boolean>(false);
+const prefix = ref<string>('');
 
 const config = ref<ScimConfig>({
     'scim::enabled': false,
@@ -199,10 +200,25 @@ async function fetch(): Promise<void> {
             'scim::group::prefix': data['scim::group::prefix'] ?? '',
         };
         provisioned.value = provisioning.value;
+        prefix.value = config.value['scim::group::prefix'];
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));
     }
     loading.value = false;
+}
+
+function groupWarning(): string {
+    if (provisioning.value !== provisioned.value) {
+        return provisioning.value
+            ? 'Enabling TAK Server Group provisioning removes the Groups synced from the TAK Server until the Identity Provider provisions them.'
+            : 'Disabling TAK Server Group provisioning removes every Group and membership the Identity Provider provisioned and replaces them with the Groups of the TAK Server.';
+    }
+
+    if (provisioning.value && config.value['scim::group::prefix'] !== prefix.value) {
+        return 'Changing the TAK Server Group Prefix removes every Group and membership the Identity Provider provisioned under the previous prefix.';
+    }
+
+    return '';
 }
 
 async function save(): Promise<void> {
@@ -221,24 +237,27 @@ async function save(): Promise<void> {
         return;
     }
 
-    if (provisioning.value !== provisioned.value && !confirm.value) {
+    const warning = groupWarning();
+
+    if (warning && !confirm.value) {
         err.value = null;
-        confirm.value = provisioning.value
-            ? 'Enabling TAK Server Group provisioning removes the Groups synced from the TAK Server until the Identity Provider provisions them.'
-            : 'Disabling TAK Server Group provisioning removes every Group and membership the Identity Provider provisioned and replaces them with the Groups of the TAK Server.';
+        confirm.value = warning;
         return;
     }
 
     loading.value = true;
     err.value = null;
     try {
-        const { error } = await server.PUT('/api/config', {
-            body: config.value
-        });
+        const body: Partial<ScimConfig> = { ...config.value };
+        if (!body['scim::agency::prefix']) delete body['scim::agency::prefix'];
+        if (!body['scim::group::prefix']) delete body['scim::group::prefix'];
+
+        const { error } = await server.PUT('/api/config', { body });
         if (error) throw new Error(error.message);
         edit.value = false;
         confirm.value = '';
         provisioned.value = provisioning.value;
+        prefix.value = config.value['scim::group::prefix'];
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));
         console.error('Failed to save SCIM config:', error);

@@ -27,7 +27,7 @@
 - :tada: Add Agency provisioning to SCIM - Groups named `<prefix><Agency ID>` manage Agency Admin membership, toggled with a configurable prefix in Admin Config
 - :tada: Add TAK Server Group provisioning to SCIM - Groups named `<prefix><TAK Server Group>` are stored with their members and addressed by a stable ID, toggled with a configurable prefix in Admin Config
 - :rocket: Replace the `channel` table with `scim_group` - TAK Server Groups are mirrored into it every 5 minutes, or have their bitpos, type & description set on the SCIM provisioned Groups while TAK Server Group provisioning is enabled
-- :rocket: Enabling or disabling SCIM TAK Server Group provisioning clears the stored Groups, disabling it immediately syncs them from the TAK Server
+- :rocket: Enabling or disabling SCIM TAK Server Group provisioning, or changing its prefix, immediately syncs the stored Groups - Groups mirrored from the TAK Server and Groups of the Identity Provider are never mixed
 
 ### v14.16.0 - 2026-12-11
 

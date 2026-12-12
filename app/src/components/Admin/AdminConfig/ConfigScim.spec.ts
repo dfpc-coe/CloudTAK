@@ -74,8 +74,7 @@ describe('Admin/AdminConfig/ConfigScim', () => {
                 'scim::token': 'token',
                 'scim::agency::enabled': true,
                 'scim::agency::prefix': 'Agency-',
-                'scim::group::enabled': false,
-                'scim::group::prefix': ''
+                'scim::group::enabled': false
             }
         });
     });
@@ -126,6 +125,26 @@ describe('Admin/AdminConfig/ConfigScim', () => {
 
         expect(PUT).toHaveBeenCalledTimes(2);
         expect(wrapper.text()).not.toContain('Save again to confirm');
+    });
+
+    it('confirms before saving a changed TAK Server Group prefix', async () => {
+        const wrapper = await mountScim({
+            'scim::enabled': true,
+            'scim::token': 'token',
+            'scim::group::enabled': true,
+            'scim::group::prefix': 'tak_'
+        });
+
+        await action('Edit');
+        await wrapper.findAll('input[type="text"]').at(-1)!.setValue('group_');
+        await action('Save');
+
+        expect(PUT).not.toHaveBeenCalled();
+        expect(wrapper.text()).toContain('Changing the TAK Server Group Prefix removes every Group');
+
+        await action('Save');
+
+        expect(PUT).toHaveBeenCalledTimes(1);
     });
 
     it('requires a prefix when TAK Server Group provisioning is enabled', async () => {

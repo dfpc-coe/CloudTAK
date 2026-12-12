@@ -165,16 +165,38 @@ test('Groups Sync: SCIM provisioned Groups are only augmented', async () => {
         await models.Setting.typedSet('scim::enabled', true);
         await models.Setting.typedSet('scim::group::enabled', true);
 
+        await models.ScimGroup.generate({
+            display_name: 'tak_MESA - SAR',
+            name: 'MESA - SAR',
+        });
+
+        await models.ScimGroup.delete((await stored())[0].id);
+
         const read = await models.ScimGroup.generate({
             display_name: 'tak_MESA - LAW_READ',
             name: 'MESA - LAW',
             direction: ScimGroupDirection.OUT,
+            provisioned: true,
         });
 
         const write = await models.ScimGroup.generate({
             display_name: 'tak_MESA - LAW_WRITE',
             name: 'MESA - LAW',
             direction: ScimGroupDirection.IN,
+            provisioned: true,
+        });
+
+        await models.ScimGroup.generate({
+            display_name: 'tak_MESA - EMS',
+            name: 'MESA - EMS',
+            bitpos: 3,
+            provisioned: true,
+        });
+
+        await models.ScimGroup.generate({
+            display_name: 'old_MESA - LAW',
+            name: 'MESA - LAW',
+            provisioned: true,
         });
 
         mockGroups([
@@ -191,19 +213,18 @@ test('Groups Sync: SCIM provisioned Groups are only augmented', async () => {
             groups.map(group => [group.display_name, group.bitpos]),
             [
                 ['tak_MESA - EMS', null],
-                ['tak_MESA - FIRE', 2],
                 ['tak_MESA - LAW_READ', 4],
                 ['tak_MESA - LAW_WRITE', 4],
             ],
-            'Groups are neither created nor removed, a Group the TAK Server no longer has loses its bitpos',
+            'mirrored Groups and Groups of another prefix are removed, a Group the TAK Server no longer has loses its bitpos',
         );
 
-        assert.equal(groups[2].id, read.id);
-        assert.equal(groups[2].description, 'Mesa County Law');
-        assert.equal(groups[2].direction, 'OUT');
-        assert.equal(groups[2].updated, read.updated, 'TAK Server fields do not modify the SCIM Group');
-        assert.equal(groups[3].id, write.id);
-        assert.equal(groups[3].type, 'SYSTEM');
+        assert.equal(groups[1].id, read.id);
+        assert.equal(groups[1].description, 'Mesa County Law');
+        assert.equal(groups[1].direction, 'OUT');
+        assert.equal(groups[1].updated, read.updated, 'TAK Server fields do not modify the SCIM Group');
+        assert.equal(groups[2].id, write.id);
+        assert.equal(groups[2].type, 'SYSTEM');
     } catch (err) {
         assert.ifError(err);
     }
@@ -225,6 +246,33 @@ test('Groups Sync: Groups mirror the TAK Server once SCIM is disabled', async ()
             (await stored()).map(group => [group.display_name, group.name, group.bitpos]),
             [['tak_MESA - LAW', 'MESA - LAW', 4]],
         );
+    } catch (err) {
+        assert.ifError(err);
+    }
+
+    flight.tak.reset();
+});
+
+test('Groups Sync: A sync requested during a sync runs once it finishes', async () => {
+    try {
+        mockGroups([
+            { name: 'MESA - LAW', direction: 'OUT', type: 'SYSTEM', bitpos: 4, description: 'Mesa County Law' },
+        ]);
+
+        const groups = flight.stateful!.groups;
+
+        const running = groups.sync();
+        await groups.sync();
+
+        assert.equal(groups.pending, true);
+
+        await running;
+
+        assert.equal(groups.pending, false);
+
+        while (groups.syncing) await new Promise(resolve => setTimeout(resolve, 10));
+
+        assert.equal(flight.tak.martiRequests.filter(request => request.includes('/Marti/api/groups/all')).length, 2);
     } catch (err) {
         assert.ifError(err);
     }

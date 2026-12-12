@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
+import ScimControl from '../stateless/lib/control/scim.js';
 import { eq } from 'drizzle-orm';
 import { ProfileSession } from '../common/schema.js';
 
@@ -810,6 +811,45 @@ test('PUT: api/config - unchanged provisioning retains Groups', async () => {
     await models.ScimGroup.clear();
 });
 
+test('POST: api/scim/v2/Groups - concurrent TAK Server Group', async () => {
+    const created = await Promise.all([1, 2, 3].map(() => flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { displayName: 'tak_Race' },
+    }, false)));
+
+    assert.deepEqual(created.map(res => res.status), [201, 201, 201]);
+    assert.equal(new Set(created.map(res => res.body.id)).size, 1, 'the same Group is returned to each request');
+    assert.equal(await flight.config!.models.ScimGroup.count(), 1);
+});
+
+test('PUT: api/config - SCIM TAK Server Group prefix', async () => {
+    const models = flight.config!.models;
+
+    const empty = await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::group::prefix': '' },
+    }, false);
+
+    assert.equal(empty.status, 400);
+    assert.equal(await models.ScimGroup.count(), 1);
+
+    await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::group::prefix': 'group_' },
+    }, true);
+
+    assert.equal(await models.ScimGroup.count(), 0, 'Groups of the previous prefix are removed');
+
+    await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::group::prefix': 'tak_' },
+    }, true);
+});
+
 let takGroupId: string;
 
 test('POST: api/scim/v2/Groups - TAK Server Group', async () => {
@@ -851,7 +891,7 @@ test('POST: api/scim/v2/Groups - TAK Server Group', async () => {
     assert.deepEqual(members(again.body), []);
 
     for (const [displayName, name, direction] of [
-        ['tak_Blue Team_write', 'Blue Team', 'IN'],
+        ['tak_Blue Team_WRITE', 'Blue Team', 'IN'],
         ['tak_Red', 'Red', 'BOTH'],
     ]) {
         const other = await flight.fetch('/api/scim/v2/Groups', {
@@ -864,6 +904,12 @@ test('POST: api/scim/v2/Groups - TAK Server Group', async () => {
         assert.equal(group.name, name);
         assert.equal(group.direction, direction);
     }
+
+    assert.deepEqual(
+        ScimControl.takGroup('tak_Blue Team_read', { prefix: 'tak_' }),
+        { name: 'Blue Team_read', direction: 'BOTH' },
+        'the suffix is case sensitive, as it is on the TAK Server',
+    );
 
     const unstored = await flight.fetch('/api/scim/v2/Groups', {
         method: 'POST',
@@ -894,7 +940,7 @@ test('GET: api/scim/v2/Groups - TAK Server Groups', async () => {
     assert.equal(list.body.totalResults, 3);
     assert.deepEqual(
         list.body.Resources.map((group: { displayName: string }) => group.displayName),
-        ['tak_Blue Team_READ', 'tak_Blue Team_write', 'tak_Red'],
+        ['tak_Blue Team_READ', 'tak_Blue Team_WRITE', 'tak_Red'],
     );
 
     const paged = await flight.fetch('/api/scim/v2/Groups?startIndex=2&count=1', {
@@ -903,7 +949,7 @@ test('GET: api/scim/v2/Groups - TAK Server Groups', async () => {
     }, true);
 
     assert.equal(paged.body.totalResults, 3);
-    assert.deepEqual(paged.body.Resources.map((group: { displayName: string }) => group.displayName), ['tak_Blue Team_write']);
+    assert.deepEqual(paged.body.Resources.map((group: { displayName: string }) => group.displayName), ['tak_Blue Team_WRITE']);
 
     for (const filter of ['externalId eq "idp-group-1"', 'displayName eq "tak_Blue Team_READ"', `id eq "${takGroupId}"`]) {
         const filtered = await flight.fetch(`/api/scim/v2/Groups?filter=${encodeURIComponent(filter)}`, {
@@ -1037,7 +1083,7 @@ test('DELETE: api/scim/v2/Groups/:id - TAK Server Group', async () => {
         auth: { bearer: SCIM_TOKEN },
     }, true);
 
-    assert.deepEqual(list.body.Resources.map((group: { displayName: string }) => group.displayName), ['tak_Blue Team_write']);
+    assert.deepEqual(list.body.Resources.map((group: { displayName: string }) => group.displayName), ['tak_Blue Team_WRITE']);
 });
 
 test('PUT: api/config - disable SCIM TAK Server Group provisioning', async () => {

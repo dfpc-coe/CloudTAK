@@ -54,8 +54,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const updatedKeys = Object.keys(req.body) as (keyof Static<typeof FullConfig>)[];
             const refreshGeofence = updatedKeys.some(key => GeofenceConfigKeys.has(key));
 
-            const provisioning = updatedKeys.some(key => key === 'scim::enabled' || key === 'scim::group::enabled')
-                ? await scimControl.groupProvisioning()
+            const groups = updatedKeys.some(key => key === 'scim::enabled' || key.startsWith('scim::group::'))
+                ? await scimControl.groupState()
                 : undefined;
 
             if (req.body['login::token::expiry'] !== undefined || req.body['login::refresh::expiry'] !== undefined) {
@@ -122,7 +122,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await config.hub.geofenceRefresh();
             }
 
-            if (provisioning !== undefined && await scimControl.groupReset(provisioning)) {
+            if (groups !== undefined && await scimControl.groupState() !== groups) {
                 await config.hub.groupSync().catch((err) => {
                     console.error('not ok - failed to sync TAK Server Groups:', err);
                 });

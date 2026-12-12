@@ -1,5 +1,5 @@
 {
-  "id": "8ff819ef-8719-4815-a27f-cd71958312f9",
+  "id": "707d3a9e-9758-4dff-baea-5103a07f0954",
   "prevId": "4fec6e5c-5f04-4f14-be56-c25f61732772",
   "version": "7",
   "dialect": "postgresql",
@@ -5961,6 +5961,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'BOTH'"
+        },
+        "provisioned": {
+          "name": "provisioned",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "bitpos": {
           "name": "bitpos",
