@@ -58364,6 +58364,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** Format: uuid */
+                            uuid: string;
                             username: string;
                             created: string;
                             updated: string;
@@ -58565,6 +58567,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** Format: uuid */
+                            uuid: string;
                             username: string;
                             created: string;
                             updated: string;
@@ -62397,6 +62401,8 @@ export interface paths {
                         "application/json": {
                             total: number;
                             items: {
+                                /** Format: uuid */
+                                uuid: string;
                                 username: string;
                                 name: string;
                                 created: string;
@@ -62534,6 +62540,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** Format: uuid */
+                            uuid: string;
                             username: string;
                             created: string;
                             updated: string;
@@ -62823,6 +62831,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** Format: uuid */
+                            uuid: string;
                             username: string;
                             created: string;
                             updated: string;
