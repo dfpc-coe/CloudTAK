@@ -28,11 +28,15 @@ test('GET: api/user', async () => {
         }, true);
 
         res.body.items.forEach((i: {
+            uuid?: string;
             last_login: string;
             created: string;
             updated: string;
             certificate?: { subject: string; validFrom: string; validTo: string; channels: boolean };
         }) => {
+            assert.match(i.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+            delete i.uuid;
+
             i.last_login = time;
             i.created = time;
             i.updated = time;
@@ -138,6 +142,9 @@ test('PATCH: api/user/admin@example.com', async () => {
             },
         }, true);
 
+        assert.match(res.body.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        delete res.body.uuid;
+
         res.body.last_login = time;
         res.body.created = time;
         res.body.updated = time;
@@ -200,6 +207,9 @@ test('GET: api/user/admin@example.com', async () => {
                 bearer: flight.token.admin,
             },
         }, true);
+
+        assert.match(res.body.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        delete res.body.uuid;
 
         res.body.last_login = time;
         res.body.created = time;

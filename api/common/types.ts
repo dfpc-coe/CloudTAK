@@ -524,6 +524,7 @@ export const ServerResponse = Type.Object({
 });
 
 export const ProfileListResponse = Type.Object({
+    uuid: Type.String({ format: 'uuid' }),
     username: Type.String(),
     name: Type.String(),
     created: Type.String(),
@@ -599,6 +600,7 @@ export const ProfilePatchBody = Type.Partial(Profile);
 
 export const ProfileResponse = Type.Composite([
     Type.Object({
+        uuid: Type.String({ format: 'uuid' }),
         username: Type.String(),
         created: Type.String(),
         updated: Type.String(),

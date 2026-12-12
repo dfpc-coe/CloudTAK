@@ -158,21 +158,20 @@
                 </div>
 
                 <div
-                    class='col-lg-12 cloudtak-hover py-2 mt-2 cursor-pointer'
+                    class='col-lg-12 cloudtak-hover py-2 mt-2 cursor-pointer d-flex align-items-center'
                     @click='opened.has("certificate") ? opened.delete("certificate") : opened.add("certificate")'
                 >
                     <IconChevronDown v-if='opened.has("certificate")' />
                     <IconChevronRight v-else />
 
                     <span class='mx-2 user-select-none'>TAK Certificate</span>
-                    <CertificateChannelsBadge
-                        class='me-2'
-                        :certificate='user.certificate'
-                    />
-                    <CertificateBadge
-                        :certificate='user.certificate'
-                        expired-label='Expired Certificate'
-                    />
+                    <div class='ms-auto d-flex align-items-center gap-2'>
+                        <CertificateBadge
+                            :certificate='user.certificate'
+                            expired-label='Expired Certificate'
+                        />
+                        <CertificateChannelsBadge :certificate='user.certificate' />
+                    </div>
                 </div>
 
                 <div
