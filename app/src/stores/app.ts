@@ -22,6 +22,7 @@ let refreshFailedAt = 0;
 
 let logoutInflight: Promise<void> | undefined;
 let revokeInflight: Promise<void> | undefined;
+let signedOutUrl = '/login';
 
 function decodeToken(token: string): { expiry: number; lifetime: number } {
     const payload = JSON.parse(atob(token.split('.')[1]));
@@ -101,6 +102,14 @@ export const useAppStore = defineStore('cloudtak-app', {
             await Preferences.set({ key: 'serverUrl', value: serverUrl });
         },
 
+        async setSSO(sso: boolean): Promise<void> {
+            if (sso) {
+                await Preferences.set({ key: 'sso', value: 'true' });
+            } else {
+                await Preferences.remove({ key: 'sso' });
+            }
+        },
+
         async persistSession(opts: { token: string; refresh?: string; username: string; session: string }): Promise<void> {
             await Preferences.set({ key: 'token', value: opts.token });
             await KV.generate('token', opts.token);
@@ -149,6 +158,7 @@ export const useAppStore = defineStore('cloudtak-app', {
                     Preferences.remove({ key: 'token' }),
                     Preferences.remove({ key: 'refresh' }),
                     Preferences.remove({ key: 'sessionId' }),
+                    Preferences.remove({ key: 'sso' }),
                     KV.delete('token'),
                     KV.delete('sessionId')
                 ]), BOOT_LOCAL_TIMEOUT_MS, 'Session cleanup');
@@ -319,7 +329,7 @@ export const useAppStore = defineStore('cloudtak-app', {
             } catch (err) {
                 console.warn('Session wipe did not complete', err);
             } finally {
-                window.location.href = '/login';
+                window.location.href = signedOutUrl;
             }
         },
 
@@ -351,6 +361,11 @@ export const useAppStore = defineStore('cloudtak-app', {
                 }
             } catch (err) {
                 console.warn('Session revoke did not complete', err);
+            }
+
+            if (!isBundledPlatform()) {
+                const { value: sso } = await Preferences.get({ key: 'sso' });
+                if (sso === 'true') signedOutUrl = '/api/logout';
             }
 
             await this.sessionRevoked();
