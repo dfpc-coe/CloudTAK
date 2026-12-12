@@ -1674,6 +1674,13 @@
       "when": 1797025313178,
       "tag": "0239_profile_username_canonical",
       "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1797086512473,
+      "tag": "0240_scim_group",
+      "breakpoints": true
     }
   ]
 }

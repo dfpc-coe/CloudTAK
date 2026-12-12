@@ -1,6 +1,7 @@
 import { Type, Static } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import ProfileControl, { DefaultUnits } from '../lib/control/profile.js';
+import ScimControl from '../lib/control/scim.js';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
@@ -11,6 +12,7 @@ import process from 'node:process';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const profileControl = new ProfileControl(config);
+    const scimControl = new ScimControl(config);
 
     await schema.get('/config', {
         security: Auth.security({ optional: true }),
@@ -51,6 +53,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const updatedKeys = Object.keys(req.body) as (keyof Static<typeof FullConfig>)[];
             const refreshGeofence = updatedKeys.some(key => GeofenceConfigKeys.has(key));
+
+            const groups = updatedKeys.some(key => key === 'scim::enabled' || key.startsWith('scim::group::'))
+                ? await scimControl.groupState()
+                : undefined;
 
             if (req.body['login::token::expiry'] !== undefined || req.body['login::refresh::expiry'] !== undefined) {
                 const expiry = await config.models.Setting.typedMany({
@@ -114,6 +120,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (refreshGeofence) {
                 await config.hub.geofenceRefresh();
+            }
+
+            if (groups !== undefined && await scimControl.groupState() !== groups) {
+                await config.hub.groupSync().catch((err) => {
+                    console.error('not ok - failed to sync TAK Server Groups:', err);
+                });
             }
 
             res.json(final);

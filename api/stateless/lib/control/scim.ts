@@ -6,7 +6,8 @@ import type { TSchema } from '@sinclair/typebox';
 import type { InferSelectModel } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import type Config from '../../../common/config.js';
-import { Profile } from '../../../common/schema.js';
+import { Profile, ScimGroup } from '../../../common/schema.js';
+import { ScimGroupDirection } from '../../../common/enums.js';
 import UserControl from './user.js';
 import { stringify } from '../../../common/stringify.js';
 
@@ -115,6 +116,27 @@ export const ScimGroupList = Type.Object({
     itemsPerPage: Type.Integer(),
     Resources: Type.Array(ScimGroupResource),
 });
+
+export type ScimPrefixSettings = {
+    prefix: string;
+};
+
+export type ScimGroupSettings = {
+    agency?: ScimPrefixSettings;
+    tak?: ScimPrefixSettings;
+};
+
+export type ScimTakGroup = {
+    name: string;
+    direction: ScimGroupDirection;
+};
+
+export type ScimGroupRef = {
+    displayName: string;
+    stored?: InferSelectModel<typeof ScimGroup>;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ScimGroupInput = {
     displayName?: string;
@@ -442,8 +464,9 @@ export default class ScimControl {
     }
 
     /**
-     * Groups are accepted but not stored - the id is a reversible encoding of the
-     * displayName so an Identity Provider can address the Group on later syncs
+     * Stored Groups are addressed by their UUID. Every other Group is addressed by a
+     * reversible encoding of its displayName so an Identity Provider can address the
+     * Group on later syncs - Agency Groups persist their membership as ProfileAgency
      */
     static groupId(displayName: string): string {
         return Buffer.from(displayName, 'utf8').toString('base64url');
@@ -461,12 +484,96 @@ export default class ScimControl {
         return displayName;
     }
 
+    /**
+     * Agency & TAK Server Group settings - each is undefined when its provisioning is disabled
+     */
+    async groupSettings(): Promise<ScimGroupSettings> {
+        const settings = await this.config.models.Setting.typedMany({
+            'scim::enabled': false,
+            'scim::agency::enabled': false,
+            'scim::agency::prefix': '',
+            'scim::group::enabled': false,
+            'scim::group::prefix': '',
+        });
+
+        return {
+            agency: settings['scim::agency::enabled'] ? { prefix: settings['scim::agency::prefix'] } : undefined,
+            tak: settings['scim::enabled'] && settings['scim::group::enabled'] ? { prefix: settings['scim::group::prefix'] } : undefined,
+        };
+    }
+
+    /**
+     * Who provisions the stored Groups and under which prefix - the Groups
+     * have to be synced when this changes
+     */
+    async groupState(): Promise<string> {
+        const settings = await this.config.models.Setting.typedMany({
+            'scim::enabled': false,
+            'scim::group::enabled': false,
+            'scim::group::prefix': '',
+        });
+
+        return JSON.stringify([settings['scim::enabled'] && settings['scim::group::enabled'], settings['scim::group::prefix']]);
+    }
+
+    /**
+     * The Agency a Group displayName of the form `<prefix><Agency ID>` maps to
+     */
+    static agencyId(displayName: string, settings?: ScimPrefixSettings): number | undefined {
+        if (!settings || !displayName.startsWith(settings.prefix)) return undefined;
+
+        const suffix = displayName.slice(settings.prefix.length);
+        if (!/^[1-9]\d*$/.test(suffix)) return undefined;
+
+        const id = Number(suffix);
+        return Number.isSafeInteger(id) ? id : undefined;
+    }
+
+    /**
+     * The TAK Server Group a Group displayName of the form `<prefix><TAK Server Group>` maps
+     * to - a `_READ` or `_WRITE` suffix limits the Group to a single direction, matched
+     * with case as the TAK Server does
+     */
+    static takGroup(displayName: string, settings?: ScimPrefixSettings): ScimTakGroup | undefined {
+        if (!settings || !displayName.startsWith(settings.prefix)) return undefined;
+
+        let name = displayName.slice(settings.prefix.length);
+        let direction = ScimGroupDirection.BOTH;
+
+        if (name.endsWith('_READ')) {
+            name = name.slice(0, -'_READ'.length);
+            direction = ScimGroupDirection.OUT;
+        } else if (name.endsWith('_WRITE')) {
+            name = name.slice(0, -'_WRITE'.length);
+            direction = ScimGroupDirection.IN;
+        }
+
+        name = name.trim();
+
+        return name ? { name, direction } : undefined;
+    }
+
+    async agencyMembers(agency: number): Promise<string[]> {
+        return await this.config.models.Profile.agencyMembers(agency);
+    }
+
+    /**
+     * Make the members of an Agency exactly the given usernames - usernames
+     * without a Profile are ignored
+     */
+    async setAgencyMembers(agency: number, usernames: string[]): Promise<string[]> {
+        await this.config.models.Profile.setAgencyMembers(agency, usernames);
+
+        return await this.agencyMembers(agency);
+    }
+
     serializeGroup(group: {
         displayName: string;
         externalId?: string | null;
         members?: string[];
+        stored?: InferSelectModel<typeof ScimGroup>;
     }): Static<typeof ScimGroupResource> {
-        const id = ScimControl.groupId(group.displayName);
+        const id = group.stored ? group.stored.id : ScimControl.groupId(group.displayName);
         const now = new Date().toISOString();
 
         return {
@@ -477,11 +584,73 @@ export default class ScimControl {
             members: (group.members || []).map(value => ({ value, display: value })),
             meta: {
                 resourceType: 'Group',
-                created: now,
-                lastModified: now,
+                created: group.stored ? group.stored.created : now,
+                lastModified: group.stored ? group.stored.updated : now,
                 location: this.groupLocation(id),
             },
         };
+    }
+
+    serializeStored(
+        stored: InferSelectModel<typeof ScimGroup>,
+        members: string[],
+    ): Static<typeof ScimGroupResource> {
+        return this.serializeGroup({
+            displayName: stored.display_name,
+            externalId: stored.external_id,
+            members,
+            stored,
+        });
+    }
+
+    async storedMembers(id: string): Promise<string[]> {
+        return (await this.config.models.ScimGroup.members([id])).get(id) || [];
+    }
+
+    /**
+     * The displayName a Group ID addresses, along with the stored Group of that name -
+     * Groups are only stored while TAK Server Group provisioning is enabled
+     */
+    async groupResolve(id: string, settings: ScimGroupSettings): Promise<ScimGroupRef> {
+        if (UUID.test(id)) {
+            const stored = settings.tak ? await this.config.models.ScimGroup.fromId(id.toLowerCase()) : undefined;
+            if (!stored) throw new ScimErr(404, `Group ${id} not found`);
+
+            return { displayName: stored.display_name, stored };
+        }
+
+        const displayName = ScimControl.groupName(id);
+
+        return {
+            displayName,
+            stored: settings.tak ? await this.config.models.ScimGroup.fromDisplayName(displayName) : undefined,
+        };
+    }
+
+    async group(id: string): Promise<Static<typeof ScimGroupResource>> {
+        const settings = await this.groupSettings();
+        const ref = await this.groupResolve(id, settings);
+
+        return await this.groupNamed(settings, ref.displayName, ref.stored);
+    }
+
+    /**
+     * A Group by displayName - stored Groups list their members and Agency Groups
+     * the current members of their Agency
+     */
+    async groupNamed(
+        settings: ScimGroupSettings,
+        displayName: string,
+        stored?: InferSelectModel<typeof ScimGroup>,
+    ): Promise<Static<typeof ScimGroupResource>> {
+        if (stored) return this.serializeStored(stored, await this.storedMembers(stored.id));
+
+        const agency = ScimControl.agencyId(displayName, settings.agency);
+
+        return this.serializeGroup({
+            displayName,
+            members: agency === undefined ? [] : await this.agencyMembers(agency),
+        });
     }
 
     static parseGroupFilter(filter?: string): { attribute: 'displayName' | 'externalId' | 'id'; value: string } | undefined {
@@ -498,20 +667,45 @@ export default class ScimControl {
         return { attribute, value: match[2].replace(/\\(.)/g, '$1') };
     }
 
-    groupList(opts: {
+    async groupList(opts: {
         filter?: string;
         startIndex: number;
         count: number;
-    }): Static<typeof ScimGroupList> {
+    }): Promise<Static<typeof ScimGroupList>> {
         const filter = ScimControl.parseGroupFilter(opts.filter);
+        const settings = await this.groupSettings();
+
+        if (!filter) {
+            const { total, items } = settings.tak
+                ? await this.config.models.ScimGroup.page({ limit: opts.count, offset: opts.startIndex - 1 })
+                : { total: 0, items: [] };
+
+            const members = await this.config.models.ScimGroup.members(items.map(item => item.id));
+
+            return {
+                schemas: [SCIM_LIST_SCHEMA],
+                totalResults: Number(total),
+                startIndex: opts.startIndex,
+                itemsPerPage: items.length,
+                Resources: items.map(item => this.serializeStored(item, members.get(item.id) || [])),
+            };
+        }
 
         const groups: Static<typeof ScimGroupResource>[] = [];
 
-        if (filter && filter.attribute === 'displayName' && filter.value.trim()) {
-            groups.push(this.serializeGroup({ displayName: filter.value.trim() }));
-        } else if (filter && filter.attribute === 'id') {
+        if (filter.attribute === 'externalId') {
+            const stored = settings.tak ? await this.config.models.ScimGroup.fromExternal(filter.value) : undefined;
+            if (stored) groups.push(await this.groupNamed(settings, stored.display_name, stored));
+        } else if (filter.attribute === 'displayName') {
+            const displayName = filter.value.trim();
+
+            if (displayName) {
+                const stored = settings.tak ? await this.config.models.ScimGroup.fromDisplayName(displayName) : undefined;
+                groups.push(await this.groupNamed(settings, displayName, stored));
+            }
+        } else {
             try {
-                groups.push(this.serializeGroup({ displayName: ScimControl.groupName(filter.value) }));
+                groups.push(await this.group(filter.value));
             } catch (err) {
                 if (!isPublicError(err) || Number(err.status) !== 404) throw err;
             }
@@ -528,26 +722,115 @@ export default class ScimControl {
         };
     }
 
-    groupCreate(body: Static<typeof ScimGroupBody>): Static<typeof ScimGroupResource> {
-        const displayName = body.displayName.trim();
+    /**
+     * Write a Group, replacing `previous` when given - an Agency Group's members become
+     * that Agency's members, a TAK Server Group is stored with its members and a previous
+     * Group that no longer maps to the same Agency or TAK Server Group is released
+     */
+    async groupWrite(
+        settings: ScimGroupSettings,
+        previous: ScimGroupRef | undefined,
+        next: {
+            displayName: string;
+            externalId?: string | null;
+            members: string[];
+        },
+    ): Promise<Static<typeof ScimGroupResource>> {
+        const displayName = next.displayName.trim();
         if (!displayName) throw new ScimErr(400, 'displayName cannot be empty', 'invalidValue');
 
-        return this.serializeGroup({
-            displayName,
+        const before = previous ? ScimControl.agencyId(previous.displayName, settings.agency) : undefined;
+        const agency = ScimControl.agencyId(displayName, settings.agency);
+        const tak = agency === undefined ? ScimControl.takGroup(displayName, settings.tak) : undefined;
+
+        const existing = tak ? await this.config.models.ScimGroup.fromDisplayName(displayName) : undefined;
+
+        if (previous?.stored && existing && existing.id !== previous.stored.id) {
+            throw new ScimErr(409, `Group ${displayName} already exists`, 'uniqueness');
+        }
+
+        const stored = previous?.stored || existing;
+
+        const external_id = next.externalId === undefined ? (stored?.external_id ?? null) : (next.externalId || null);
+
+        if (tak && external_id && external_id !== stored?.external_id) {
+            const other = await this.config.models.ScimGroup.fromExternal(external_id);
+
+            if (other && other.id !== stored?.id) {
+                throw new ScimErr(409, `externalId ${external_id} is already in use`, 'uniqueness');
+            }
+        }
+
+        let members = next.members;
+
+        if (before !== undefined && before !== agency) await this.setAgencyMembers(before, []);
+        if (agency !== undefined) members = await this.setAgencyMembers(agency, members);
+
+        if (!tak) {
+            if (stored) await this.config.models.ScimGroup.delete(stored.id);
+
+            return this.serializeGroup({
+                displayName,
+                externalId: next.externalId,
+                members,
+            });
+        }
+
+        const values = {
+            display_name: displayName,
+            external_id,
+            name: tak.name,
+            direction: tak.direction,
+            ...(stored?.name === tak.name ? {} : await this.config.models.ScimGroup.takFields(tak.name)),
+        };
+
+        const group = await this.config.models.ScimGroup.store(stored?.id, values, members);
+
+        return this.serializeStored(group, await this.storedMembers(group.id));
+    }
+
+    async groupCreate(body: Static<typeof ScimGroupBody>, previousId?: string): Promise<Static<typeof ScimGroupResource>> {
+        const settings = await this.groupSettings();
+        const previous = previousId === undefined ? undefined : await this.groupResolve(previousId, settings);
+
+        return await this.groupWrite(settings, previous, {
+            displayName: body.displayName,
             externalId: body.externalId,
             members: memberValues(body.members || []),
         });
     }
 
-    groupUpdate(id: string, input: ScimGroupInput): Static<typeof ScimGroupResource> {
-        let displayName = ScimControl.groupName(id);
+    async groupUpdate(id: string, input: ScimGroupInput): Promise<Static<typeof ScimGroupResource>> {
+        const settings = await this.groupSettings();
+        const previous = await this.groupResolve(id, settings);
+        const agency = ScimControl.agencyId(previous.displayName, settings.agency);
 
-        if (input.displayName !== undefined) {
-            displayName = input.displayName.trim();
-            if (!displayName) throw new ScimErr(400, 'displayName cannot be empty', 'invalidValue');
+        if (
+            previous.stored
+            && agency === undefined
+            && input.displayName === undefined
+            && input.externalId === undefined
+            && !input.members
+            && ScimControl.takGroup(previous.displayName, settings.tak)
+        ) {
+            const group = await this.config.models.ScimGroup.changeMembers(previous.stored.id, {
+                add: input.addMembers || [],
+                remove: input.removeMembers || [],
+            });
+
+            return this.serializeStored(group, await this.storedMembers(group.id));
         }
 
-        let members = input.members ? [...input.members] : [];
+        let members: string[];
+        if (input.members) {
+            members = [...input.members];
+        } else if (previous.stored) {
+            members = await this.storedMembers(previous.stored.id);
+        } else if (agency !== undefined) {
+            members = await this.agencyMembers(agency);
+        } else {
+            members = [];
+        }
 
         if (input.addMembers) {
             members = Array.from(new Set([...members, ...input.addMembers]));
@@ -558,11 +841,25 @@ export default class ScimControl {
             members = members.filter(member => !remove.has(member));
         }
 
-        return this.serializeGroup({
-            displayName,
+        return await this.groupWrite(settings, previous, {
+            displayName: input.displayName === undefined ? previous.displayName : input.displayName,
             externalId: input.externalId,
             members,
         });
+    }
+
+    /**
+     * Delete a Group - a stored Group is removed and an Agency Group releases its Agency members
+     */
+    async groupDelete(id: string): Promise<void> {
+        const settings = await this.groupSettings();
+        const previous = await this.groupResolve(id, settings);
+
+        if (previous.stored) await this.config.models.ScimGroup.delete(previous.stored.id);
+
+        const agency = ScimControl.agencyId(previous.displayName, settings.agency);
+
+        if (agency !== undefined) await this.setAgencyMembers(agency, []);
     }
 
     /**

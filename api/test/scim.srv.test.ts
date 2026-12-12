@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
+import ScimControl from '../stateless/lib/control/scim.js';
 import { eq } from 'drizzle-orm';
-import { ProfileSession } from '../common/schema.js';
+import { ProfileSession, ProfileAgency } from '../common/schema.js';
 
 const flight = new Flight();
 
@@ -584,6 +585,547 @@ test('PATCH: api/scim/v2/Users/:id - application/scim+json', async () => {
 
     assert.equal(res.status, 200);
     assert.equal(res.body.active, false);
+});
+
+test('PUT: api/config - enable SCIM Agency provisioning', async () => {
+    const res = await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: {
+            'scim::agency::enabled': true,
+            'scim::agency::prefix': 'Agency-',
+        },
+    }, true);
+
+    assert.deepEqual(res.body, {
+        'scim::agency::enabled': true,
+        'scim::agency::prefix': 'Agency-',
+    });
+
+    await flight.config!.models.Profile.setAgencyMembers(3, ['scim.user@example.com']);
+    await flight.config!.models.Profile.commit('scim.user@example.com', { agency_admin: [5] });
+});
+
+const agencyGroupId = Buffer.from('Agency-7', 'utf8').toString('base64url');
+
+async function agencies(username: string): Promise<number[]> {
+    const members = await flight.config!.models.Profile.pool.select()
+        .from(ProfileAgency)
+        .where(eq(ProfileAgency.username, username))
+        .orderBy(ProfileAgency.agency);
+
+    return members.map(member => member.agency);
+}
+
+test('POST: api/scim/v2/Groups - Agency Group', async () => {
+    const res = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+            displayName: 'Agency-7',
+            members: [
+                { value: 'SCIM.User@example.com' },
+                { value: 'scim.json@example.com' },
+                { value: 'missing@example.com' },
+            ],
+        },
+    }, true);
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.id, agencyGroupId);
+    assert.deepEqual(
+        res.body.members.map((m: { value: string }) => m.value),
+        ['scim.json@example.com', 'scim.user@example.com'],
+        'members without a Profile are ignored',
+    );
+
+    assert.deepEqual(await agencies('scim.user@example.com'), [3, 7], 'existing Agencies are retained');
+    assert.deepEqual(await agencies('scim.json@example.com'), [7]);
+    assert.deepEqual(await agencies('admin@example.com'), []);
+    assert.deepEqual((await flight.config!.models.Profile.from('scim.user@example.com')).agency_admin, [5], 'Agency Admin access is not changed');
+});
+
+test('GET: api/scim/v2/Groups - Agency Group members', async () => {
+    const res = await flight.fetch(`/api/scim/v2/Groups/${agencyGroupId}`, {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.deepEqual(res.body.members.map((m: { value: string }) => m.value), ['scim.json@example.com', 'scim.user@example.com']);
+
+    const filtered = await flight.fetch(`/api/scim/v2/Groups?filter=${encodeURIComponent('displayName eq "Agency-7"')}`, {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.equal(filtered.body.totalResults, 1);
+    assert.deepEqual(filtered.body.Resources[0].members.map((m: { value: string }) => m.value), ['scim.json@example.com', 'scim.user@example.com']);
+
+    for (const displayName of ['Agency-Seven', '7', 'agency-7', 'Agency-07']) {
+        const other = await flight.fetch(`/api/scim/v2/Groups?filter=${encodeURIComponent(`displayName eq "${displayName}"`)}`, {
+            method: 'GET',
+            auth: { bearer: SCIM_TOKEN },
+        }, true);
+
+        assert.deepEqual(other.body.Resources[0].members, [], `"${displayName}" is not an Agency Group`);
+    }
+});
+
+test('PATCH: api/scim/v2/Groups/:id - Agency Group', async () => {
+    const res = await flight.fetch(`/api/scim/v2/Groups/${agencyGroupId}`, {
+        method: 'PATCH',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [{
+                op: 'add',
+                path: 'members',
+                value: [{ value: 'admin@example.com' }],
+            }, {
+                op: 'remove',
+                path: 'members[value eq "scim.json@example.com"]',
+            }],
+        },
+    }, true);
+
+    assert.deepEqual(res.body.members.map((m: { value: string }) => m.value), ['admin@example.com', 'scim.user@example.com']);
+
+    assert.deepEqual(await agencies('admin@example.com'), [7]);
+    assert.deepEqual(await agencies('scim.json@example.com'), []);
+    assert.deepEqual(await agencies('scim.user@example.com'), [3, 7]);
+});
+
+test('PUT: api/scim/v2/Groups/:id - Agency Group', async () => {
+    const res = await flight.fetch(`/api/scim/v2/Groups/${agencyGroupId}`, {
+        method: 'PUT',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            displayName: 'Agency-7',
+            members: [{ value: 'scim.user@example.com' }],
+        },
+    }, true);
+
+    assert.deepEqual(res.body.members.map((m: { value: string }) => m.value), ['scim.user@example.com']);
+    assert.deepEqual(await agencies('admin@example.com'), []);
+    assert.deepEqual((await flight.config!.models.Profile.from('scim.user@example.com')).agency_admin, [5], 'Agency Admin access is not changed');
+
+    const renamed = await flight.fetch(`/api/scim/v2/Groups/${agencyGroupId}`, {
+        method: 'PUT',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            displayName: 'Agency-8',
+            members: [{ value: 'scim.user@example.com' }],
+        },
+    }, true);
+
+    assert.equal(renamed.body.id, Buffer.from('Agency-8', 'utf8').toString('base64url'));
+    assert.deepEqual(renamed.body.members.map((m: { value: string }) => m.value), ['scim.user@example.com']);
+    assert.deepEqual(await agencies('scim.user@example.com'), [3, 8], 'a renamed Agency Group releases the previous Agency');
+});
+
+test('DELETE: api/scim/v2/Groups/:id - Agency Group', async () => {
+    const res = await flight.fetch(`/api/scim/v2/Groups/${Buffer.from('Agency-8', 'utf8').toString('base64url')}`, {
+        method: 'DELETE',
+        auth: { bearer: SCIM_TOKEN },
+    }, { json: false });
+
+    assert.equal(res.status, 204);
+    assert.deepEqual(await agencies('scim.user@example.com'), [3]);
+});
+
+test('POST: api/scim/v2/Groups - Agency provisioning disabled', async () => {
+    await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::agency::enabled': false },
+    }, true);
+
+    const res = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            displayName: 'Agency-7',
+            members: [{ value: 'scim.user@example.com' }, { value: 'missing@example.com' }],
+        },
+    }, true);
+
+    assert.equal(res.status, 201);
+    assert.deepEqual(res.body.members.map((m: { value: string }) => m.value), ['scim.user@example.com', 'missing@example.com'], 'Group is not stored');
+    assert.deepEqual(await agencies('scim.user@example.com'), [3]);
+});
+
+test('PUT: api/config - enable SCIM TAK Server Group provisioning', async () => {
+    const models = flight.config!.models;
+
+    await models.ScimGroup.replace('tak_', [{ bitpos: 9, name: 'Synced', type: 'SYSTEM', description: 'Synced from TAK' }]);
+
+    const hidden = await flight.fetch(`/api/scim/v2/Groups?filter=${encodeURIComponent('displayName eq "tak_Synced"')}`, {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.equal(hidden.body.Resources[0].id, Buffer.from('tak_Synced', 'utf8').toString('base64url'), 'Groups synced from the TAK Server are not SCIM Groups');
+
+    const res = await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: {
+            'scim::group::enabled': true,
+            'scim::group::prefix': 'tak_',
+        },
+    }, true);
+
+    assert.deepEqual(res.body, {
+        'scim::group::enabled': true,
+        'scim::group::prefix': 'tak_',
+    });
+
+    assert.equal(await models.ScimGroup.count(), 0, 'Groups synced from the TAK Server are cleared');
+});
+
+const members = (body: { members: Array<{ value: string }> }): string[] => body.members.map(m => m.value);
+
+test('PUT: api/config - unchanged provisioning retains Groups', async () => {
+    const models = flight.config!.models;
+
+    const group = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { displayName: 'tak_Synced' },
+    }, true);
+
+    await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: {
+            'scim::enabled': true,
+            'scim::group::enabled': true,
+        },
+    }, true);
+
+    assert.equal((await models.ScimGroup.from(group.body.id)).bitpos, null);
+
+    await models.ScimGroup.augment([{ bitpos: 9, name: 'Synced', type: 'SYSTEM', description: 'Synced from TAK' }]);
+
+    const read = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { displayName: 'tak_Synced_READ' },
+    }, true);
+
+    assert.equal((await models.ScimGroup.from(read.body.id)).bitpos, 9, 'a new Group takes the bitpos of its TAK Server Group');
+
+    await models.ScimGroup.clear();
+});
+
+test('POST: api/scim/v2/Groups - concurrent TAK Server Group', async () => {
+    const created = await Promise.all([1, 2, 3].map(() => flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { displayName: 'tak_Race' },
+    }, false)));
+
+    assert.deepEqual(created.map(res => res.status), [201, 201, 201]);
+    assert.equal(new Set(created.map(res => res.body.id)).size, 1, 'the same Group is returned to each request');
+    assert.equal(await flight.config!.models.ScimGroup.count(), 1);
+});
+
+test('PUT: api/config - SCIM TAK Server Group prefix', async () => {
+    const models = flight.config!.models;
+
+    const empty = await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::group::prefix': '' },
+    }, false);
+
+    assert.equal(empty.status, 400);
+    assert.equal(await models.ScimGroup.count(), 1);
+
+    await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::group::prefix': 'group_' },
+    }, true);
+
+    assert.equal(await models.ScimGroup.count(), 0, 'Groups of the previous prefix are removed');
+
+    await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::group::prefix': 'tak_' },
+    }, true);
+});
+
+let takGroupId: string;
+
+test('POST: api/scim/v2/Groups - TAK Server Group', async () => {
+    const res = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+            displayName: 'tak_Blue Team_READ',
+            externalId: 'idp-group-1',
+            members: [
+                { value: 'SCIM.User@example.com' },
+                { value: 'missing@example.com' },
+            ],
+        },
+    }, true);
+
+    assert.equal(res.status, 201);
+    assert.match(res.body.id, /^[0-9a-f-]{36}$/);
+    assert.equal(res.body.displayName, 'tak_Blue Team_READ');
+    assert.equal(res.body.externalId, 'idp-group-1');
+    assert.ok(res.body.meta.location.endsWith(`/api/scim/v2/Groups/${res.body.id}`));
+    assert.deepEqual(members(res.body), ['scim.user@example.com'], 'members without a Profile are ignored');
+
+    takGroupId = res.body.id;
+
+    const stored = await flight.config!.models.ScimGroup.from(takGroupId);
+    assert.equal(stored.name, 'Blue Team');
+    assert.equal(stored.direction, 'OUT');
+
+    const again = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { displayName: 'tak_Blue Team_READ' },
+    }, true);
+
+    assert.equal(again.body.id, takGroupId, 'an existing Group is adopted');
+    assert.equal(again.body.externalId, 'idp-group-1');
+    assert.deepEqual(members(again.body), []);
+
+    for (const [displayName, name, direction] of [
+        ['tak_Blue Team_WRITE', 'Blue Team', 'IN'],
+        ['tak_Red', 'Red', 'BOTH'],
+    ]) {
+        const other = await flight.fetch('/api/scim/v2/Groups', {
+            method: 'POST',
+            auth: { bearer: SCIM_TOKEN },
+            body: { displayName },
+        }, true);
+
+        const group = await flight.config!.models.ScimGroup.from(other.body.id);
+        assert.equal(group.name, name);
+        assert.equal(group.direction, direction);
+    }
+
+    assert.deepEqual(
+        ScimControl.takGroup('tak_Blue Team_read', { prefix: 'tak_' }),
+        { name: 'Blue Team_read', direction: 'BOTH' },
+        'the suffix is case sensitive, as it is on the TAK Server',
+    );
+
+    const unstored = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { displayName: 'TAK_Green' },
+    }, true);
+
+    assert.equal(unstored.body.id, Buffer.from('TAK_Green', 'utf8').toString('base64url'), 'the prefix is case sensitive');
+});
+
+test('POST: api/scim/v2/Groups - TAK Server Group externalId conflict', async () => {
+    const res = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'POST',
+        auth: { bearer: SCIM_TOKEN },
+        body: { displayName: 'tak_Red', externalId: 'idp-group-1' },
+    }, false);
+
+    assert.equal(res.status, 409);
+    assert.equal(res.body.scimType, 'uniqueness');
+});
+
+test('GET: api/scim/v2/Groups - TAK Server Groups', async () => {
+    const list = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.equal(list.body.totalResults, 3);
+    assert.deepEqual(
+        list.body.Resources.map((group: { displayName: string }) => group.displayName),
+        ['tak_Blue Team_READ', 'tak_Blue Team_WRITE', 'tak_Red'],
+    );
+
+    const paged = await flight.fetch('/api/scim/v2/Groups?startIndex=2&count=1', {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.equal(paged.body.totalResults, 3);
+    assert.deepEqual(paged.body.Resources.map((group: { displayName: string }) => group.displayName), ['tak_Blue Team_WRITE']);
+
+    for (const filter of ['externalId eq "idp-group-1"', 'displayName eq "tak_Blue Team_READ"', `id eq "${takGroupId}"`]) {
+        const filtered = await flight.fetch(`/api/scim/v2/Groups?filter=${encodeURIComponent(filter)}`, {
+            method: 'GET',
+            auth: { bearer: SCIM_TOKEN },
+        }, true);
+
+        assert.equal(filtered.body.totalResults, 1, filter);
+        assert.equal(filtered.body.Resources[0].id, takGroupId, filter);
+    }
+
+    const missing = await flight.fetch(`/api/scim/v2/Groups?filter=${encodeURIComponent('externalId eq "idp-group-404"')}`, {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.equal(missing.body.totalResults, 0);
+
+    const unknown = await flight.fetch('/api/scim/v2/Groups/00000000-0000-4000-8000-000000000000', {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, false);
+
+    assert.equal(unknown.status, 404);
+});
+
+test('PATCH: api/scim/v2/Groups/:id - TAK Server Group', async () => {
+    const res = await flight.fetch(`/api/scim/v2/Groups/${takGroupId}`, {
+        method: 'PATCH',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+            Operations: [{
+                op: 'add',
+                path: 'members',
+                value: [{ value: 'admin@example.com' }, { value: 'scim.json@example.com' }],
+            }],
+        },
+    }, true);
+
+    assert.deepEqual(members(res.body), ['admin@example.com', 'scim.json@example.com']);
+    assert.equal(res.body.externalId, 'idp-group-1', 'externalId is retained');
+
+    const removed = await flight.fetch(`/api/scim/v2/Groups/${takGroupId}`, {
+        method: 'PATCH',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            Operations: [{
+                op: 'remove',
+                path: 'members[value eq "admin@example.com"]',
+            }, {
+                op: 'replace',
+                path: 'displayName',
+                value: 'tak_Blue Team',
+            }],
+        },
+    }, true);
+
+    assert.equal(removed.body.id, takGroupId, 'a renamed Group keeps its id');
+    assert.equal(removed.body.displayName, 'tak_Blue Team');
+    assert.deepEqual(members(removed.body), ['scim.json@example.com']);
+
+    const stored = await flight.config!.models.ScimGroup.from(takGroupId);
+    assert.equal(stored.name, 'Blue Team');
+    assert.equal(stored.direction, 'BOTH');
+
+    const conflict = await flight.fetch(`/api/scim/v2/Groups/${takGroupId}`, {
+        method: 'PATCH',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            Operations: [{ op: 'replace', path: 'displayName', value: 'tak_Red' }],
+        },
+    }, false);
+
+    assert.equal(conflict.status, 409);
+});
+
+test('PUT: api/scim/v2/Groups/:id - TAK Server Group', async () => {
+    const res = await flight.fetch(`/api/scim/v2/Groups/${takGroupId}`, {
+        method: 'PUT',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            displayName: 'tak_Blue Team',
+            members: [{ value: 'scim.user@example.com' }, { value: 'admin@example.com' }],
+        },
+    }, true);
+
+    assert.equal(res.body.id, takGroupId);
+    assert.deepEqual(members(res.body), ['admin@example.com', 'scim.user@example.com']);
+
+    const get = await flight.fetch(`/api/scim/v2/Groups/${takGroupId}`, {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.deepEqual(members(get.body), ['admin@example.com', 'scim.user@example.com']);
+
+    const renamed = await flight.fetch(`/api/scim/v2/Groups/${takGroupId}`, {
+        method: 'PUT',
+        auth: { bearer: SCIM_TOKEN },
+        body: {
+            displayName: 'Blue Team',
+            members: [{ value: 'scim.user@example.com' }],
+        },
+    }, true);
+
+    assert.equal(renamed.body.id, Buffer.from('Blue Team', 'utf8').toString('base64url'), 'a Group renamed out of the prefix is no longer stored');
+
+    const gone = await flight.fetch(`/api/scim/v2/Groups/${takGroupId}`, {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, false);
+
+    assert.equal(gone.status, 404);
+});
+
+test('DELETE: api/scim/v2/Groups/:id - TAK Server Group', async () => {
+    const red = await flight.config!.models.ScimGroup.fromDisplayName('tak_Red');
+    assert.ok(red);
+
+    const res = await flight.fetch(`/api/scim/v2/Groups/${red.id}`, {
+        method: 'DELETE',
+        auth: { bearer: SCIM_TOKEN },
+    }, { json: false });
+
+    assert.equal(res.status, 204);
+    assert.equal(await flight.config!.models.ScimGroup.fromDisplayName('tak_Red'), undefined);
+
+    const list = await flight.fetch('/api/scim/v2/Groups', {
+        method: 'GET',
+        auth: { bearer: SCIM_TOKEN },
+    }, true);
+
+    assert.deepEqual(list.body.Resources.map((group: { displayName: string }) => group.displayName), ['tak_Blue Team_WRITE']);
+});
+
+test('PUT: api/config - disable SCIM TAK Server Group provisioning', async () => {
+    const models = flight.config!.models;
+
+    flight.tak.mockMarti.unshift(async (request, response) => {
+        if (request.method !== 'GET' || request.url !== '/Marti/api/groups/all?useCache=true') return false;
+
+        response.setHeader('Content-Type', 'application/json');
+        response.write(JSON.stringify({
+            version: '3',
+            type: 'com.bbn.marti.remote.groups.Group',
+            data: [{ name: 'Red', direction: 'OUT', type: 'SYSTEM', bitpos: 4, created: '2025-06-26T16:51:41.028Z', active: true }],
+        }));
+        response.end();
+
+        return true;
+    });
+
+    await flight.fetch('/api/config', {
+        method: 'PUT',
+        auth: { bearer: flight.token.admin },
+        body: { 'scim::group::enabled': false },
+    }, true);
+
+    const list = await models.ScimGroup.list({ limit: 100 });
+
+    assert.deepEqual(
+        list.items.map(group => [group.display_name, group.bitpos]),
+        [['tak_Red', 4]],
+        'Groups of the Identity Provider are replaced by the TAK Server Groups',
+    );
+
+    flight.tak.reset();
 });
 
 flight.landing();
