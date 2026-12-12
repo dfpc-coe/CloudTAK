@@ -24,6 +24,12 @@
 
 ### Pending Release
 
+### v14.17.0 - 2026-12-12
+ 
+- :rocket: Return the Profile `uuid` from the `/api/profile` & `/api/user` routes
+- :rocket: Right align the Certificate & Channels badges in the Admin User view
+- :white_check_mark: Assert the Profile `uuid` in the Profile & User API tests
+- :rocket: Allow editing layer permissions separately from a version bump - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2150
 - :tada: Add Agency provisioning to SCIM - the members of a Group named `<prefix><Agency ID>` become the members of that Agency, stored in the new `profile_agency` table. Agency Admin access is not changed. Off by default, the prefix defaults to `agency_`
 - :tada: Add TAK Server Group provisioning to SCIM - a Group named `<prefix><TAK Server Group>` is stored with its members in the new `scim_group` & `scim_group_member` tables and addressed by a stable ID, a `_READ` or `_WRITE` suffix limits it to that direction. Off by default, the prefix defaults to `tak_`
 - :tada: `UI` Add Agency & TAK Server Group provisioning to the SCIM Admin Config, a change that replaces the stored Groups has to be confirmed with a second save
