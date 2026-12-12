@@ -34,7 +34,7 @@ test('GET: api/user', async () => {
             updated: string;
             certificate?: { subject: string; validFrom: string; validTo: string; channels: boolean };
         }) => {
-            assert.match(i.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+            assert.match(i.uuid ?? '', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
             delete i.uuid;
 
             i.last_login = time;
