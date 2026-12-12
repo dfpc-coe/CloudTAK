@@ -36,6 +36,8 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'scim::enabled': false,
     'scim::agency::enabled': false,
     'scim::agency::prefix': 'Agency-',
+    'scim::group::enabled': false,
+    'scim::group::prefix': 'tak_',
     'proxy::whitelist': [],
     'proxy::max_response_bytes': 1024 * 1024,
     'proxy::timeout_ms': 15_000,

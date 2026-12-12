@@ -184,6 +184,10 @@ export default class RemoteHub implements HubClient {
         await this.#call(`/core/entity/${encodeURIComponent(entity)}`, {});
     }
 
+    async groupSync(): Promise<void> {
+        await this.#call('/group/sync', {});
+    }
+
     async geofenceRefresh(): Promise<void> {
         await this.#call('/geofence/refresh', {});
     }

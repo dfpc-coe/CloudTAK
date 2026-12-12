@@ -19,6 +19,7 @@ import {
     Basemap_Type, Basemap_Format, Basemap_Scheme, VideoLease_SourceType, BasicGeometryType, Basemap_Protocol,
     ChatMessageStatus, ChatroomType, ChatMemberRole, CoreEvent_Priority, CoreEventBoardColumn_Type, CoreEventEffect_Status,
     CoreEntityTimeline_Type, LayerMapping_Destination,
+    ScimGroupDirection,
 } from './enums.js';
 import { bigint, boolean, uuid, numeric, integer, doublePrecision, timestamp, pgTable, serial, varchar, text, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
@@ -259,16 +260,6 @@ export const CoreEventResponse = pgTable('core_entity_response', {
     }),
 }));
 
-/** TAK Server Groups, periodically synced via the Admin Certificate */
-export const Channel = pgTable('channel', {
-    bitpos: integer().primaryKey(),
-    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
-    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
-    name: text().notNull(),
-    type: text().notNull().default(''),
-    description: text().notNull().default(''),
-});
-
 export const PaletteFeature = pgTable('palette_feature', {
     uuid: uuid().primaryKey().default(sql`gen_random_uuid()`),
     created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
@@ -322,6 +313,38 @@ export const Profile = pgTable('profile', {
     disabled: boolean().notNull().default(false),
 }, () => ({
     username_canonical: check('profile_username_canonical', sql`username = lower(btrim(username))`),
+}));
+
+/**
+ * TAK Server Groups - provisioned by an Identity Provider as SCIM Groups, or
+ * synced from the TAK Server via the Admin Certificate while they are not
+ */
+export const ScimGroup = pgTable('scim_group', {
+    id: uuid().primaryKey().default(sql`gen_random_uuid()`),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    display_name: text().notNull().unique(),
+    external_id: text().unique(),
+    // TAK Server Group the SCIM Group maps to
+    name: text().notNull(),
+    direction: text().$type<ScimGroupDirection>().notNull().default(ScimGroupDirection.BOTH),
+    // Synced from the TAK Server - a null bitpos is a Group the TAK Server does not have
+    bitpos: integer(),
+    type: text().notNull().default(''),
+    description: text().notNull().default(''),
+}, (table) => ({
+    name_idx: index('scim_group_name_idx').on(table.name),
+    bitpos_idx: index('scim_group_bitpos_idx').on(table.bitpos),
+}));
+
+export const ScimGroupMember = pgTable('scim_group_member', {
+    group: uuid().notNull().references(() => ScimGroup.id, { onDelete: 'cascade' }),
+    username: text().notNull().references(() => Profile.username, { onDelete: 'cascade', onUpdate: 'cascade' }),
+}, (table) => ({
+    pk: primaryKey({
+        columns: [table.group, table.username],
+    }),
+    username_idx: index('scim_group_member_username_idx').on(table.username),
 }));
 
 export const ProfileSetting = pgTable('profile_settings',

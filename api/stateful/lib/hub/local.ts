@@ -239,6 +239,10 @@ export default class LocalHub implements HubClient {
         await client.config.submitEntities(client.tak, client.api, { entity });
     }
 
+    async groupSync(): Promise<void> {
+        await this.config.groups.sync();
+    }
+
     async geofenceRefresh(): Promise<void> {
         await this.config.geofence.refresh();
     }

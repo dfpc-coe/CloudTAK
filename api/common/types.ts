@@ -1078,6 +1078,8 @@ export const FullConfig = Type.Object({
     'scim::token': Type.String({ description: 'Bearer token an Identity Provider must present to the SCIM API' }),
     'scim::agency::enabled': Type.Boolean({ description: 'Map SCIM Groups named <prefix><Agency ID> onto Agency Admin membership' }),
     'scim::agency::prefix': Type.String({ description: 'displayName prefix that marks a SCIM Group as a CloudTAK Agency' }),
+    'scim::group::enabled': Type.Boolean({ description: 'Store SCIM Groups named <prefix><TAK Server Group> and their members' }),
+    'scim::group::prefix': Type.String({ description: 'displayName prefix that marks a SCIM Group as a TAK Server Group' }),
     'provider::url': Type.String(),
     'provider::secret': Type.String(),
     'provider::client': Type.String(),

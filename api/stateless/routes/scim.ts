@@ -181,7 +181,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     schemas: ['urn:ietf:params:scim:schemas:core:2.0:Schema'],
                     id: SCIM_GROUP_SCHEMA,
                     name: 'Group',
-                    description: 'CloudTAK Group - Groups named <prefix><Agency ID> manage Agency Admin membership when Agency provisioning is enabled, other Groups are accepted but not stored',
+                    description: 'CloudTAK Group - Groups named <prefix><Agency ID> manage Agency Admin membership when Agency provisioning is enabled, Groups named <prefix><TAK Server Group> are stored with their members when TAK Server Group provisioning is enabled, other Groups are accepted but not stored',
                     attributes: [
                         attribute('displayName', 'string', { required: true, uniqueness: 'server', caseExact: true }),
                         attribute('externalId', 'string'),
@@ -334,7 +334,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         name: 'SCIM List Groups',
         group: 'SCIM',
         security,
-        description: 'List Groups - supports the `displayName eq "value"` and `externalId eq "value"` filters',
+        description: 'List stored Groups - supports the `displayName eq "value"` and `externalId eq "value"` filters',
         query: Type.Object({
             filter: Type.Optional(Type.String()),
             startIndex: Type.Integer({ default: 1, minimum: 1 }),
@@ -361,7 +361,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         name: 'SCIM Create Group',
         group: 'SCIM',
         security,
-        description: 'Create a Group - when Agency provisioning is enabled a Group named <prefix><Agency ID> makes its members Agency Admins, other Groups are not stored and the returned id encodes the displayName so the Group can be addressed on later syncs',
+        description: 'Create a Group - when Agency provisioning is enabled a Group named <prefix><Agency ID> makes its members Agency Admins and when TAK Server Group provisioning is enabled a Group named <prefix><TAK Server Group> is stored with its members. Other Groups are not stored and the returned id encodes the displayName so the Group can be addressed on later syncs',
         body: scimBody(ScimGroupBody),
         res: ScimGroupResource,
     }, async (req, res) => {
@@ -387,7 +387,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await scim.auth(req);
 
-            res.type(SCIM_CONTENT_TYPE).json(await scim.group(ScimControl.groupName(req.params.id)));
+            res.type(SCIM_CONTENT_TYPE).json(await scim.group(req.params.id));
         } catch (err) {
             scimRespond(err, res);
         }
@@ -437,7 +437,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         name: 'SCIM Delete Group',
         group: 'SCIM',
         security,
-        description: 'Delete a Group - an Agency Group releases its Agency Admins',
+        description: 'Delete a Group - a stored Group is removed and an Agency Group releases its Agency Admins',
         params: Type.Object({
             id: Type.String(),
         }),

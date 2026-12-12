@@ -47,7 +47,7 @@ describe('Admin/AdminConfig/ConfigScim', () => {
         });
 
         expect(GET).toHaveBeenCalledWith('/api/config', {
-            params: { query: { keys: 'scim::enabled,scim::token,scim::agency::enabled,scim::agency::prefix' } }
+            params: { query: { keys: 'scim::enabled,scim::token,scim::agency::enabled,scim::agency::prefix,scim::group::enabled,scim::group::prefix' } }
         });
 
         expect(wrapper.text()).toContain('Enable Agency Provisioning via SCIM Groups');
@@ -73,9 +73,74 @@ describe('Admin/AdminConfig/ConfigScim', () => {
                 'scim::enabled': true,
                 'scim::token': 'token',
                 'scim::agency::enabled': true,
-                'scim::agency::prefix': 'Agency-'
+                'scim::agency::prefix': 'Agency-',
+                'scim::group::enabled': false,
+                'scim::group::prefix': ''
             }
         });
+    });
+
+    it('hides the TAK Server Group prefix until TAK Server Group provisioning is enabled', async () => {
+        const disabled = await mountScim({
+            'scim::enabled': true,
+            'scim::token': 'token',
+            'scim::group::enabled': false,
+            'scim::group::prefix': 'tak_'
+        });
+
+        expect(disabled.text()).toContain('Store TAK Server Groups from SCIM Groups');
+        expect(disabled.text()).not.toContain('TAK Server Group Prefix');
+
+        const enabled = await mountScim({
+            'scim::enabled': true,
+            'scim::token': 'token',
+            'scim::group::enabled': true,
+            'scim::group::prefix': 'tak_'
+        });
+
+        expect(enabled.text()).toContain('TAK Server Group Prefix');
+        expect(enabled.text()).toContain('Example Group name: tak_Blue Team_READ');
+    });
+
+    it('confirms before saving a change to who provisions TAK Server Groups', async () => {
+        const wrapper = await mountScim({
+            'scim::enabled': true,
+            'scim::token': 'token',
+            'scim::group::enabled': true,
+            'scim::group::prefix': 'tak_'
+        });
+
+        await action('Edit');
+        await action('Save');
+
+        expect(PUT).toHaveBeenCalledTimes(1);
+
+        await action('Edit');
+        await wrapper.findAll('input[type="checkbox"]')[2].setValue(false);
+        await action('Save');
+
+        expect(PUT).toHaveBeenCalledTimes(1);
+        expect(wrapper.text()).toContain('removes every Group and membership the Identity Provider provisioned');
+
+        await action('Save');
+
+        expect(PUT).toHaveBeenCalledTimes(2);
+        expect(wrapper.text()).not.toContain('Save again to confirm');
+    });
+
+    it('requires a prefix when TAK Server Group provisioning is enabled', async () => {
+        const wrapper = await mountScim({
+            'scim::enabled': true,
+            'scim::token': 'token',
+            'scim::group::enabled': true,
+            'scim::group::prefix': ''
+        });
+
+        await action('Edit');
+        await action('Save');
+
+        expect(PUT).not.toHaveBeenCalled();
+        expect(wrapper.text()).toContain('A TAK Server Group Prefix is required when TAK Server Group provisioning is enabled');
     });
 
     it('requires a prefix when Agency provisioning is enabled', async () => {

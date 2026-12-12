@@ -3520,6 +3520,10 @@ export interface paths {
                             "scim::agency::enabled"?: boolean;
                             /** @description displayName prefix that marks a SCIM Group as a CloudTAK Agency */
                             "scim::agency::prefix"?: string;
+                            /** @description Store SCIM Groups named <prefix><TAK Server Group> and their members */
+                            "scim::group::enabled"?: boolean;
+                            /** @description displayName prefix that marks a SCIM Group as a TAK Server Group */
+                            "scim::group::prefix"?: string;
                             "provider::url"?: string;
                             "provider::secret"?: string;
                             "provider::client"?: string;
@@ -3834,6 +3838,10 @@ export interface paths {
                         "scim::agency::enabled"?: boolean;
                         /** @description displayName prefix that marks a SCIM Group as a CloudTAK Agency */
                         "scim::agency::prefix"?: string;
+                        /** @description Store SCIM Groups named <prefix><TAK Server Group> and their members */
+                        "scim::group::enabled"?: boolean;
+                        /** @description displayName prefix that marks a SCIM Group as a TAK Server Group */
+                        "scim::group::prefix"?: string;
                         "provider::url"?: string;
                         "provider::secret"?: string;
                         "provider::client"?: string;
@@ -4073,6 +4081,10 @@ export interface paths {
                             "scim::agency::enabled"?: boolean;
                             /** @description displayName prefix that marks a SCIM Group as a CloudTAK Agency */
                             "scim::agency::prefix"?: string;
+                            /** @description Store SCIM Groups named <prefix><TAK Server Group> and their members */
+                            "scim::group::enabled"?: boolean;
+                            /** @description displayName prefix that marks a SCIM Group as a TAK Server Group */
+                            "scim::group::prefix"?: string;
                             "provider::url"?: string;
                             "provider::secret"?: string;
                             "provider::client"?: string;
@@ -6334,6 +6346,10 @@ export interface paths {
                                     metadata?: {
                                         [key: string]: unknown;
                                     };
+                                    /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                    extensions?: {
+                                        [key: string]: unknown;
+                                    };
                                     /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                                     archived?: boolean;
                                     /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -6979,6 +6995,10 @@ export interface paths {
                             metadata?: {
                                 [key: string]: unknown;
                             };
+                            /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                            extensions?: {
+                                [key: string]: unknown;
+                            };
                             /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                             archived?: boolean;
                             /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -7543,6 +7563,10 @@ export interface paths {
                                 fill?: string;
                                 "fill-opacity"?: number;
                                 metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
                                     [key: string]: unknown;
                                 };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -8310,6 +8334,10 @@ export interface paths {
                                 fill?: string;
                                 "fill-opacity"?: number;
                                 metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
                                     [key: string]: unknown;
                                 };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -9082,6 +9110,10 @@ export interface paths {
                                 metadata?: {
                                     [key: string]: unknown;
                                 };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
+                                    [key: string]: unknown;
+                                };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                                 archived?: boolean;
                                 /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -9652,6 +9684,10 @@ export interface paths {
                                         fill?: string;
                                         "fill-opacity"?: number;
                                         metadata?: {
+                                            [key: string]: unknown;
+                                        };
+                                        /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                        extensions?: {
                                             [key: string]: unknown;
                                         };
                                         /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -10321,6 +10357,10 @@ export interface paths {
                                 fill?: string;
                                 "fill-opacity"?: number;
                                 metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
                                     [key: string]: unknown;
                                 };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -10999,6 +11039,10 @@ export interface paths {
                                     fill?: string;
                                     "fill-opacity"?: number;
                                     metadata?: {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                    extensions?: {
                                         [key: string]: unknown;
                                     };
                                     /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -17360,6 +17404,10 @@ export interface paths {
                                 metadata?: {
                                     [key: string]: unknown;
                                 };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
+                                    [key: string]: unknown;
+                                };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                                 archived?: boolean;
                                 /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -17939,6 +17987,10 @@ export interface paths {
                                         metadata?: {
                                             [key: string]: unknown;
                                         };
+                                        /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                        extensions?: {
+                                            [key: string]: unknown;
+                                        };
                                         /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                                         archived?: boolean;
                                         /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -18498,6 +18550,10 @@ export interface paths {
                                         fill?: string;
                                         "fill-opacity"?: number;
                                         metadata?: {
+                                            [key: string]: unknown;
+                                        };
+                                        /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                        extensions?: {
                                             [key: string]: unknown;
                                         };
                                         /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -36360,7 +36416,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description Case-Sensitive username, if an email, the client MUST lowercase */
+                        /** @description Case-Insensitive username */
                         username: string;
                         password: string;
                     };
@@ -36787,6 +36843,10 @@ export interface paths {
                                     fill?: string;
                                     "fill-opacity"?: number;
                                     metadata?: {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                    extensions?: {
                                         [key: string]: unknown;
                                     };
                                     /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -37453,6 +37513,10 @@ export interface paths {
                                 fill?: string;
                                 "fill-opacity"?: number;
                                 metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
                                     [key: string]: unknown;
                                 };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -38129,6 +38193,10 @@ export interface paths {
                                     fill?: string;
                                     "fill-opacity"?: number;
                                     metadata?: {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                    extensions?: {
                                         [key: string]: unknown;
                                     };
                                     /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -41672,6 +41740,10 @@ export interface paths {
                                     metadata?: {
                                         [key: string]: unknown;
                                     };
+                                    /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                    extensions?: {
+                                        [key: string]: unknown;
+                                    };
                                     /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                                     archived?: boolean;
                                     /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -42326,6 +42398,10 @@ export interface paths {
                                 fill?: string;
                                 "fill-opacity"?: number;
                                 metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
                                     [key: string]: unknown;
                                 };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -51990,6 +52066,10 @@ export interface paths {
                                     metadata?: {
                                         [key: string]: unknown;
                                     };
+                                    /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                    extensions?: {
+                                        [key: string]: unknown;
+                                    };
                                     /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                                     archived?: boolean;
                                     /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -52645,6 +52725,10 @@ export interface paths {
                             metadata?: {
                                 [key: string]: unknown;
                             };
+                            /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                            extensions?: {
+                                [key: string]: unknown;
+                            };
                             /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
                             archived?: boolean;
                             /** @description Presence of the detail.__forcedelete tag - on a t-x-d-d tasking, instructs the TAK client to remove the linked CoT immediately rather than marking it stale */
@@ -53209,6 +53293,10 @@ export interface paths {
                                 fill?: string;
                                 "fill-opacity"?: number;
                                 metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
                                     [key: string]: unknown;
                                 };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -53973,6 +54061,10 @@ export interface paths {
                                 fill?: string;
                                 "fill-opacity"?: number;
                                 metadata?: {
+                                    [key: string]: unknown;
+                                };
+                                /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                extensions?: {
                                     [key: string]: unknown;
                                 };
                                 /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */
@@ -59240,6 +59332,7 @@ export interface paths {
                                 schemas: string[];
                                 id: string;
                                 userName: string;
+                                externalId?: string;
                                 name: {
                                     formatted: string;
                                 };
@@ -59391,6 +59484,7 @@ export interface paths {
                             schemas: string[];
                             id: string;
                             userName: string;
+                            externalId?: string;
                             name: {
                                 formatted: string;
                             };
@@ -59519,6 +59613,7 @@ export interface paths {
                             schemas: string[];
                             id: string;
                             userName: string;
+                            externalId?: string;
                             name: {
                                 formatted: string;
                             };
@@ -59671,6 +59766,7 @@ export interface paths {
                             schemas: string[];
                             id: string;
                             userName: string;
+                            externalId?: string;
                             name: {
                                 formatted: string;
                             };
@@ -59900,6 +59996,7 @@ export interface paths {
                             schemas: string[];
                             id: string;
                             userName: string;
+                            externalId?: string;
                             name: {
                                 formatted: string;
                             };
@@ -60001,7 +60098,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Groups - supports the `displayName eq "value"` and `externalId eq "value"` filters */
+        /** List stored Groups - supports the `displayName eq "value"` and `externalId eq "value"` filters */
         get: {
             parameters: {
                 query: {
@@ -60122,7 +60219,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Accept a Group - Groups are not stored, the returned id encodes the displayName so the Group can be addressed on later syncs */
+        /** Create a Group - when Agency provisioning is enabled a Group named <prefix><Agency ID> makes its members Agency Admins and when TAK Server Group provisioning is enabled a Group named <prefix><TAK Server Group> is stored with its members. Other Groups are not stored and the returned id encodes the displayName so the Group can be addressed on later syncs */
         post: {
             parameters: {
                 query?: never;
@@ -60505,7 +60602,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Delete a Group */
+        /** Delete a Group - a stored Group is removed and an Agency Group releases its Agency Admins */
         delete: {
             parameters: {
                 query?: never;
@@ -62279,7 +62376,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "name" | "username" | "last_login" | "auth" | "created" | "updated" | "system_admin" | "agency_admin" | "disabled";
+                    sort: "uuid" | "external_id" | "id" | "name" | "username" | "last_login" | "auth" | "created" | "updated" | "system_admin" | "agency_admin" | "disabled";
                     /** @description Filter results by a human readable name field */
                     filter: string;
                     /** @description Only return users that have (true) or have not (false) been deprovisioned */
@@ -66317,6 +66414,10 @@ export interface paths {
                                     fill?: string;
                                     "fill-opacity"?: number;
                                     metadata?: {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description Detail elements that NodeCoT does not model, keyed by element name in xml-js compact form (_attributes, _text & child elements) */
+                                    extensions?: {
                                         [key: string]: unknown;
                                     };
                                     /** @description Presence of the detail.archive tag - instructs the TAK client to locally archive this feature */

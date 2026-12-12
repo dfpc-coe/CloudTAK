@@ -100,6 +100,8 @@ export interface HubClient {
 
     coreEntitySubmit(entity: string): Promise<void>;
 
+    groupSync(): Promise<void>;
+
     geofenceRefresh(): Promise<void>;
 
     geofenceStatus(): Promise<GeofenceStatus>;
