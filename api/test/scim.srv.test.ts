@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import Flight from './flight.js';
 import ScimControl from '../stateless/lib/control/scim.js';
 import { eq } from 'drizzle-orm';
-import { ProfileSession } from '../common/schema.js';
+import { ProfileSession, ProfileAgency } from '../common/schema.js';
 
 const flight = new Flight();
 
@@ -602,13 +602,19 @@ test('PUT: api/config - enable SCIM Agency provisioning', async () => {
         'scim::agency::prefix': 'Agency-',
     });
 
-    await flight.config!.models.Profile.commit('scim.user@example.com', { agencies: [3], agency_admin: [5] });
+    await flight.config!.models.Profile.setAgencyMembers(3, ['scim.user@example.com']);
+    await flight.config!.models.Profile.commit('scim.user@example.com', { agency_admin: [5] });
 });
 
 const agencyGroupId = Buffer.from('Agency-7', 'utf8').toString('base64url');
 
 async function agencies(username: string): Promise<number[]> {
-    return (await flight.config!.models.Profile.from(username)).agencies;
+    const members = await flight.config!.models.Profile.pool.select()
+        .from(ProfileAgency)
+        .where(eq(ProfileAgency.username, username))
+        .orderBy(ProfileAgency.agency);
+
+    return members.map(member => member.agency);
 }
 
 test('POST: api/scim/v2/Groups - Agency Group', async () => {

@@ -1,5 +1,15 @@
 DROP TABLE IF EXISTS "channel" CASCADE;--> statement-breakpoint
-ALTER TABLE "profile" ADD COLUMN IF NOT EXISTS "agencies" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "profile_agency" (
+	"username" text NOT NULL,
+	"agency" integer NOT NULL,
+	CONSTRAINT "profile_agency_username_agency_pk" PRIMARY KEY("username","agency")
+);
+--> statement-breakpoint
+DO $$ BEGIN
+	ALTER TABLE "profile_agency" ADD CONSTRAINT "profile_agency_username_profile_username_fk" FOREIGN KEY ("username") REFERENCES "public"."profile"("username") ON DELETE cascade ON UPDATE cascade;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "profile_agency_agency_idx" ON "profile_agency" USING btree ("agency");--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "scim_group" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"created" timestamp with time zone DEFAULT Now() NOT NULL,

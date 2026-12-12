@@ -1,5 +1,5 @@
 {
-  "id": "cb840877-ff60-4b2b-9145-006d1ef8489a",
+  "id": "2f4d5498-3cc1-42ba-b6f5-66172463eeeb",
   "prevId": "4fec6e5c-5f04-4f14-be56-c25f61732772",
   "version": "7",
   "dialect": "postgresql",
@@ -4652,13 +4652,6 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "agencies": {
-          "name": "agencies",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "disabled": {
           "name": "disabled",
           "type": "boolean",
@@ -4693,6 +4686,69 @@
           "value": "username = lower(btrim(username))"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.profile_agency": {
+      "name": "profile_agency",
+      "schema": "",
+      "columns": {
+        "username": {
+          "name": "username",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agency": {
+          "name": "agency",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "profile_agency_agency_idx": {
+          "name": "profile_agency_agency_idx",
+          "columns": [
+            {
+              "expression": "agency",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "profile_agency_username_profile_username_fk": {
+          "name": "profile_agency_username_profile_username_fk",
+          "tableFrom": "profile_agency",
+          "tableTo": "profile",
+          "columnsFrom": [
+            "username"
+          ],
+          "columnsTo": [
+            "username"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "profile_agency_username_agency_pk": {
+          "name": "profile_agency_username_agency_pk",
+          "columns": [
+            "username",
+            "agency"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.profile_features": {

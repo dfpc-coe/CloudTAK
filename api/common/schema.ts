@@ -310,11 +310,20 @@ export const Profile = pgTable('profile', {
     updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
     system_admin: boolean().notNull().default(false),
     agency_admin: jsonb().notNull().$type<Array<number>>().default([]),
-    // Agencies the user is a member of - grants no access, unlike agency_admin
-    agencies: jsonb().notNull().$type<Array<number>>().default([]),
     disabled: boolean().notNull().default(false),
 }, () => ({
     username_canonical: check('profile_username_canonical', sql`username = lower(btrim(username))`),
+}));
+
+/** Agencies a user is a member of - grants no access, unlike Profile.agency_admin */
+export const ProfileAgency = pgTable('profile_agency', {
+    username: text().notNull().references(() => Profile.username, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    agency: integer().notNull(),
+}, (table) => ({
+    pk: primaryKey({
+        columns: [table.username, table.agency],
+    }),
+    agency_idx: index('profile_agency_agency_idx').on(table.agency),
 }));
 
 /**

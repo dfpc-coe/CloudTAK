@@ -3,7 +3,6 @@ import type { Response } from 'express';
 import type { AnyRequest } from '../../../common/auth.js';
 import { Type, Static } from '@sinclair/typebox';
 import type { TSchema } from '@sinclair/typebox';
-import { inArray, sql } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import type Config from '../../../common/config.js';
@@ -467,7 +466,7 @@ export default class ScimControl {
     /**
      * Stored Groups are addressed by their UUID. Every other Group is addressed by a
      * reversible encoding of its displayName so an Identity Provider can address the
-     * Group on later syncs - Agency Groups persist their membership as Profile.agencies
+     * Group on later syncs - Agency Groups persist their membership as ProfileAgency
      */
     static groupId(displayName: string): string {
         return Buffer.from(displayName, 'utf8').toString('base64url');
@@ -555,13 +554,7 @@ export default class ScimControl {
     }
 
     async agencyMembers(agency: number): Promise<string[]> {
-        const profiles = await this.config.models.Profile.pool
-            .select({ username: Profile.username })
-            .from(Profile)
-            .where(sql`${Profile.agencies} @> ${JSON.stringify([agency])}::text::jsonb`)
-            .orderBy(Profile.username);
-
-        return profiles.map(profile => profile.username);
+        return await this.config.models.Profile.agencyMembers(agency);
     }
 
     /**
@@ -569,30 +562,7 @@ export default class ScimControl {
      * without a Profile are ignored
      */
     async setAgencyMembers(agency: number, usernames: string[]): Promise<string[]> {
-        const wanted = new Set(usernames);
-        const current = new Set(await this.agencyMembers(agency));
-
-        const changes = [
-            ...usernames.filter(username => !current.has(username)),
-            ...Array.from(current).filter(username => !wanted.has(username)),
-        ];
-
-        if (!changes.length) return Array.from(current);
-
-        const profiles = await this.config.models.Profile.pool
-            .select()
-            .from(Profile)
-            .where(inArray(Profile.username, changes));
-
-        for (const profile of profiles) {
-            const agencies = (profile.agencies || []).filter(id => id !== agency);
-            if (wanted.has(profile.username)) agencies.push(agency);
-
-            await this.config.models.Profile.commit(profile.username, {
-                agencies: agencies.sort((a, b) => a - b),
-                updated: new Date().toISOString(),
-            });
-        }
+        await this.config.models.Profile.setAgencyMembers(agency, usernames);
 
         return await this.agencyMembers(agency);
     }
