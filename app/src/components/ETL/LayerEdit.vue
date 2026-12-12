@@ -121,6 +121,26 @@
                                             </div>
                                         </div>
                                     </template>
+                                    <template v-else>
+                                        <div
+                                            v-if='loading.capabilities'
+                                            class='col-12'
+                                        >
+                                            <TablerLoading
+                                                :inline='true'
+                                                desc='Loading Task Permissions'
+                                            />
+                                        </div>
+                                        <div
+                                            v-else-if='capabilities && capabilities.permissions.length'
+                                            class='col-12'
+                                        >
+                                            <LayerPermissions
+                                                v-model='settings.permissions'
+                                                :permissions='capabilities.permissions'
+                                            />
+                                        </div>
+                                    </template>
                                     <div class='col-lg-12 d-flex'>
                                         <div v-if='route.params.layerid'>
                                             <TablerDelete
@@ -166,6 +186,7 @@ import PageFooter from '../PageFooter.vue';
 import NavHeader from '../util/NavHeader.vue';
 import LayerTaskSelect from '../util/LayerTaskSelect.vue';
 import LayerStaticCapabilities from './Layer/LayerStaticCapabilities.vue';
+import LayerPermissions from './Layer/LayerPermissions.vue';
 import {
     TablerBreadCrumb,
     TablerDelete,
@@ -203,6 +224,8 @@ const capabilities = ref<ETLTaskCapabilities | null>(null);
 
 const settings = ref<CapabilitySettings>(defaultCapabilitySettings());
 
+const seeded = ref<string[]>([]);
+
 const layer = ref<LayerForm>({
     name: '',
     description: '',
@@ -220,28 +243,16 @@ watch(() => layer.value.task, async (task) => {
 
     if (!task) return;
 
-    const match = task.match(/^(.+)-v([0-9]+\.[0-9]+\.[0-9]+)$/);
-    if (!match) return;
-
     loading.value.capabilities = true;
 
     try {
-        const res = await server.GET('/api/integration/raw/{:prefix}/version/{:version}', {
-            params: {
-                path: {
-                    ':prefix': match[1],
-                    ':version': match[2]
-                }
-            }
-        });
-
-        if (res.error) throw new Error(res.error.message);
+        const loaded = await fetchCapabilities(task);
 
         // Ignore the response if the user has since selected a different task or version
         if (layer.value.task !== task) return;
 
         // LayerStaticCapabilities seeds the settings from the document's defaults
-        capabilities.value = res.data.capabilities;
+        capabilities.value = loaded;
     } finally {
         loading.value.capabilities = false;
     }
@@ -249,7 +260,7 @@ watch(() => layer.value.task, async (task) => {
 
 onMounted(async () => {
     if (route.params.layerid) {
-        await fetch();
+        await fetchPermissions(await fetch());
     } else {
         loading.value.layer = false;
     }
@@ -272,6 +283,58 @@ async function fetch() {
     if (res.error) throw new Error(res.error.message);
     layer.value = res.data as LayerForm;
     loading.value.layer = false;
+
+    return res.data.permissions;
+}
+
+async function fetchCapabilities(task: string): Promise<ETLTaskCapabilities | null> {
+    const match = task.match(/^(.+)-v([0-9]+\.[0-9]+\.[0-9]+)$/);
+    if (!match) return null;
+
+    const res = await server.GET('/api/integration/raw/{:prefix}/version/{:version}', {
+        params: {
+            path: {
+                ':prefix': match[1],
+                ':version': match[2]
+            }
+        }
+    });
+
+    if (res.error) throw new Error(res.error.message);
+
+    return res.data.capabilities;
+}
+
+async function fetchPermissions(current: string[]) {
+    loading.value.capabilities = true;
+
+    try {
+        capabilities.value = await fetchCapabilities(layer.value.task);
+
+        const granted: Record<string, boolean> = {};
+        for (const permission of capabilities.value?.permissions || []) {
+            granted[permission.resource] = permission.required || current.includes(permission.resource);
+        }
+
+        settings.value.permissions = granted;
+        seeded.value = grantedPermissions();
+    } finally {
+        loading.value.capabilities = false;
+    }
+}
+
+function grantedPermissions(): string[] {
+    return Object.keys(settings.value.permissions)
+        .filter((resource) => settings.value.permissions[resource]);
+}
+
+function permissionsChanged(): boolean {
+    if (!capabilities.value) return false;
+
+    const granted = grantedPermissions();
+
+    return granted.length !== seeded.value.length
+        || granted.some((resource) => !seeded.value.includes(resource));
 }
 
 async function deleteLayer() {
@@ -333,6 +396,7 @@ async function create() {
                     enabled: layer.value.enabled,
                     logging: layer.value.logging,
                     protected: layer.value.protected,
+                    ...(permissionsChanged() ? { permissions: grantedPermissions() } : {}),
                 }
             });
             if (res.error) throw new Error(res.error.message);
@@ -343,9 +407,7 @@ async function create() {
             body.timeout = Number(settings.value.timeout);
 
             if (capabilities.value) {
-                const granted = Object.keys(settings.value.permissions)
-                    .filter((resource) => settings.value.permissions[resource]);
-                body.permissions = granted;
+                body.permissions = grantedPermissions();
 
                 if (settings.value.incoming && capabilities.value.invocations.incoming) {
                     body.incoming = {
