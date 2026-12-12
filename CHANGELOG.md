@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :tada: Add Agency provisioning to SCIM - Groups named `<prefix><Agency ID>` manage Agency Admin membership, toggled with a configurable prefix in Admin Config
+
 ### v14.16.0 - 2026-12-11
 
 > [!WARNING]

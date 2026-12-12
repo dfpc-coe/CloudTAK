@@ -34,6 +34,8 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'display::area': Profile_Area.ACRE,
     'proxy::enabled': false,
     'scim::enabled': false,
+    'scim::agency::enabled': false,
+    'scim::agency::prefix': 'Agency-',
     'proxy::whitelist': [],
     'proxy::max_response_bytes': 1024 * 1024,
     'proxy::timeout_ms': 15_000,
