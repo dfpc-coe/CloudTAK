@@ -96,6 +96,7 @@ test('POST: api/core/event/:event/assignment', async () => {
         assert.deepEqual(res.body, {
             event: eventId,
             uid: 'user@example.com',
+            parent: null,
             name: 'Jane Doe',
             role: 'IC',
             remarks: 'Incident Commander',
@@ -386,6 +387,71 @@ test('POST: api/core/event/:event/assignment - connection token cannot reach an 
 
         assert.equal(res.status, 403);
         assert.equal(res.body.message, 'You do not have permission to access this Event');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('Assignment hierarchy - parent, cycles & delete', async () => {
+    try {
+        const base = `/api/core/event/${eventId}/assignment`;
+        const auth = { bearer: flight.token.admin };
+
+        const sam = await flight.fetch(base, {
+            method: 'POST', auth,
+            body: { name: 'Sam', parent: assignmentId },
+        }, true);
+        assert.equal(sam.body.parent, assignmentId);
+
+        const kim = await flight.fetch(base, {
+            method: 'POST', auth,
+            body: { name: 'Kim', parent: sam.body.id },
+        }, true);
+        assert.equal(kim.body.parent, sam.body.id);
+
+        const unknown = await flight.fetch(base, {
+            method: 'POST', auth,
+            body: { name: 'Nobody', parent: '00000000-0000-4000-8000-000000000000' },
+        }, false);
+        assert.equal(unknown.status, 404);
+
+        const self = await flight.fetch(`${base}/${sam.body.id}`, {
+            method: 'PATCH', auth,
+            body: { parent: sam.body.id },
+        }, false);
+        assert.equal(self.status, 400);
+
+        const cycle = await flight.fetch(`${base}/${sam.body.id}`, {
+            method: 'PATCH', auth,
+            body: { parent: kim.body.id },
+        }, false);
+        assert.equal(cycle.status, 400);
+        assert.equal(cycle.body.message, 'An Assignment cannot report to itself or to an Assignment beneath it');
+
+        const top = await flight.fetch(`${base}/${kim.body.id}`, {
+            method: 'PATCH', auth,
+            body: { parent: null },
+        }, true);
+        assert.equal(top.body.parent, null);
+
+        const back = await flight.fetch(`${base}/${kim.body.id}`, {
+            method: 'PATCH', auth,
+            body: { parent: sam.body.id, role: 'Medic' },
+        }, true);
+        assert.equal(back.body.parent, sam.body.id);
+
+        const untouched = await flight.fetch(`${base}/${kim.body.id}`, {
+            method: 'PATCH', auth,
+            body: { role: 'Lead Medic' },
+        }, true);
+        assert.equal(untouched.body.parent, sam.body.id);
+
+        await flight.fetch(`${base}/${sam.body.id}`, { method: 'DELETE', auth }, true);
+
+        const promoted = await flight.fetch(`${base}/${kim.body.id}`, { method: 'GET', auth }, true);
+        assert.equal(promoted.body.parent, assignmentId);
+
+        await flight.fetch(`${base}/${kim.body.id}`, { method: 'DELETE', auth }, true);
     } catch (err) {
         assert.ifError(err);
     }

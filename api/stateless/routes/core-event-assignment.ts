@@ -105,6 +105,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             uid: Type.Optional(Type.Union([Type.Null(), Type.String({
                 description: 'Username of the assigned Profile if they have one',
             })])),
+            parent: Type.Optional(Type.Union([Type.Null(), Type.String({ format: 'uuid' })], {
+                description: 'Assignment of the same Event the person reports to',
+            })),
             role: Type.String({
                 default: '',
                 description: 'Capacity the person manages the Event in - ie: IC, JAG',
@@ -122,6 +125,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await eventControl.fromEditable(auth, req.params.event, connection);
 
             if (req.body.uid) await profileControl.fromUnchecked(req.body.uid);
+            if (req.body.parent) await assignmentControl.from(req.params.event, req.body.parent);
 
             const assignment = await config.models.CoreEventAssignment.generate({
                 ...req.body,
@@ -145,6 +149,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             uid: Type.Optional(Type.Union([Type.Null(), Type.String()], {
                 description: 'Username of the assigned Profile - null removes the Profile link',
             })),
+            parent: Type.Optional(Type.Union([Type.Null(), Type.String({ format: 'uuid' })], {
+                description: 'Assignment of the same Event the person reports to - null moves them to the top',
+            })),
             role: Type.Optional(Type.String()),
             remarks: Type.Optional(Type.String()),
         }),
@@ -159,6 +166,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await assignmentControl.from(req.params.event, req.params.assignment);
 
             if (req.body.uid) await profileControl.fromUnchecked(req.body.uid);
+
+            let ancestor = req.body.parent ? await assignmentControl.from(req.params.event, req.body.parent) : null;
+            while (ancestor) {
+                if (ancestor.id === req.params.assignment) throw new Err(400, null, 'An Assignment cannot report to itself or to an Assignment beneath it');
+                ancestor = ancestor.parent ? await assignmentControl.from(req.params.event, ancestor.parent) : null;
+            }
 
             const assignment = await config.models.CoreEventAssignment.commit(req.params.assignment, {
                 ...req.body,
@@ -175,7 +188,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         name: 'Delete Assignment',
         group: 'CoreEventAssignment',
         security: Auth.security(['event:update', 'assignment:delete'], { connection: true }),
-        description: 'Remove a person assigned to a Core Event',
+        description: 'Remove a person assigned to a Core Event - anyone reporting to them reports to whoever they reported to',
         params: AssignmentParam,
         res: StandardResponse,
     }, async (req, res) => {
@@ -185,7 +198,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
             await eventControl.fromEditable(auth, req.params.event, connection);
 
-            await assignmentControl.from(req.params.event, req.params.assignment);
+            const assignment = await assignmentControl.from(req.params.event, req.params.assignment);
+
+            await config.models.CoreEventAssignment.reparent(assignment.id, assignment.parent);
 
             await config.models.CoreEventAssignment.delete(req.params.assignment);
 

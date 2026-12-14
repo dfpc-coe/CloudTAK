@@ -255,10 +255,9 @@
                     <PropertyCoreEntityMission
                         :model-value='event.missions'
                         :edit='is_editable'
-                        :event-name='event.name'
-                        :remarks='event.remarks'
-                        :channels='event.channels'
+                        :event='event.id'
                         @update:model-value='patch({ missions: $event })'
+                        @created='event.missions = [...event.missions, $event]'
                     />
 
                     <PropertyCoreEntityExternalId
@@ -287,6 +286,8 @@
                 <div v-show='tab === "assignments"'>
                     <PropertyCoreEntityAssignments
                         :event='event.id'
+                        :name='event.name'
+                        :channels='event.channels'
                         :edit='is_editable'
                     />
                 </div>

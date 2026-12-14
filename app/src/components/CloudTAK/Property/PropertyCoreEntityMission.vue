@@ -12,7 +12,7 @@
                     />
                 </TablerIconButton>
                 <TablerIconButton
-                    title='Create a Data Sync from the Event name, remarks & channels'
+                    title='Create a Data Sync from the Event date, name, remarks & channels'
                     @click.stop='createMission'
                 >
                     <IconPlus
@@ -162,7 +162,6 @@ import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import PropertySection from '../util/PropertySection.vue';
 import Subscription from '../../../base/subscription.ts';
-import GroupManager from '../../../base/group.ts';
 import OverlayManager from '../../../base/overlay.ts';
 import { server } from '../../../std.ts';
 import type { Mission, CoreEntityMission } from '../../../types.ts';
@@ -186,16 +185,14 @@ const props = defineProps<{
     /** TAK Server Missions the Event is associated with */
     modelValue: Array<CoreEntityMission>;
     edit?: boolean;
-    /** Event name - becomes the name of a new Mission */
-    eventName?: string;
-    /** Event remarks - become the description of a new Mission */
-    remarks?: string;
-    /** Event Channel bitpositions - become the Channels of a new Mission */
-    channels?: Array<number>;
+    /** ID of the Event a new Mission is created from */
+    event: string;
 }>();
 
 const emit = defineEmits<{
     (e: 'update:modelValue', value: Array<CoreEntityMission>): void
+    /** A Mission was created & associated with the Event by the server */
+    (e: 'created', value: CoreEntityMission): void
 }>();
 
 const router = useRouter();
@@ -257,33 +254,19 @@ function selectMission(mission: Mission): void {
     addMission({ name: mission.name, guid: mission.guid });
 }
 
-// Create a Mission from the Event - its name, remarks and Channels carry over
+// The server names the Mission <year>-<month>-<day>-<Event name> & shares it
+// with the Event's Channels, then associates it with the Event
 async function createMission(): Promise<void> {
-    const missionName = (props.eventName || '').trim();
-
     error.value = undefined;
-
-    if (!missionName) {
-        error.value = new Error('The Event must have a name before a Data Sync can be created from it');
-        return;
-    }
 
     busy.value = true;
 
     try {
-        // Channels the user can't see have no name to resolve - they're
-        // dropped rather than blocking the Mission creation
-        const groups = await GroupManager.list();
-        const group = [...new Set(groups
-            .filter((channel) => (props.channels || []).includes(channel.bitpos))
-            .map((channel) => channel.name))];
-
-        const res = await server.POST('/api/marti/mission', {
-            body: {
-                name: missionName,
-                group,
-                description: props.remarks || '',
-                keywords: [],
+        const res = await server.POST('/api/core/event/{:event}/mission', {
+            params: {
+                path: {
+                    ':event': props.event
+                }
             }
         });
 
@@ -306,7 +289,7 @@ async function createMission(): Promise<void> {
 
         mode.value = 'view';
 
-        addMission({ name: res.data.name, guid: res.data.guid });
+        emit('created', { name: res.data.name, guid: res.data.guid });
     } catch (err) {
         error.value = err instanceof Error ? err : new Error(String(err));
     }

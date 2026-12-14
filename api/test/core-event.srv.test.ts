@@ -1306,6 +1306,243 @@ test('DELETE: api/core/event/:event - 403 for non-creator', async () => {
     }
 });
 
+const takMissions = new Map<string, string>();
+
+function mockMissions(): void {
+    flight.tak.mockMarti.push(async (request: IncomingMessage, response: ServerResponse) => {
+        if (!request.url || !request.url.startsWith('/Marti/api/missions')) return false;
+
+        const url = new URL(request.url, 'http://localhost');
+        const name = decodeURIComponent(url.pathname.replace('/Marti/api/missions', '').replace(/^\//, ''));
+
+        response.setHeader('Content-Type', 'application/json');
+
+        if (request.method === 'DELETE') {
+            const guid = url.searchParams.get('guid');
+            for (const [key, value] of takMissions) {
+                if (value === guid) takMissions.delete(key);
+            }
+            response.write(JSON.stringify({ data: [] }));
+        } else if (request.method === 'GET' && !takMissions.has(name)) {
+            response.statusCode = 404;
+            response.write(JSON.stringify({ message: 'Not Found' }));
+        } else {
+            if (request.method === 'POST') takMissions.set(name, crypto.randomUUID());
+
+            response.write(JSON.stringify({
+                data: [{
+                    name,
+                    guid: takMissions.get(name),
+                    description: url.searchParams.get('description') || '',
+                    tool: 'public',
+                    keywords: [],
+                    createTime: '2026-01-01T00:00:00Z',
+                    externalData: [],
+                    feeds: [],
+                    mapLayers: [],
+                    inviteOnly: false,
+                    expiration: -1,
+                    uids: [],
+                    contents: [],
+                    passwordProtected: false,
+                    token: 'mission-token',
+                    groups: url.searchParams.get('group')?.split(',') || [],
+                }],
+            }));
+        }
+
+        response.end();
+        return true;
+    });
+}
+
+test('POST: api/core/event?mission=true - creates & associates a Mission', async () => {
+    mockMissions();
+
+    try {
+        const res = await flight.fetch('/api/core/event?mission=true', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Mission Event',
+                type: '10031000001213000000',
+                started: '2026-03-04T12:00:00Z',
+                remarks: 'Event with a Mission',
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-105.2705, 40.015],
+                },
+                channels: [7, 42],
+            },
+        }, true);
+
+        assert.deepEqual(res.body.missions, [{ name: '2026-03-04-Mission Event', guid: takMissions.get('2026-03-04-Mission Event') }]);
+
+        const create = flight.tak.martiRequests.find((r: string) => r.startsWith('POST /Marti/api/missions/2026-03-04-Mission%20Event'));
+        assert.ok(create, 'Mission created on the TAK Server');
+
+        const params = new URL(create.split(' ')[1], 'http://localhost').searchParams;
+        assert.equal(params.get('group'), 'Channel 7,Channel 42');
+        assert.equal(params.get('description'), 'Event with a Mission');
+        assert.equal(params.get('creatorUid'), 'ANDROID-CloudTAK-admin@example.com');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/event?mission=true - appends a counter when the Mission name is taken', async () => {
+    try {
+        for (const suffix of ['-2', '-3']) {
+            const res = await flight.fetch('/api/core/event?mission=true', {
+                method: 'POST',
+                auth: {
+                    bearer: flight.token.admin,
+                },
+                body: {
+                    name: 'Mission Event',
+                    type: '10031000001213000000',
+                    started: '2026-03-04T12:00:00Z',
+                    geometry: {
+                        type: 'Point',
+                        coordinates: [-105.2705, 40.015],
+                    },
+                    channels: [7],
+                },
+            }, true);
+
+            const name = `2026-03-04-Mission Event${suffix}`;
+            assert.deepEqual(res.body.missions, [{ name, guid: takMissions.get(name) }]);
+        }
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/event?mission=true - connection token creates a Data Sync', async () => {
+    try {
+        const res = await flight.fetch('/api/core/event?mission=true', {
+            method: 'POST',
+            auth: {
+                bearer: connectionToken,
+            },
+            body: {
+                name: 'Machine Mission Event',
+                type: '10031000001213000000',
+                started: '2026-03-04T12:00:00Z',
+                external_id: { system: 'sensor', value: 'SENSOR-MISSION' },
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-104.9903, 39.7392],
+                },
+                channels: [7],
+            },
+        }, true);
+
+        const guid = takMissions.get('2026-03-04-Machine Mission Event');
+        assert.deepEqual(res.body.missions, [{ name: '2026-03-04-Machine Mission Event', guid }]);
+
+        const data = await flight.fetch('/api/connection/1/data', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        const sync = data.body.items.find((item: { name: string }) => item.name === '2026-03-04-Machine Mission Event');
+        assert.ok(sync, 'Data Sync created for the Connection');
+        assert.equal(sync.mission_guid, guid);
+        assert.equal(sync.mission_sync, true);
+        assert.deepEqual(sync.mission_groups, ['Channel 7']);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/event?mission=true - Mission is removed when the Event cannot be created', async () => {
+    try {
+        const res = await flight.fetch('/api/core/event?mission=true', {
+            method: 'POST',
+            auth: {
+                bearer: connectionToken,
+            },
+            body: {
+                name: 'Duplicate Sensor Alert',
+                type: '10031000001213000000',
+                started: '2026-03-04T12:00:00Z',
+                external_id: { system: 'sensor', value: 'SENSOR-MISSION' },
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-104.9903, 39.7392],
+                },
+                channels: [7],
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(takMissions.has('2026-03-04-Duplicate Sensor Alert'), false, 'Mission rolled back');
+
+        const data = await flight.fetch('/api/connection/1/data', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(data.body.items.some((item: { name: string }) => item.name === '2026-03-04-Duplicate Sensor Alert'), false, 'Data Sync rolled back');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/event/:event/mission - creates a Mission from an existing Event', async () => {
+    try {
+        const before = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+
+        const res = await flight.fetch(`/api/core/event/${eventId}/mission`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+
+        const name = `${new Date(before.body.started).toISOString().slice(0, 10)}-${before.body.name}`;
+        assert.deepEqual(res.body, { name, guid: takMissions.get(name), token: 'mission-token' });
+
+        const after = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+
+        assert.deepEqual(after.body.missions, [...before.body.missions, { name, guid: res.body.guid }]);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/event/:event/mission - 403 for user without channel access', async () => {
+    try {
+        const res = await flight.fetch(`/api/core/event/${eventId}/mission`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+        }, false);
+
+        assert.equal(res.status, 403);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('DELETE: api/core/event/:event', async () => {
     try {
         const res = await flight.fetch(`/api/core/event/${eventId}`, {
