@@ -8,5 +8,9 @@
     <string>CloudTAK needs your location to show your position on the map.</string>
     <key>NSCameraUsageDescription</key>
     <string>CloudTAK uses the camera to attach photos to map features.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>CloudTAK uses the microphone to include audio when streaming live video.</string>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
 </dict>
 </plist>

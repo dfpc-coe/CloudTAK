@@ -1,4 +1,4 @@
-name: Capgo native builds
+name: Native store builds
 
 on:
   push:
@@ -83,3 +83,54 @@ jobs:
           npx @capgo/cli@latest build request io.cloudtak.app --platform ${{ matrix.platform }} --use-local-credentials ${{ matrix.args }}
         env:
           CAPGO_STORE_SUBMIT_REVIEW: 'false'
+
+  macos:
+    name: Build macOS release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    concurrency:
+      group: capgo-release-macos
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Verify no custom plugins
+        run: node bin/plugins.js
+
+      - name: Verify tag matches app version
+        working-directory: ./app/
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      - name: Install
+        working-directory: ./app/
+        run: npm ci
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws-us-gov:iam::${{secrets.AWS_ACCOUNT_ID}}:role/${{env.SECRETS_STACK}}-github
+          role-session-name: GithubMacBuilder
+          aws-region: ${{secrets.AWS_REGION}}
+
+      - name: Download build secrets
+        run: node bin/mobile.ts --stack "$SECRETS_STACK" --platform macos
+
+      - name: Build and upload to App Store Connect
+        run: node bin/macos.ts
