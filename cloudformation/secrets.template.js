@@ -35,11 +35,15 @@ const SECRETS = {
     },
     AppleSigning: {
         path: 'apple/signing',
-        description: 'JSON: { certificatePassword, installerPassword, teamId, apiKeyId, apiIssuerId, apiKey } for Apple signing and App Store Connect'
+        description: 'JSON: { certificatePassword, installerPassword, developerIdPassword, teamId, apiKeyId, apiIssuerId, apiKey } for Apple signing and App Store Connect'
     },
     AppleMacInstaller: {
         path: 'apple/mac-installer',
         description: 'Binary Mac Installer Distribution certificate (.p12)'
+    },
+    AppleDeveloperId: {
+        path: 'apple/developer-id',
+        description: 'Binary Developer ID Application certificate (.p12) used to sign the macOS build attached to GitHub releases'
     },
     AppleMacProvisioning: {
         path: 'apple/mac-provisioning',

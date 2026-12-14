@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.17.2 - 2026-12-14
+
+- :bug: Fix package-lock sync issue
+
 ### v14.17.1 - 2026-12-14
 
 - :rocket: Add Preliminary support for signed OSX binaries for submission to App Store Connect

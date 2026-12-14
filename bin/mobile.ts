@@ -12,7 +12,8 @@ import process from 'node:process';
  *
  * Options:
  *    --stack <name>             Secrets stack (default: tak-cloudtak-secrets-prod)
- *    --platform <ios|android|macos>   Only fetch one platform (default: ios and android)
+ *    --platform <ios|android|macos|macos-developer-id>
+ *                               Only fetch one platform (default: ios and android)
  *    --profile <aws-profile>    AWS profile (default: ambient credentials, else .deploy profile)
  *    --region <aws-region>      AWS region (default: ambient region, else .deploy region)
  *
@@ -20,13 +21,14 @@ import process from 'node:process';
  * credentials into app/.capgo-credentials.json, which
  * `capgo build request --use-local-credentials` reads.
  *
- * macOS writes the provisioning profile and entitlements into
- * app/src-tauri/appstore/ and the signing credentials into
+ * macos writes the provisioning profile and entitlements into
+ * app/src-tauri/appstore/ and the App Store signing credentials into
  * app/.macos-credentials.json, which bin/macos.ts reads.
+ * macos-developer-id writes the Developer ID credentials there instead.
  */
 
 const APP_ID = 'io.cloudtak.app';
-const PLATFORMS = ['ios', 'android', 'macos'];
+const PLATFORMS = ['ios', 'android', 'macos', 'macos-developer-id'];
 const DEFAULT_PLATFORMS = ['ios', 'android'];
 const XCODE_VERSION = '27';
 
@@ -177,10 +179,31 @@ if (platforms.includes('macos')) {
     await fs.writeFile(
         new URL('../app/.macos-credentials.json', import.meta.url),
         JSON.stringify({
+            distribution: 'app-store',
             certificate: base64('apple/certificate'),
             certificatePassword,
             installer: base64('apple/mac-installer'),
             installerPassword: typeof signing.installerPassword === 'string' ? signing.installerPassword : certificatePassword,
+            apiKeyId: field('apple/signing', signing, 'apiKeyId'),
+            apiIssuerId: field('apple/signing', signing, 'apiIssuerId'),
+            apiKey: field('apple/signing', signing, 'apiKey')
+        }, null, 4),
+        { mode: 0o600 }
+    );
+    console.error('ok - app/.macos-credentials.json');
+}
+
+if (platforms.includes('macos-developer-id')) {
+    const signing = JSON.parse(text('apple/signing'));
+
+    await fs.writeFile(
+        new URL('../app/.macos-credentials.json', import.meta.url),
+        JSON.stringify({
+            distribution: 'developer-id',
+            certificate: base64('apple/developer-id'),
+            certificatePassword: typeof signing.developerIdPassword === 'string'
+                ? signing.developerIdPassword
+                : field('apple/signing', signing, 'certificatePassword'),
             apiKeyId: field('apple/signing', signing, 'apiKeyId'),
             apiIssuerId: field('apple/signing', signing, 'apiIssuerId'),
             apiKey: field('apple/signing', signing, 'apiKey')

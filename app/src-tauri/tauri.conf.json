@@ -35,7 +35,8 @@
             }
         },
         "macOS": {
-            "infoPlist": "Info.plist"
+            "infoPlist": "Info.plist",
+            "entitlements": "Entitlements.developer-id.plist"
         }
     }
 }

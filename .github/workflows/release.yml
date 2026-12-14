@@ -10,6 +10,9 @@ permissions:
   contents: write
   pages: write
 
+env:
+  SECRETS_STACK: tak-cloudtak-secrets-prod
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -102,7 +105,26 @@ jobs:
       - name: npm install
         run: npm install
 
+      - name: Configure AWS Credentials
+        if: runner.os == 'macOS'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws-us-gov:iam::${{secrets.AWS_ACCOUNT_ID}}:role/${{env.SECRETS_STACK}}-github
+          role-session-name: GithubDesktopBuilder
+          aws-region: ${{secrets.AWS_REGION}}
+
+      - name: Download signing secrets
+        id: signing
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: node ../bin/mobile.ts --stack "$SECRETS_STACK" --platform macos-developer-id
+
+      - name: Build Signed Desktop App
+        if: steps.signing.outcome == 'success'
+        run: node ../bin/macos.ts
+
       - name: Build Desktop App
+        if: steps.signing.outcome != 'success'
         run: npm run desktop:build -- ${{ matrix.args }}
 
       - name: Upload to Github Release
