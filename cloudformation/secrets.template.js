@@ -35,7 +35,15 @@ const SECRETS = {
     },
     AppleSigning: {
         path: 'apple/signing',
-        description: 'JSON: { certificatePassword, teamId, apiKeyId, apiIssuerId, apiKey } for Apple signing and App Store Connect'
+        description: 'JSON: { certificatePassword, installerPassword, teamId, apiKeyId, apiIssuerId, apiKey } for Apple signing and App Store Connect'
+    },
+    AppleMacInstaller: {
+        path: 'apple/mac-installer',
+        description: 'Binary Mac Installer Distribution certificate (.p12)'
+    },
+    AppleMacProvisioning: {
+        path: 'apple/mac-provisioning',
+        description: 'Binary Mac App Store Connect provisioning profile (.provisionprofile) for io.cloudtak.app'
     }
 };
 

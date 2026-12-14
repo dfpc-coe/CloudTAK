@@ -289,17 +289,20 @@ fn build_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
         .select_all()
         .build()?;
 
-    let view = SubmenuBuilder::new(app, "View")
-        .item(
-            &MenuItemBuilder::with_id("reload", "Reload")
-                .accelerator("CmdOrCtrl+R")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("devtools", "Toggle Developer Tools")
-                .accelerator("CmdOrCtrl+Shift+I")
-                .build(app)?,
-        )
+    let view = SubmenuBuilder::new(app, "View").item(
+        &MenuItemBuilder::with_id("reload", "Reload")
+            .accelerator("CmdOrCtrl+R")
+            .build(app)?,
+    );
+
+    #[cfg(any(debug_assertions, feature = "devtools"))]
+    let view = view.item(
+        &MenuItemBuilder::with_id("devtools", "Toggle Developer Tools")
+            .accelerator("CmdOrCtrl+Shift+I")
+            .build(app)?,
+    );
+
+    let view = view
         .separator()
         .item(
             &MenuItemBuilder::with_id("zoom-reset", "Actual Size")
@@ -346,6 +349,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         "reload" => {
             let _ = window.eval("window.location.reload()");
         }
+        #[cfg(any(debug_assertions, feature = "devtools"))]
         "devtools" => {
             if window.is_devtools_open() {
                 window.close_devtools();
