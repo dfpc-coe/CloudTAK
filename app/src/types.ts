@@ -88,8 +88,10 @@ export type CoreEntityFormResponseList = paths["/api/core/event/{:event}/respons
 export type CoreEntityFormResponse = CoreEntityFormResponseList["items"][0];
 export type CoreEntityAssignmentList = paths["/api/core/event/{:event}/assignment"]["get"]["responses"]["200"]["content"]["application/json"];
 export type CoreEntityAssignment = CoreEntityAssignmentList["items"][0];
-/** Editable form of an Assignment - a blank username means no Profile link */
-export type CoreEntityAssignmentInput = { name: string; uid: string; role: string; remarks: string };
+export type ChannelContactList = paths["/api/contact"]["get"]["responses"]["200"]["content"]["application/json"];
+export type ChannelContact = ChannelContactList["items"][0];
+/** Editable form of an Assignment - a blank username means no Profile link, a blank parent means the top of the chart */
+export type CoreEntityAssignmentInput = { name: string; uid: string; parent: string; role: string; remarks: string };
 export type CoreEntityTimelineList = paths["/api/core/entity/{:entity}/timeline"]["get"]["responses"]["200"]["content"]["application/json"];
 export type CoreEntityTimelineEntry = CoreEntityTimelineList["items"][0];
 export type CoreEntityTimelineType = CoreEntityTimelineEntry["type"];

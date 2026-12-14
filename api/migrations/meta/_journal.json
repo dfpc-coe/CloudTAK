@@ -1681,6 +1681,13 @@
       "when": 1797086512473,
       "tag": "0240_scim_group",
       "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "7",
+      "when": 1797133182026,
+      "tag": "0241_core_entity_assignment_parent",
+      "breakpoints": true
     }
   ]
 }

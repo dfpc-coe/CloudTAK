@@ -9,6 +9,7 @@ import { CoreEvent_Priority } from '../../common/enums.js';
 import type ConfigStateless from '../config.js';
 import { notifyCoreEvent } from '../lib/core-event.js';
 import EntityControl from '../lib/control/entity.js';
+import MissionControl from '../lib/control/mission.js';
 import { placementResponse } from '../lib/control/board.js';
 import { ETLEventAction } from '../../common/etl-events.js';
 import { uniqueViolation } from '../lib/pg-error.js';
@@ -16,6 +17,7 @@ import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const eventControl = new EntityControl(config, 'Event');
+    const missionControl = new MissionControl(config);
     const resourceConnection = eventControl.resourceConnection.bind(eventControl);
     const isEventCreator = eventControl.isCreator.bind(eventControl);
     const ensureEventAccess = eventControl.ensureAccess.bind(eventControl);
@@ -97,6 +99,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'CoreEvent',
         security: Auth.security('event:create', { connection: true }),
         description: 'Create a new Core Event',
+        query: Type.Object({
+            mission: Type.Optional(Type.Boolean({
+                description: 'Create a Data Sync Mission shared with the Channels of the Event and associate it with the Event - named <year>-<month>-<day>-<Event name> from the UTC start of the Event, with a counter appended if that name is taken',
+            })),
+        }),
         body: Type.Object({
             name: Default.NameField,
             type: Type.String({
@@ -159,11 +166,27 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const channels = await eventControl.createChannels(auth, connection, requested);
 
-            const id = await config.models.CoreEntity.createEvent({
-                ...body,
-                username: auth instanceof AuthUser ? auth.email : null,
-                connection,
-            }, channels, external_id).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
+            const mission = req.query.mission
+                ? await missionControl.createShared(auth, connection, {
+                    name: body.name,
+                    date: body.started ? new Date(body.started) : new Date(),
+                    description: body.remarks,
+                    channels,
+                })
+                : null;
+
+            let id: string;
+            try {
+                id = await config.models.CoreEntity.createEvent({
+                    ...body,
+                    missions: mission ? [...body.missions, { name: mission.name, guid: mission.guid }] : body.missions,
+                    username: auth instanceof AuthUser ? auth.email : null,
+                    connection,
+                }, channels, external_id).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
+            } catch (err) {
+                if (mission) await missionControl.removeShared(auth, connection, mission);
+                throw err;
+            }
 
             const created = await config.models.CoreEntity.augmented_from(id);
 
@@ -273,6 +296,53 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             res.json(updated);
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.post('/core/event/:event/mission', {
+        name: 'Create Event Mission',
+        group: 'CoreEvent',
+        security: Auth.security('event:update', { connection: true }),
+        description: 'Create a Data Sync Mission from the name, remarks & Channels of a Core Event and associate it with the Event - named <year>-<month>-<day>-<Event name> from the UTC start of the Event, with a counter appended if that name is taken',
+        params: Type.Object({
+            event: Type.String({
+                format: 'uuid',
+            }),
+        }),
+        res: Type.Composite([CoreEventMission, Type.Object({
+            token: Type.Optional(Type.String({ description: 'Mission token of the creator' })),
+        })]),
+    }, async (req, res) => {
+        try {
+            const auth = await Auth.is_auth(config, req);
+
+            const connection = auth instanceof AuthResource ? await resourceConnection(auth) : null;
+
+            const event = await config.models.CoreEntity.augmented_from(req.params.event);
+
+            await eventControl.ensureEditable(auth, event, connection);
+
+            const mission = await missionControl.createShared(auth, connection, {
+                name: event.name,
+                date: new Date(event.started),
+                description: event.remarks,
+                channels: event.channels.map(channel => Number(channel)),
+            });
+
+            try {
+                await config.models.CoreEntity.updateEvent(event, {
+                    missions: [...event.missions, { name: mission.name, guid: mission.guid }],
+                });
+            } catch (err) {
+                await missionControl.removeShared(auth, connection, mission);
+                throw err;
+            }
+
+            notifyCoreEvent(config, ETLEventAction.Update, await config.models.CoreEntity.augmented_from(req.params.event));
+
+            res.json({ name: mission.name, guid: mission.guid, token: mission.token });
         } catch (err) {
             Err.respond(err, res);
         }

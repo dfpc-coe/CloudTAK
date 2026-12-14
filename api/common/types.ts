@@ -321,6 +321,7 @@ export const CoreEventAssignmentResponse = Type.Object({
     updated: Type.String(),
     event: Type.String({ description: 'Core Event the person is assigned to' }),
     uid: Type.Union([Type.Null(), Type.String()], { description: 'Username of the assigned Profile if they have one' }),
+    parent: Type.Union([Type.Null(), Type.String()], { description: 'Assignment of the same Event the person reports to' }),
     name: Type.String({ description: 'Name of the assigned person' }),
     role: Type.String({ description: 'Capacity the person manages the Event in - ie: IC, JAG' }),
     remarks: Type.String(),
@@ -541,6 +542,22 @@ export const ProfileListResponse = Type.Object({
     system_admin: Type.Boolean(),
     agency_admin: Type.Array(Type.Integer()),
     certificate: Type.Optional(CertificateResponse),
+});
+
+export const ContactResponse = Type.Object({
+    uuid: Type.String({ format: 'uuid' }),
+    username: Type.String(),
+    name: Type.String(),
+    tak_callsign: Type.String(),
+    tak_phone: Type.String(),
+    tak_group: Type.Enum(TAKGroup),
+    tak_role: Type.Enum(TAKRole),
+    active: Type.Boolean({
+        description: 'Does the user have an active CloudTAK Session',
+    }),
+    channels: Type.Array(Type.Integer(), {
+        description: 'The requested TAK Channel bitpos the user is a member of',
+    }),
 });
 
 export const Profile = Type.Object({

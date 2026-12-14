@@ -504,6 +504,11 @@
         "query": false,
         "res": true
     },
+    "GET /contact": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
     "GET /core/device": {
         "body": false,
         "query": true,
@@ -686,11 +691,16 @@
     },
     "POST /core/event": {
         "body": true,
-        "query": false,
+        "query": true,
         "res": true
     },
     "PATCH /core/event/:event": {
         "body": true,
+        "query": false,
+        "res": true
+    },
+    "POST /core/event/:event/mission": {
+        "body": false,
         "query": false,
         "res": true
     },

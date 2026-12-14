@@ -15,6 +15,7 @@ import Setting from './models/Setting.js';
 import ProfileConfig from './models/ProfileConfig.js';
 import Profile from './models/Profile.js';
 import ProfileSession from './models/ProfileSession.js';
+import CoreEventAssignment from './models/CoreEventAssignment.js';
 import ProfilePasskey from './models/ProfilePasskey.js';
 import ProfileFile from './models/ProfileFile.js';
 import Icon from './models/Icon.js';
@@ -40,7 +41,7 @@ export default class Models {
     CoreEventBoard: Modeler<typeof pgtypes.CoreEventBoard>;
     CoreEventBoardColumn: Modeler<typeof pgtypes.CoreEventBoardColumn>;
     CoreEventBoardEvent: CoreEventBoardEvent;
-    CoreEventAssignment: Modeler<typeof pgtypes.CoreEventAssignment>;
+    CoreEventAssignment: CoreEventAssignment;
     CoreEventEffect: Modeler<typeof pgtypes.CoreEventEffect>;
     CoreEntityTimeline: CoreEntityTimeline;
     CoreForm: CoreForm;
@@ -99,7 +100,7 @@ export default class Models {
         this.CoreEventBoard = new Modeler(pg, pgtypes.CoreEventBoard);
         this.CoreEventBoardColumn = new Modeler(pg, pgtypes.CoreEventBoardColumn);
         this.CoreEventBoardEvent = new CoreEventBoardEvent(pg);
-        this.CoreEventAssignment = new Modeler(pg, pgtypes.CoreEventAssignment);
+        this.CoreEventAssignment = new CoreEventAssignment(pg);
         this.CoreEventEffect = new Modeler(pg, pgtypes.CoreEventEffect);
         this.CoreEntityTimeline = new CoreEntityTimeline(pg);
         this.CoreForm = new CoreForm(pg);

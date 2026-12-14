@@ -160,6 +160,7 @@ export const CoreEventAssignment = pgTable('core_entity_assignment', {
     updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
     event: uuid().notNull().references(() => CoreEntity.id, { onDelete: 'cascade' }),
     uid: text().references(() => Profile.username, { onDelete: 'set null' }), // Set when the person has a Profile
+    parent: uuid().references((): AnyPgColumn => CoreEventAssignment.id, { onDelete: 'set null' }), // Assignment the person reports to
     name: text().notNull(),
     role: text().notNull().default(''),
     remarks: text().notNull().default(''),

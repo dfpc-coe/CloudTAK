@@ -6,10 +6,11 @@ import Err from '@openaddresses/batch-error';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { sql, eq, or, and, inArray, notInArray, asc, desc, count, getTableColumns } from 'drizzle-orm';
 import type { Db } from './utils.js';
+import type { ScimGroupDirection } from '../enums.js';
 import {
     Profile, ProfileAgency, ProfileSession, ProfileSetting, ProfileFile, Chatroom, ChatroomMember, ChatMessage, ChatReaction,
     ProfileVideo, ProfileFeature, ProfileFusionSource, ProfileToken, ProfileInterest, ProfilePaging,
-    ProfilePasskey, ProfilePasskeyChallenge, VideoLease, Errors, Import, Basemap,
+    ProfilePasskey, ProfilePasskeyChallenge, ScimGroup, ScimGroupMember, VideoLease, Errors, Import, Basemap,
     CoreEntity, CoreForm, CoreFormResponse, Connection, Layer, Data,
 } from '../schema.js';
 
@@ -67,6 +68,58 @@ export default class ProfileModel extends Modeler<typeof Profile> {
         return {
             total: pgres.length ? parseInt(pgres[0].count) : 0,
             items: pgres.map(row => row.profile),
+        };
+    }
+
+    /**
+     * Enabled users that are members of any of the given TAK Channels in one of the
+     * given directions, each with the given Channels they are a member of
+     */
+    async listContacts(query: {
+        channels: Array<number>;
+        directions: Array<ScimGroupDirection>;
+        filter: string;
+        sort: 'name' | 'username';
+        order: string;
+        limit: number;
+        page: number;
+    }) {
+        const column = query.sort === 'username' ? this.generic.username : this.generic.name;
+
+        const pgres = await this.pool.select({
+            count: sql<string>`count(*) OVER()`.as('count'),
+            uuid: this.generic.uuid,
+            username: this.generic.username,
+            name: this.generic.name,
+            channels: sql<Array<number>>`array_agg(DISTINCT ${ScimGroup.bitpos} ORDER BY ${ScimGroup.bitpos})`.as('channels'),
+        })
+            .from(this.generic)
+            .innerJoin(ScimGroupMember, eq(ScimGroupMember.username, this.generic.username))
+            .innerJoin(ScimGroup, eq(ScimGroup.id, ScimGroupMember.group))
+            .where(and(
+                eq(this.generic.disabled, false),
+                inArray(ScimGroup.bitpos, query.channels),
+                inArray(ScimGroup.direction, query.directions),
+                sql`(
+                    ${this.generic.username} ~* ${query.filter}
+                    OR ${this.generic.name} ~* ${query.filter}
+                    OR EXISTS (
+                        SELECT 1
+                            FROM ${ProfileSetting}
+                            WHERE ${ProfileSetting.username} = ${this.generic.username}
+                                AND ${ProfileSetting.key} = 'tak::callsign'
+                                AND ${ProfileSetting.value} ~* ${query.filter}
+                    )
+                )`,
+            ))
+            .groupBy(this.generic.username)
+            .orderBy(query.order === 'desc' ? desc(column) : asc(column), this.generic.username)
+            .limit(query.limit)
+            .offset(query.page * query.limit);
+
+        return {
+            total: pgres.length ? parseInt(pgres[0].count) : 0,
+            items: pgres.map(({ count: _count, ...contact }) => contact),
         };
     }
 

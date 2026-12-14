@@ -3,8 +3,9 @@ import type { TAKAPI } from '@tak-ps/node-tak';
 import type { MissionOptions } from '@tak-ps/node-tak/lib/api/mission';
 import Err from '@openaddresses/batch-error';
 import { sql } from 'drizzle-orm';
-import Auth, { AuthUser, type AnyRequest } from '../../../common/auth.js';
+import Auth, { AuthUser, type AuthResource, type AnyRequest } from '../../../common/auth.js';
 import TAKServerControl, { profileUid } from '../../../common/control/takserver.js';
+import ConnectionControl from '../../../common/control/connection.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
 import type ConfigStateless from '../../config.js';
 
@@ -21,6 +22,13 @@ export type MissionScopedContext = {
     username: string;
 };
 
+export type SharedMission = {
+    name: string;
+    guid: string;
+    token?: string;
+    data?: number;
+};
+
 /**
  * Request scoped helpers shared by the Marti Mission endpoints
  */
@@ -28,6 +36,8 @@ export default class MissionControl {
     config: ConfigStateless;
     takserver: TAKServerControl;
     overlays: ProfileOverlayControl;
+
+    static NAME_ATTEMPTS = 25;
 
     constructor(config: ConfigStateless) {
         this.config = config;
@@ -87,6 +97,97 @@ export default class MissionControl {
             creatorUid: `connection-${connection.id}-layer-${layer.id}`,
             username: `connection-${connection.id}-layer-${layer.id}`,
         };
+    }
+
+    /**
+     * Create a Mission shared with the given Channels - as the user, or for a
+     * Connection or Layer token as a Data Sync of its Connection so that the
+     * Mission token is retained for its Layers. The Mission is named
+     * <year>-<month>-<day>-<name>, with a counter appended while that is taken
+     */
+    async createShared(auth: AuthUser | AuthResource, connection: number | null, input: {
+        name: string;
+        date: Date;
+        description: string;
+        channels: number[];
+    }): Promise<SharedMission> {
+        const { api, creatorUid } = await this.owner(auth, connection);
+
+        const group = Array.from(new Set(
+            (await api.Group.list({ useCache: true })).data
+                .filter(group => input.channels.includes(group.bitpos))
+                .map(group => group.name),
+        ));
+
+        if (!group.length) throw new Err(400, null, 'None of the channels could be resolved to a TAK Server Channel to share the Mission with');
+
+        const base = `${input.date.toISOString().slice(0, 10)}-${input.name.trim()}`;
+
+        // TAK Server answers a create for an existing name by updating that Mission
+        let name = base;
+        for (let i = 2; await api.Mission.get(name, {}).then(() => true, () => false); i++) {
+            if (i > MissionControl.NAME_ATTEMPTS) throw new Err(409, null, `A Mission named "${base}" already exists`);
+            name = `${base}-${i}`;
+        }
+
+        const mission = await api.Mission.create({
+            name,
+            description: input.description,
+            creatorUid,
+            group,
+        });
+
+        const shared: SharedMission = { name: mission.name, guid: mission.guid, token: mission.token };
+
+        if (connection !== null) {
+            try {
+                const data = await this.config.models.Data.generate({
+                    name: mission.name,
+                    description: input.description,
+                    connection,
+                    mission_sync: true,
+                    mission_guid: mission.guid,
+                    mission_token: mission.token,
+                    mission_groups: group,
+                });
+
+                shared.data = data.id;
+            } catch (err) {
+                await this.removeShared(auth, connection, shared);
+                throw err;
+            }
+        }
+
+        return shared;
+    }
+
+    /**
+     * Remove a Mission made by createShared, along with its Data Sync - used
+     * to roll the Mission back, so a failure is logged and not thrown
+     */
+    async removeShared(auth: AuthUser | AuthResource, connection: number | null, shared: SharedMission): Promise<void> {
+        try {
+            const { api, creatorUid } = await this.owner(auth, connection);
+
+            await api.Mission.delete(shared.guid, { creatorUid, deepDelete: true }, { token: shared.token });
+
+            if (shared.data !== undefined) await this.config.models.Data.delete(shared.data);
+        } catch (err) {
+            console.error(`not ok - failed to remove Mission ${shared.guid}:`, err);
+        }
+    }
+
+    private async owner(auth: AuthUser | AuthResource, connection: number | null): Promise<{ api: TAKAPI; creatorUid: string }> {
+        if (auth instanceof AuthUser) {
+            return { api: await this.takserver.asUser(auth.email), creatorUid: profileUid(auth.email) };
+        }
+
+        if (connection === null) throw new Err(400, null, 'A Mission cannot be created without a Connection');
+
+        const owner = await this.config.models.Connection.from(connection);
+        ConnectionControl.assertWritable(owner);
+
+        return { api: await this.takserver.asConnection(owner), creatorUid: `connection-${owner.id}` };
     }
 
     private async connectionOptions(req: AnyRequest, connection: number, guid: string): Promise<Static<typeof MissionOptions>> {

@@ -158,6 +158,13 @@ export enum ScimGroupDirection {
     BOTH = 'BOTH',
 }
 
+// Which members of a Channel are Contacts - those that can read it, write to it, or either
+export enum ContactDirection {
+    READ = 'read',
+    WRITE = 'write',
+    ANY = 'any',
+}
+
 export enum ChatMemberRole {
     OWNER = 'owner',
     MEMBER = 'member',
