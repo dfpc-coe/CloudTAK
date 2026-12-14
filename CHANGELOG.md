@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.17.1 - 2026-12-14
+
+- :rocket: Add Preliminary support for signed OSX binaries for submission to App Store Connect
+
 ### v14.17.0 - 2026-12-12
  
 - :rocket: Return the Profile `uuid` from the `/api/profile` & `/api/user` routes
