@@ -1,5 +1,9 @@
 mod gps;
+#[cfg(target_os = "macos")]
+mod location;
 mod nmea;
+#[cfg(target_os = "macos")]
+mod notify;
 mod wake;
 
 use std::collections::HashMap;
@@ -20,6 +24,8 @@ const MAIN: &str = "main";
 const LOCATION: &str = "location";
 const LOCATION_PAGE: &str = include_str!("location.html");
 const SHIM: &str = include_str!("shim.js");
+#[cfg(target_os = "macos")]
+const NATIVE: &str = "Object.defineProperty(window,'__cloudtakNative',{value:true});";
 
 static POPOUT: AtomicUsize = AtomicUsize::new(0);
 
@@ -158,10 +164,15 @@ fn window_builder<'a>(
     let nav_handle = app.clone();
     let open_handle = app.clone();
 
-    WebviewWindowBuilder::new(app, label, url)
+    let builder = WebviewWindowBuilder::new(app, label, url)
         .title("CloudTAK")
         .inner_size(1200.0, 800.0)
-        .min_inner_size(480.0, 480.0)
+        .min_inner_size(480.0, 480.0);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.initialization_script(NATIVE);
+
+    builder
         .initialization_script(SHIM)
         .on_navigation(move |url| {
             if is_app_url(url) {
@@ -369,7 +380,19 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Wake::default())
-        .invoke_handler(tauri::generate_handler![wake::wake_lock])
+        .invoke_handler(tauri::generate_handler![
+            wake::wake_lock,
+            #[cfg(target_os = "macos")]
+            location::location_state,
+            #[cfg(target_os = "macos")]
+            location::location_start,
+            #[cfg(target_os = "macos")]
+            notify::notification_state,
+            #[cfg(target_os = "macos")]
+            notify::notification_request,
+            #[cfg(target_os = "macos")]
+            notify::notification_show,
+        ])
         .register_uri_scheme_protocol("shell", |ctx, request| shell_protocol(ctx.app_handle(), &request))
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .on_window_event(|window, event| {
@@ -388,6 +411,12 @@ pub fn run() {
             app.set_menu(build_menu(&handle)?)?;
 
             gps.spawn(handle.clone());
+
+            #[cfg(target_os = "macos")]
+            {
+                location::init(handle.clone());
+                notify::init();
+            }
 
             let window = window_builder(&handle, MAIN, WebviewUrl::App("index.html".into())).build()?;
 
