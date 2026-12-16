@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.17.3 - 2026-12-15
+
+- :bug: Fix overlay re-ordering failing on databases where `profile_overlays.id` is a `bigint`
+
 ### v14.17.2 - 2026-12-14
 
 - :bug: Fix package-lock sync issue
