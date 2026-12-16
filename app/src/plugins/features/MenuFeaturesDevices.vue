@@ -90,6 +90,7 @@ import SearchSortFilter from '../../components/CloudTAK/util/SearchSortFilter.vu
 import StandardCoreDevice from '../../components/CloudTAK/util/StandardCoreDevice.vue';
 import type { DeviceRow } from '../../components/CloudTAK/util/StandardCoreDevice.vue';
 import type COT from '../../base/cot.ts';
+import Icon from '../../base/icon.ts';
 import type { CoreDevice, CoreDeviceList } from '../../types.ts';
 import { server } from '../../std.ts';
 import { useMapStore } from '../../stores/map.ts';
@@ -246,7 +247,7 @@ function fromDevice(device: CoreDevice, located: Set<string>): DeviceRow {
         icon: {
             properties: {
                 type: device.type,
-                icon: device.style.icon,
+                icon: device.style.icon ? Icon.key(device.style.icon) : undefined,
                 'marker-color': device.style['marker-color'],
             }
         },

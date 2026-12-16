@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.17.4 - 2026-12-16
+
+- :bug: Ensure applied iconset is displayed in CoreEvent sidebar
+
 ### v14.17.3 - 2026-12-15
 
 - :bug: Fix overlay re-ordering failing on databases where `profile_overlays.id` is a `bigint`

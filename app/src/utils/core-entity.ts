@@ -1,4 +1,5 @@
 import Type2525 from '@tak-ps/node-cot/2525';
+import Icon from '../base/icon.ts';
 import type { Feature, CoreEntityStyle } from '../types.ts';
 
 export type CoreEntityKind = 'event' | 'device';
@@ -80,7 +81,7 @@ export function entityMarkerProperties<T extends Record<string, unknown>>(curren
     // The derived icon sticks once set - strip it so it re-derives from
     // the new type unless the Entity style pins an explicit icon
     if (entity.style.icon) {
-        properties.icon = entity.style.icon;
+        properties.icon = Icon.key(entity.style.icon);
     } else {
         delete properties.icon;
     }
@@ -102,7 +103,7 @@ type AppearanceSource = Pick<MarkerSource, 'type' | 'style'>;
 export function entityAppearance(entity: AppearanceSource): Feature['properties'] {
     return {
         type: entity.type,
-        icon: entity.style.icon,
+        icon: entity.style.icon ? Icon.key(entity.style.icon) : undefined,
         'marker-color': entity.style['marker-color'],
         'marker-opacity': entity.style['marker-opacity'],
     } as Feature['properties'];
