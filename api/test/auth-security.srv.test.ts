@@ -163,6 +163,14 @@ test('Security: public config keys need no credentials', async () => {
     assert.equal(res.body['login::name'], 'CloudTAK');
 });
 
+test('Security: login code field settings are public and off by default', async () => {
+    const res = await raw('/api/config?keys=login::mfa::enabled,login::mfa::separator');
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body['login::mfa::enabled'], false);
+    assert.equal(res.body['login::mfa::separator'], ';');
+});
+
 test('Security: non-public config keys still need credentials', async () => {
     const user = await raw('/api/config?keys=login::name,map::center');
     assert.equal(user.status, 401);

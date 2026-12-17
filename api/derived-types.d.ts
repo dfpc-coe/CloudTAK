@@ -3563,6 +3563,10 @@ export interface paths {
                             "login::background::color"?: string;
                             /** @description Base64 encoded PNG for Logo */
                             "login::logo"?: string;
+                            /** @description Show an optional Authentication Code field on the login page and append it to the password */
+                            "login::mfa::enabled"?: boolean;
+                            /** @description Characters placed between the password and the Authentication Code (Authentik LDAP: ";", FreeIPA: none) */
+                            "login::mfa::separator"?: string;
                             /** @description External application links */
                             "external::applications"?: {
                                 /** @description Application Name */
@@ -3881,6 +3885,10 @@ export interface paths {
                         "login::background::color"?: string;
                         /** @description Base64 encoded PNG for Logo */
                         "login::logo"?: string;
+                        /** @description Show an optional Authentication Code field on the login page and append it to the password */
+                        "login::mfa::enabled"?: boolean;
+                        /** @description Characters placed between the password and the Authentication Code (Authentik LDAP: ";", FreeIPA: none) */
+                        "login::mfa::separator"?: string;
                         /** @description External application links */
                         "external::applications"?: {
                             /** @description Application Name */
@@ -4124,6 +4132,10 @@ export interface paths {
                             "login::background::color"?: string;
                             /** @description Base64 encoded PNG for Logo */
                             "login::logo"?: string;
+                            /** @description Show an optional Authentication Code field on the login page and append it to the password */
+                            "login::mfa::enabled"?: boolean;
+                            /** @description Characters placed between the password and the Authentication Code (Authentik LDAP: ";", FreeIPA: none) */
+                            "login::mfa::separator"?: string;
                             /** @description External application links */
                             "external::applications"?: {
                                 /** @description Application Name */

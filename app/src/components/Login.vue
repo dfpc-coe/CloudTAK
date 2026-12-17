@@ -135,6 +135,25 @@
                                             @keyup.enter='createLogin'
                                         />
                                     </div>
+                                    <div
+                                        v-if='brandStore.mfa.enabled'
+                                        class='mb-2'
+                                    >
+                                        <TablerInput
+                                            v-model='code'
+                                            label='Authentication Code'
+                                            placeholder='Code from your authenticator app'
+                                            autocomplete='one-time-code'
+                                            @keyup.enter='createLogin'
+                                        >
+                                            <template #icon>
+                                                <IconShieldLock
+                                                    :size='20'
+                                                    stroke='1'
+                                                />
+                                            </template>
+                                        </TablerInput>
+                                    </div>
                                     <div class='form-footer'>
                                         <button
                                             type='submit'
@@ -214,6 +233,25 @@
                                             placeholder='Enter your password'
                                             @keyup.enter='renewCertificate'
                                         />
+                                    </div>
+                                    <div
+                                        v-if='brandStore.mfa.enabled'
+                                        class='mb-3'
+                                    >
+                                        <TablerInput
+                                            v-model='code'
+                                            label='Authentication Code'
+                                            placeholder='Code from your authenticator app'
+                                            autocomplete='one-time-code'
+                                            @keyup.enter='renewCertificate'
+                                        >
+                                            <template #icon>
+                                                <IconShieldLock
+                                                    :size='20'
+                                                    stroke='1'
+                                                />
+                                            </template>
+                                        </TablerInput>
                                     </div>
                                     <div class='d-flex gap-2'>
                                         <button
@@ -362,7 +400,7 @@
 import type { Login_Create, ConfigLogin } from '../types.ts'
 import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue';
 import { version } from '../../package.json';
-import { IconSettings, IconTrash, IconLock, IconFingerprint, IconUser } from '@tabler/icons-vue';
+import { IconSettings, IconTrash, IconLock, IconFingerprint, IconUser, IconShieldLock } from '@tabler/icons-vue';
 import { Preferences } from '@capacitor/preferences';
 import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser';
@@ -370,6 +408,7 @@ import Config from '../base/config.ts';
 import type { FullConfig } from '../base/config.ts';
 import { isBundledPlatform, supportsServiceWorker } from '../utils/capacitor.ts';
 import { getCurrentEntryBuildId } from '../utils/service-worker.ts';
+import { appendLoginCode } from '../utils/login-code.ts';
 import { useRouter, useRoute } from 'vue-router'
 import { server } from '../std.ts';
 import { useAppStore } from '../stores/app.ts';
@@ -393,6 +432,10 @@ const brandStore = reactive<{
     passkey: {
         enabled: boolean;
     };
+    mfa: {
+        enabled: boolean;
+        separator: string;
+    };
     oidc: {
         enforced: boolean;
         enabled: boolean;
@@ -405,6 +448,10 @@ const brandStore = reactive<{
     login: undefined,
     passkey: {
         enabled: true,
+    },
+    mfa: {
+        enabled: false,
+        separator: ';',
     },
     oidc: {
         enforced: false,
@@ -500,6 +547,9 @@ const body = ref<Login_Create>({
     username: '',
     password: ''
 });
+// Optional one-time Authentication Code - only shown when login::mfa::enabled is set.
+// Kept apart from the password and cleared after every attempt as it cannot be reused
+const code = ref('');
 const certRenewal = reactive<{
     required: boolean;
     expired: boolean;
@@ -528,6 +578,8 @@ const configKeys: (keyof FullConfig)[] = [
     'oidc::name',
     'oidc::logo',
     'passkey::enabled' as keyof FullConfig,
+    'login::mfa::enabled',
+    'login::mfa::separator',
 ];
 
 let passkeyStarted = false;
@@ -554,6 +606,8 @@ function applyConfig(config: Partial<FullConfig>): void {
     brandStore.oidc.name = config['oidc::name'] as string || '';
     brandStore.oidc.logo = config['oidc::logo'] as string || '';
     brandStore.passkey.enabled = (config as Record<string, unknown>)['passkey::enabled'] !== false;
+    brandStore.mfa.enabled = config['login::mfa::enabled'] === true;
+    brandStore.mfa.separator = typeof config['login::mfa::separator'] === 'string' ? config['login::mfa::separator'] : ';';
     brandStore.loaded = true;
 
     if (brandStore.passkey.enabled && !isBundledPlatform() && !passkeyStarted) {
@@ -601,6 +655,7 @@ async function notMe(): Promise<void> {
     storedUsername.value = null;
     body.value.username = '';
     body.value.password = '';
+    code.value = '';
 }
 
 // Persist a successful login, wiping the database first if a different user
@@ -614,14 +669,23 @@ async function applySession(login: { token: string; refresh: string; email: stri
     storedUsername.value = login.email;
 }
 
+// Password as sent to the server - unchanged unless the Authentication Code field is enabled and filled
+function loginPassword(password: string): string {
+    if (!brandStore.mfa.enabled) return password;
+    return appendLoginCode(password, code.value, brandStore.mfa.separator);
+}
+
 async function createLogin() {
     loading.value = true;
 
     try {
+        const password = loginPassword(body.value.password);
+        code.value = '';
+
         const res = await server.POST('/api/login', {
             body: {
                 username: body.value.username,
-                password: body.value.password
+                password
              }
         });
         if (res.error) throw new Error(res.error.message);
@@ -757,10 +821,13 @@ async function renewCertificate() {
     loading.value = true;
 
     try {
+        const password = loginPassword(certRenewal.password);
+        code.value = '';
+
         const res = await server.POST('/api/login', {
             body: {
                 username: certRenewal.email,
-                password: certRenewal.password,
+                password,
             }
         });
         if (res.error) throw new Error(res.error.message);
