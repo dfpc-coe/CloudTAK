@@ -66,172 +66,181 @@
                                     v-if='loading'
                                     desc='Logging in'
                                 />
-                                <template v-else-if='brandStore.oidc.enabled && brandStore.oidc.enforced'>
-                                    <div class='text-center text-muted py-3'>
-                                        <div class='mb-2'>
-                                            <IconLock
-                                                :size='32'
-                                                stroke='1.5'
+                                <template v-else>
+                                    <TablerInlineAlert
+                                        v-if='ssoError'
+                                        class='mb-3'
+                                        title='SSO Login Failed'
+                                        :description='ssoError'
+                                        severity='danger'
+                                    />
+                                    <template v-if='ssoOnly'>
+                                        <div class='text-center text-muted py-3'>
+                                            <div class='mb-2'>
+                                                <IconLock
+                                                    :size='32'
+                                                    stroke='1.5'
+                                                />
+                                            </div>
+                                            <p class='mb-0'>
+                                                This instance only supports Single Sign-On (SSO). Please use the SSO login button below.
+                                            </p>
+                                        </div>
+                                    </template>
+                                    <template v-else>
+                                        <div class='mb-3'>
+                                            <template v-if='storedUsername'>
+                                                <label class='form-label'>
+                                                    {{ brandStore.login?.username || "Username or Email" }}
+                                                </label>
+                                                <div class='d-flex align-items-center justify-content-between border rounded px-3 py-2'>
+                                                    <div class='d-flex align-items-center text-truncate'>
+                                                        <IconUser
+                                                            :size='20'
+                                                            stroke='1.5'
+                                                            class='me-2 text-muted flex-shrink-0'
+                                                        />
+                                                        <span class='text-truncate'>{{ storedUsername }}</span>
+                                                    </div>
+                                                    <button
+                                                        type='button'
+                                                        class='btn btn-sm btn-link text-decoration-none flex-shrink-0 ms-2'
+                                                        @click='notMe'
+                                                    >
+                                                        Not Me
+                                                    </button>
+                                                </div>
+                                            </template>
+                                            <TablerInput
+                                                v-else
+                                                v-model='body.username'
+                                                icon='user'
+                                                :label='brandStore.login?.username || "Username or Email"'
+                                                :placeholder='brandStore.login?.username || "your@email.com"'
+                                                autocomplete='username webauthn'
+                                                @keyup.enter='createLogin'
                                             />
                                         </div>
-                                        <p class='mb-0'>
-                                            This instance only supports Single Sign-On (SSO). Please use the SSO login button below.
-                                        </p>
-                                    </div>
-                                </template>
-                                <template v-else>
-                                    <div class='mb-3'>
-                                        <template v-if='storedUsername'>
-                                            <label class='form-label'>
-                                                {{ brandStore.login?.username || "Username or Email" }}
-                                            </label>
-                                            <div class='d-flex align-items-center justify-content-between border rounded px-3 py-2'>
-                                                <div class='d-flex align-items-center text-truncate'>
-                                                    <IconUser
-                                                        :size='20'
-                                                        stroke='1.5'
-                                                        class='me-2 text-muted flex-shrink-0'
-                                                    />
-                                                    <span class='text-truncate'>{{ storedUsername }}</span>
-                                                </div>
-                                                <button
-                                                    type='button'
-                                                    class='btn btn-sm btn-link text-decoration-none flex-shrink-0 ms-2'
-                                                    @click='notMe'
-                                                >
-                                                    Not Me
-                                                </button>
+                                        <div class='mb-2'>
+                                            <div class='d-flex'>
+                                                <label class='form-label mb-0'>
+                                                    Password
+                                                </label>
+                                                <span class='ms-auto'>
+                                                    <a
+                                                        v-if='brandStore.login && brandStore.login.forgot'
+                                                        tabindex='-1'
+                                                        class='cursor-pointer'
+                                                        :href='brandStore.login.forgot'
+                                                    >Forgot Password</a>
+                                                </span>
                                             </div>
-                                        </template>
-                                        <TablerInput
-                                            v-else
-                                            v-model='body.username'
-                                            icon='user'
-                                            :label='brandStore.login?.username || "Username or Email"'
-                                            :placeholder='brandStore.login?.username || "your@email.com"'
-                                            autocomplete='username webauthn'
-                                            @keyup.enter='createLogin'
-                                        />
-                                    </div>
-                                    <div class='mb-2'>
-                                        <div class='d-flex'>
-                                            <label class='form-label mb-0'>
-                                                Password
-                                            </label>
-                                            <span class='ms-auto'>
-                                                <a
-                                                    v-if='brandStore.login && brandStore.login.forgot'
-                                                    tabindex='-1'
-                                                    class='cursor-pointer'
-                                                    :href='brandStore.login.forgot'
-                                                >Forgot Password</a>
-                                            </span>
+                                            <TablerInput
+                                                v-model='body.password'
+                                                icon='lock'
+                                                type='password'
+                                                placeholder='Your password'
+                                                @keyup.enter='createLogin'
+                                            />
                                         </div>
-                                        <TablerInput
-                                            v-model='body.password'
-                                            icon='lock'
-                                            type='password'
-                                            placeholder='Your password'
-                                            @keyup.enter='createLogin'
-                                        />
-                                    </div>
-                                    <div class='form-footer'>
-                                        <button
-                                            type='submit'
-                                            class='btn btn-primary w-100'
-                                            @click='createLogin'
+                                        <div class='form-footer'>
+                                            <button
+                                                type='submit'
+                                                class='btn btn-primary w-100'
+                                                @click='createLogin'
+                                            >
+                                                Sign In
+                                            </button>
+                                        </div>
+                                    </template>
+                                    <template v-if='brandStore.oidc.enabled && !isBundledPlatform()'>
+                                        <div
+                                            v-if='!ssoOnly'
+                                            class='my-3 d-flex align-items-center'
                                         >
-                                            Sign In
-                                        </button>
-                                    </div>
-                                </template>
-                                <template v-if='brandStore.oidc.enabled'>
-                                    <div
-                                        v-if='!brandStore.oidc.enforced'
-                                        class='my-3 d-flex align-items-center'
-                                    >
-                                        <hr class='flex-grow-1 m-0'>
-                                        <span class='mx-2 text-muted small'>or</span>
-                                        <hr class='flex-grow-1 m-0'>
-                                    </div>
-                                    <TablerInlineAlert
-                                        v-if='!brandStore.oidc.discovery'
-                                        class='mb-2'
-                                        title='OIDC Misconfigured'
-                                        description='The administrator has not configured OIDC correctly. Please contact your system administrator.'
-                                        severity='warning'
-                                    />
-                                    <a
-                                        v-else
-                                        class='btn btn-secondary w-100 d-flex align-items-center justify-content-center gap-2'
-                                        href='/api/login/oidc'
-                                    >
-                                        <img
-                                            v-if='brandStore.oidc.logo'
-                                            :src='brandStore.oidc.logo'
-                                            style='height: 20px; width: 20px; object-fit: contain;'
-                                            alt=''
+                                            <hr class='flex-grow-1 m-0'>
+                                            <span class='mx-2 text-muted small'>or</span>
+                                            <hr class='flex-grow-1 m-0'>
+                                        </div>
+                                        <TablerInlineAlert
+                                            v-if='!brandStore.oidc.discovery'
+                                            class='mb-2'
+                                            title='OIDC Misconfigured'
+                                            description='The administrator has not configured OIDC correctly. Please contact your system administrator.'
+                                            severity='warning'
+                                        />
+                                        <a
+                                            v-else
+                                            class='btn btn-secondary w-100 d-flex align-items-center justify-content-center gap-2'
+                                            :href='ssoUrl'
                                         >
-                                        Sign in with {{ brandStore.oidc.name || 'SSO' }}
-                                    </a>
-                                </template>
-                                <template v-if='brandStore.passkey.enabled && !loading && !isBundledPlatform()'>
-                                    <div
-                                        v-if='!brandStore.oidc.enabled || !brandStore.oidc.enforced'
-                                        class='my-3 d-flex align-items-center'
-                                    >
-                                        <hr class='flex-grow-1 m-0'>
-                                        <span class='mx-2 text-muted small'>or</span>
-                                        <hr class='flex-grow-1 m-0'>
-                                    </div>
-                                    <button
-                                        type='button'
-                                        class='btn btn-secondary w-100 d-flex align-items-center justify-content-center gap-2'
-                                        @click='authenticatePasskey'
-                                    >
-                                        <IconFingerprint
-                                            :size='20'
-                                            stroke='1.5'
-                                        />
-                                        Sign in with Passkey
-                                    </button>
-                                </template>
-                                <template v-if='certRenewal.required && !loading'>
-                                    <TablerInlineAlert
-                                        class='mt-3 mb-2'
-                                        title='Certificate Renewal Required'
-                                        :description='certRenewal.expired
-                                            ? "Your TAK certificate is expired or no longer valid. Please enter your password to issue a new one."
-                                            : "Your TAK certificate is expiring soon. Please enter your password to renew it."'
-                                        :severity='certRenewal.expired ? "danger" : "warning"'
-                                    />
-                                    <div class='mb-3'>
-                                        <TablerInput
-                                            v-model='certRenewal.password'
-                                            icon='lock'
-                                            type='password'
-                                            label='Password'
-                                            placeholder='Enter your password'
-                                            @keyup.enter='renewCertificate'
-                                        />
-                                    </div>
-                                    <div class='d-flex gap-2'>
+                                            <img
+                                                v-if='brandStore.oidc.logo'
+                                                :src='brandStore.oidc.logo'
+                                                style='height: 20px; width: 20px; object-fit: contain;'
+                                                alt=''
+                                            >
+                                            Sign in with {{ brandStore.oidc.name || 'SSO' }}
+                                        </a>
+                                    </template>
+                                    <template v-if='brandStore.passkey.enabled && !loading && !isBundledPlatform()'>
+                                        <div
+                                            v-if='!ssoOnly'
+                                            class='my-3 d-flex align-items-center'
+                                        >
+                                            <hr class='flex-grow-1 m-0'>
+                                            <span class='mx-2 text-muted small'>or</span>
+                                            <hr class='flex-grow-1 m-0'>
+                                        </div>
                                         <button
                                             type='button'
-                                            class='btn btn-primary flex-fill'
-                                            @click='renewCertificate'
+                                            class='btn btn-secondary w-100 d-flex align-items-center justify-content-center gap-2'
+                                            @click='authenticatePasskey'
                                         >
-                                            Renew Certificate
+                                            <IconFingerprint
+                                                :size='20'
+                                                stroke='1.5'
+                                            />
+                                            Sign in with Passkey
                                         </button>
-                                        <button
-                                            v-if='!certRenewal.expired'
-                                            type='button'
-                                            class='btn btn-secondary'
-                                            @click='skipCertRenewal'
-                                        >
-                                            Skip
-                                        </button>
-                                    </div>
+                                    </template>
+                                    <template v-if='certRenewal.required && !loading'>
+                                        <TablerInlineAlert
+                                            class='mt-3 mb-2'
+                                            title='Certificate Renewal Required'
+                                            :description='certRenewal.expired
+                                                ? "Your TAK certificate is expired or no longer valid. Please enter your password to issue a new one."
+                                                : "Your TAK certificate is expiring soon. Please enter your password to renew it."'
+                                            :severity='certRenewal.expired ? "danger" : "warning"'
+                                        />
+                                        <div class='mb-3'>
+                                            <TablerInput
+                                                v-model='certRenewal.password'
+                                                icon='lock'
+                                                type='password'
+                                                label='Password'
+                                                placeholder='Enter your password'
+                                                @keyup.enter='renewCertificate'
+                                            />
+                                        </div>
+                                        <div class='d-flex gap-2'>
+                                            <button
+                                                type='button'
+                                                class='btn btn-primary flex-fill'
+                                                @click='renewCertificate'
+                                            >
+                                                Renew Certificate
+                                            </button>
+                                            <button
+                                                v-if='!certRenewal.expired'
+                                                type='button'
+                                                class='btn btn-secondary'
+                                                @click='skipCertRenewal'
+                                            >
+                                                Skip
+                                            </button>
+                                        </div>
+                                    </template>
                                 </template>
                             </div>
                         </div>
@@ -417,6 +426,15 @@ const brandStore = reactive<{
 
 const footerLogoLoaded = ref(false);
 
+const ssoOnly = computed(() => {
+    return brandStore.oidc.enabled && brandStore.oidc.enforced && route.query.local !== 'true' && !isBundledPlatform();
+});
+
+const ssoUrl = computed(() => {
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
+    return redirect ? `/api/login/oidc?redirect=${encodeURIComponent(redirect)}` : '/api/login/oidc';
+});
+
 const customBackgroundColor = computed(() => {
     if (brandStore.login?.background?.enabled && brandStore.login.background.color) {
         return brandStore.login.background.color;
@@ -495,6 +513,7 @@ watch(showSettings, (val) => {
 });
 
 const loading = ref(false);
+const ssoError = ref<string | null>(null);
 const storedUsername = ref<string | null>(null);
 const body = ref<Login_Create>({
     username: '',
@@ -563,6 +582,48 @@ function applyConfig(config: Partial<FullConfig>): void {
 }
 
 onMounted(async () => {
+    if (typeof route.query.sso_error === 'string' && route.query.sso_error) {
+        ssoError.value = route.query.sso_error;
+        const nextQuery = { ...route.query };
+        delete nextQuery.sso_error;
+        router.replace({ query: nextQuery });
+    }
+
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#sso=')) {
+        loading.value = true;
+        const payloadRaw = window.location.hash.slice('#sso='.length);
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        try {
+            const padded = payloadRaw + '='.repeat((4 - (payloadRaw.length % 4)) % 4);
+            const payload = JSON.parse(atob(padded.replace(/-/g, '+').replace(/_/g, '/'))) as {
+                token: string;
+                refresh: string;
+                email: string;
+                session: string;
+                redirect?: string;
+            };
+            await applySession({
+                token: payload.token,
+                refresh: payload.refresh,
+                email: payload.email,
+                session: payload.session,
+            }, true);
+
+            if (payload.redirect && !payload.redirect.includes('/login')) {
+                emit('login');
+                router.replace(payload.redirect);
+            } else {
+                navigateAfterLogin();
+            }
+
+            return;
+        } catch (err) {
+            console.error('Failed to consume SSO login payload', err);
+            ssoError.value = 'SSO Login Failed';
+            loading.value = false;
+        }
+    }
+
     let config: Partial<FullConfig> = {};
     try {
         config = await Config.list(configKeys);
@@ -605,12 +666,13 @@ async function notMe(): Promise<void> {
 
 // Persist a successful login, wiping the database first if a different user
 // than the one cached locally is authenticating.
-async function applySession(login: { token: string; refresh: string; email: string; session: string }): Promise<void> {
+async function applySession(login: { token: string; refresh: string; email: string; session: string }, sso = false): Promise<void> {
     if (storedUsername.value && storedUsername.value !== login.email) {
         await appStore.destroySession();
     }
 
     await appStore.persistSession({ token: login.token, refresh: login.refresh, username: login.email, session: login.session });
+    await appStore.setSSO(sso);
     storedUsername.value = login.email;
 }
 
