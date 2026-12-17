@@ -2,6 +2,10 @@ import type { VideoLeaseProtocols } from '../../../types.ts';
 
 export type PlaybackProtocol = 'webrtc' | 'hls';
 
+export function protocolName(protocol: PlaybackProtocol): string {
+    return protocol === 'webrtc' ? 'WebRTC' : 'HLS';
+}
+
 /**
  * Leases proxying an existing HTTP(S) source are HLS streams being re-served
  * by MediaMTX - keep HLS as their default. Everything else (RTSP/RTMP/SRT/etc)

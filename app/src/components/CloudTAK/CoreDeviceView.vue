@@ -279,6 +279,16 @@
                     />
                 </div>
 
+                <div v-show='tab === "files"'>
+                    <PropertyCoreEntityBlobs
+                        :entity='device.id'
+                        :edit='is_editable'
+                        :creator='is_creator'
+                        :preview='true'
+                        @change='blobTotal = $event'
+                    />
+                </div>
+
                 <div v-show='tab === "channels"'>
                     <PropertyCoreEntityChannels
                         :model-value='device.channels'
@@ -315,6 +325,7 @@ import {
     IconBarcode,
     IconVersions,
     IconHeartbeat,
+    IconFiles,
     IconAffiliate,
     IconListDetails,
     IconBuildingFactory2,
@@ -331,6 +342,7 @@ import PropertyCoreEntityExternalId from './Property/PropertyCoreEntityExternalI
 import PropertyCoreEntityLinks from './Property/PropertyCoreEntityLinks.vue';
 import PropertyCoreEntityChannels from './Property/PropertyCoreEntityChannels.vue';
 import PropertyCoreEntityMetadata from './Property/PropertyCoreEntityMetadata.vue';
+import PropertyCoreEntityBlobs from './Property/PropertyCoreEntityBlobs.vue';
 import PropertyCoreEntityTimes from './Property/PropertyCoreEntityTimes.vue';
 import type { CoreDevice } from '../../types.ts';
 import { server } from '../../std.ts';
@@ -357,14 +369,17 @@ const error = ref<Error | undefined>();
 // doesn't replace the Device with an error page
 const saveError = ref<Error | undefined>();
 
-const tabs: Array<PropertyTab> = [
+const blobTotal = ref(0);
+
+const tabs = computed<Array<PropertyTab>>(() => [
     { value: 'details', label: 'Details', icon: IconListDetails },
+    { value: 'files', label: 'Files', icon: IconFiles, count: blobTotal.value },
     { value: 'channels', label: 'Channels', icon: IconAffiliate },
-];
+]);
 
 const tab = useRouteTab({
     base: () => `/device/${deviceKey.value}`,
-    tabs: () => tabs.map((t) => t.value),
+    tabs: () => tabs.value.map((t) => t.value),
     fallback: 'details',
 });
 

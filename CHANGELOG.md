@@ -24,6 +24,17 @@
 
 ### Pending Release
 
+- :tada: Add CoreBlobs - files & pictures associated with a CoreEvent or CoreDevice, stored on S3 - via `/api/core/entity/:entity/blob`
+- :tada: Add Files tab to the CoreEvent & CoreDevice sidebars
+- :rocket: Add `blob` retention task to remove files left behind by deleted CoreEvents & CoreDevices
+- :rocket: Show the active streaming protocol, WebRTC or HLS, as a badge on the video player
+- :rocket: Redesign the radial menu to match the sidebar theme with labeled actions, keyboard navigation & a Transform submenu (previously Geometry) that opens as an outer arc, or replaces the ring on mobile
+- :rocket: Keep the radial menu on screen when opened near the edge of the map
+- :rocket: Match the width of the multiple feature select menu to the radial menu
+- :bug: Limit the height of the multiple feature select menu & scroll additional features to prevent it running off the screen
+- :bug: Fix scrolling changing the selected radial menu action
+- :bug: Fix radial menu closing when right-clicking a new location while it is already open
+
 ### v14.17.4 - 2026-12-16
 
 - :bug: Ensure applied iconset is displayed in CoreEvent sidebar

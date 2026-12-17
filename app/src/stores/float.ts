@@ -137,7 +137,7 @@ export const useFloatStore = defineStore('float', {
             this.panes.set(opts.uid, pane);
             return pane;
         },
-        addAttachment(attachment: Attachment) {
+        addAttachment(attachment: Attachment & { url?: string }) {
             this.panes.set(attachment.hash, {
                 uid: attachment.hash,
                 component: markRaw(FloatingAttachment),

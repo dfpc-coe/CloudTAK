@@ -3,12 +3,12 @@ import { sql } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import type { GenericListInput } from '@openaddresses/batch-generic';
-import Auth, { AuthUser, AuthResource, AuthResourceAccess } from '../../../common/auth.js';
+import { AuthUser, AuthResourceAccess } from '../../../common/auth.js';
+import type { AuthResource } from '../../../common/auth.js';
 import type { CoreEntityTimeline } from '../../../common/schema.js';
-import { CoreEntityTimeline_Type, LayerMapping_Destination } from '../../../common/enums.js';
+import { CoreEntityTimeline_Type } from '../../../common/enums.js';
 import type { CoreEntityTimelineResponse, CoreEntityTimelineCounts, CoreEntityTimelineInput, CoreEntityTimelinePatch } from '../../../common/types.js';
-import type ConfigStateless from '../../config.js';
-import EntityControl from './entity.js';
+import EntityKindControl from './entity-kind.js';
 import { uniqueViolation } from '../pg-error.js';
 
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
@@ -16,45 +16,7 @@ type Entry = Static<typeof CoreEntityTimelineResponse>;
 
 const EXTERNAL_ID_CONFLICT = 'external_id is already used by another entry of this Entity';
 
-export default class TimelineControl {
-    config: ConfigStateless;
-    eventControl: EntityControl;
-    deviceControl: EntityControl;
-
-    constructor(config: ConfigStateless) {
-        this.config = config;
-        this.eventControl = new EntityControl(config, 'Event');
-        this.deviceControl = new EntityControl(config, 'Device');
-    }
-
-    /**
-     * Load the Entity's sharing columns and the access rules of its kind - a
-     * token must also hold read access to that kind (`event:read` or `device:read`)
-     */
-    async #entity(auth: AuthUser | AuthResource, id: string) {
-        const entity = await this.config.models.CoreEntity.shared_from(id);
-        const device = entity.kind === LayerMapping_Destination.COREDEVICE;
-
-        await Auth.ensure_scope(this.config, auth, device ? 'device:read' : 'event:read');
-
-        const control = device ? this.deviceControl : this.eventControl;
-        const connection = auth instanceof AuthResource ? await control.resourceConnection(auth) : null;
-
-        return { entity, control, connection };
-    }
-
-    /** The requester must be able to see the Entity the Timeline belongs to */
-    async ensureAccess(auth: AuthUser | AuthResource, id: string): Promise<void> {
-        const { entity, control, connection } = await this.#entity(auth, id);
-        await control.ensureAccess(auth, entity, connection);
-    }
-
-    /** The requester must be able to edit the Entity the Timeline belongs to */
-    async ensureEditable(auth: AuthUser | AuthResource, id: string): Promise<void> {
-        const { entity, control, connection } = await this.#entity(auth, id);
-        await control.ensureEditable(auth, entity, connection);
-    }
-
+export default class TimelineControl extends EntityKindControl {
     /** Load an entry, ensuring it belongs to the Entity in the URL */
     async #entry(entity: string, entry: string): Promise<Row> {
         const loaded = await this.config.models.CoreEntityTimeline.from(entry);

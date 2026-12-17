@@ -190,6 +190,35 @@ export const CoreEntityTimeline = pgTable('core_entity_timeline', {
     };
 });
 
+/** Metadata of a file - its bytes are stored on S3 at blob/<id> */
+export const CoreBlob = pgTable('core_blob', {
+    id: uuid().primaryKey().default(sql`gen_random_uuid()`),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    username: text().references(() => Profile.username, { onDelete: 'set null' }), // Set when uploaded by a user
+    connection: integer().references(() => Connection.id, { onDelete: 'set null' }), // Set when uploaded by a Connection or Layer token
+    layer: integer().references(() => Layer.id, { onDelete: 'set null' }), // Set when uploaded by a Layer token
+    name: text().notNull(),
+    mime: text().notNull(),
+    size: bigint({ mode: 'number' }).notNull(), // Bytes
+    hash: text().notNull(), // SHA-256
+    remarks: text().notNull().default(''),
+    captured: timestamp({ withTimezone: true, mode: 'string' }), // When the content was recorded - ie: a photo was taken
+    geometry: geometry({ type: GeometryType.Point, srid: 4326 }).$type<Point>(), // Where the content was recorded
+    metadata: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+});
+
+/** Links a Blob to a Core Entity - a Blob without a link is removed by the blob retention task */
+export const CoreEntityBlob = pgTable('core_entity_blob', {
+    entity: uuid().notNull().references(() => CoreEntity.id, { onDelete: 'cascade' }),
+    blob: uuid().notNull().references(() => CoreBlob.id, { onDelete: 'cascade' }),
+}, table => ({
+    pk: primaryKey({
+        columns: [table.entity, table.blob],
+    }),
+    blob_idx: index('core_entity_blob_blob_idx').on(table.blob),
+}));
+
 /** A Device acting on a Core Event - ie: navigate to, loiter around */
 export const CoreEventEffect = pgTable('core_entity_effect', {
     id: uuid().primaryKey().default(sql`gen_random_uuid()`),
