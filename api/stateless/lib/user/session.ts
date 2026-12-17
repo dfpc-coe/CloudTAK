@@ -15,18 +15,22 @@ import Provider from '../provider.js';
 // race between two tabs, not a replay - reject it without revoking the session
 const ROTATION_GRACE_MS = 60 * 1000;
 
+export const CertificateStatusResponse = Type.Object({
+    certRenewalRequired: Type.Optional(Type.Boolean({
+        description: 'The stored TAK certificate is missing, revoked, expired or about to expire - the client should collect a password and call POST /login/certificate to regenerate it',
+    })),
+    certExpired: Type.Optional(Type.Boolean({
+        description: 'The stored TAK certificate is unusable (missing, revoked or expired) - renewal cannot be skipped',
+    })),
+});
+
 export const LoginResponse = Type.Object({
     token: Type.String(),
     refresh: Type.String({ description: 'Opaque token for POST /login/refresh - each use extends the session by the configured refresh lifetime' }),
     access: Type.Enum(AuthUserAccess),
     email: Type.String(),
     session: Type.String(),
-    certRenewalRequired: Type.Optional(Type.Boolean({
-        description: 'The stored TAK certificate is missing, revoked, expired or about to expire - the client should collect a password and call POST /login to regenerate it',
-    })),
-    certExpired: Type.Optional(Type.Boolean({
-        description: 'The stored TAK certificate is unusable (missing, revoked or expired) - renewal cannot be skipped',
-    })),
+    ...CertificateStatusResponse.properties,
 });
 
 export type LoginResponseType = {

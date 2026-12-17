@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import RadialRing from './RadialRing.vue';
 
 const items = [
-    { id: 'view', label: 'View', icon: IconListDetails },
+    { id: 'view', label: 'Details', icon: IconListDetails },
     { id: 'geometry', label: 'Geometry', icon: IconGitFork, items: [
         { id: 'buffer', label: 'Buffer', icon: IconCopy },
         { id: 'copy', label: 'Copy', icon: IconCopy },
@@ -18,7 +18,7 @@ function ring(compact = false) {
 describe('RadialRing', () => {
     it('labels each item and selects it on click', async () => {
         const wrapper = ring();
-        expect(wrapper.findAll('text').map((text) => text.text())).toEqual(['View', 'Geometry']);
+        expect(wrapper.findAll('text').map((text) => text.text())).toEqual(['Details', 'Geometry']);
 
         await wrapper.get('[data-id="view"]').trigger('click');
         expect(wrapper.emitted('select')).toEqual([['view']]);
@@ -52,7 +52,7 @@ describe('RadialRing', () => {
         expect(document.activeElement?.getAttribute('data-id')).toBe('buffer');
 
         await wrapper.get('[data-id="back"]').trigger('click');
-        expect(labels()).toEqual(['View', 'Geometry']);
+        expect(labels()).toEqual(['Details', 'Geometry']);
         expect(wrapper.emitted('select')).toBeUndefined();
 
         await wrapper.get('[data-id="geometry"]').trigger('click');
@@ -60,7 +60,7 @@ describe('RadialRing', () => {
         expect(wrapper.emitted('select')).toEqual([['copy']]);
 
         await wrapper.get('[data-id="copy"]').trigger('keyup', { key: 'Escape' });
-        expect(labels()).toEqual(['View', 'Geometry']);
+        expect(labels()).toEqual(['Details', 'Geometry']);
         wrapper.unmount();
     });
 

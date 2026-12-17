@@ -1054,6 +1054,16 @@
         "query": false,
         "res": true
     },
+    "GET /login/certificate": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "POST /login/certificate": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
     "GET /login": {
         "body": false,
         "query": false,

@@ -84,6 +84,7 @@ export const useAppStore = defineStore('cloudtak-app', {
         resolvedTheme: ResolvedThemeMode;
         loading: boolean;
         loadingStage: string;
+        certificate: { required: boolean; expired: boolean; dismissed: boolean };
     } => ({
         tokenExpiry: null,
         tokenLifetime: null,
@@ -95,7 +96,13 @@ export const useAppStore = defineStore('cloudtak-app', {
         resolvedTheme: 'dark',
         loading: true,
         loadingStage: '',
+        certificate: { required: false, expired: false, dismissed: false },
     }),
+    getters: {
+        certificatePrompt: (state): boolean => {
+            return state.user && state.certificate.required && !state.certificate.dismissed;
+        },
+    },
     actions: {
         async setServerUrl(serverUrl: string): Promise<void> {
             await Preferences.set({ key: 'serverUrl', value: serverUrl });
@@ -130,6 +137,35 @@ export const useAppStore = defineStore('cloudtak-app', {
             const decoded = decodeToken(token);
             this.tokenExpiry = decoded.expiry;
             this.tokenLifetime = decoded.lifetime;
+        },
+
+        setCertificateStatus(status: { certRenewalRequired?: boolean; certExpired?: boolean }): void {
+            const required = status.certRenewalRequired === true;
+            const expired = status.certExpired === true;
+
+            this.certificate = {
+                required,
+                expired,
+                // A reminder stays dismissed until the certificate stops working
+                dismissed: this.certificate.dismissed && required && !expired,
+            };
+        },
+
+        /**
+         * Ask the server whether the TAK certificate still works, returning
+         * true when it must be replaced before TAK requests succeed
+         */
+        async checkCertificate(): Promise<boolean> {
+            try {
+                const res = await server.GET('/api/login/certificate');
+                if (res.error) throw new Error(res.error.message);
+
+                this.setCertificateStatus(res.data);
+            } catch (err) {
+                console.warn('Certificate check did not complete', err);
+            }
+
+            return this.certificate.expired;
         },
 
         async getSessionId(): Promise<string | undefined> {
@@ -234,6 +270,8 @@ export const useAppStore = defineStore('cloudtak-app', {
                     username: res.data.email,
                     session: res.data.session,
                 });
+
+                this.setCertificateStatus(res.data);
 
                 setSessionRefresher(() => this.refreshSession());
 

@@ -27,6 +27,10 @@
 - :tada: Add CoreBlobs - files & pictures associated with a CoreEvent or CoreDevice, stored on S3 - via `/api/core/entity/:entity/blob`
 - :tada: Add Files tab to the CoreEvent & CoreDevice sidebars
 - :rocket: Add `blob` retention task to remove files left behind by deleted CoreEvents & CoreDevices
+- :tada: Prompt signed in users to renew an expiring, expired or revoked TAK certificate from a modal without leaving the map
+- :tada: Add `GET /api/login/certificate` & `POST /api/login/certificate` to check & renew the TAK certificate of the current login session
+- :rocket: Move the login form into a standalone `LoginBox` component shared by the login page & the certificate renewal modal
+- :bug: Reconnect every open client of a user after their certificate is regenerated
 - :rocket: Show the active streaming protocol, WebRTC or HLS, as a badge on the video player
 - :rocket: Redesign the radial menu to match the sidebar theme with labeled actions, keyboard navigation & a Transform submenu (previously Geometry) that opens as an outer arc, or replaces the ring on mobile
 - :rocket: Keep the radial menu on screen when opened near the edge of the map

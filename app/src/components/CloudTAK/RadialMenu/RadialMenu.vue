@@ -170,7 +170,7 @@ function fit() {
 }
 
 async function genMenuItems(radialCot: typeof mapStore.radial.cot): Promise<RadialMenuItem[]> {
-    const view: RadialMenuItem = { id: 'view', label: 'View', icon: IconListDetails };
+    const view: RadialMenuItem = { id: 'view', label: 'Details', icon: IconListDetails };
     const items: RadialMenuItem[] = [];
 
     if (mode === 'cot') {
