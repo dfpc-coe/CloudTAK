@@ -166,6 +166,18 @@ describe('Subscription', () => {
         expect(sub.role.type).toBe('MISSION_OWNER');
     });
 
+    it('announces a refreshed role to live instances only when asked', async () => {
+        const live = await Subscription.from(GUID, { live: true });
+        const other = await Subscription.from(GUID);
+        if (!live || !other) throw new Error('missing subscription');
+        expect(live.role.type).toBe('MISSION_SUBSCRIBER');
+        await other.refreshRole();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(live.role.type).toBe('MISSION_SUBSCRIBER');
+        await other.refreshRole({ announce: true });
+        await vi.waitFor(() => expect(live.role.type).toBe('MISSION_OWNER'));
+        live.close();
+    });
     it('propagates a refreshed role to live instances', async () => {
         const live = await Subscription.from(GUID, { live: true });
         const other = await Subscription.from(GUID);
