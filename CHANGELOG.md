@@ -23,8 +23,10 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
-- :bug: ATAK no longer warns that CloudTAK users run "an older version of the TAK platform" when their role is changed - ATAK decides this from the `takv` platform string, so CloudTAK announces `ATAK-CloudTAK`, and the `t-x-m-r` message TAK Server sends when an owner changes your role refreshes the role of the Data Sync - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2006
 
+### v14.18.0 - 2026-12-18
+
+- :bug: ATAK no longer warns that CloudTAK users run "an older version of the TAK platform" when their role is changed - ATAK decides this from the `takv` platform string, so CloudTAK announces `ATAK-CloudTAK`, and the `t-x-m-r` message TAK Server sends when an owner changes your role refreshes the role of the Data Sync - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2006
 - :tada: Add CoreBlobs - files & pictures associated with a CoreEvent or CoreDevice, stored on S3 - via `/api/core/entity/:entity/blob`
 - :tada: Add Files tab to the CoreEvent & CoreDevice sidebars
 - :rocket: Add `blob` retention task to remove files left behind by deleted CoreEvents & CoreDevices
