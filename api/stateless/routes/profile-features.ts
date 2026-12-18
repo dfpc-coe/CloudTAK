@@ -10,7 +10,7 @@ import Auth from '../../common/auth.js';
 import { ProfileFeature } from '../../common/schema.js';
 import { StandardResponse, FeatureResponse, GeoJSONFeatureCollection, GeoJSONFeature } from '../../common/types.js';
 import { ExportFeatureFormat } from '../../common/enums.js';
-import { enabledGeofence, isUserPuck } from '../lib/control/feature.js';
+import { enabledGeofence, isUserPuck, isDegenerateGeometry } from '../lib/control/feature.js';
 import ConnectionEvents, { ConnectionEventDataType, ConnectionEventAction } from '../lib/connection-events.js';
 import { sql } from 'drizzle-orm';
 import * as Default from '../lib/constants.js';
@@ -261,6 +261,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (isUserPuck(req.body.id, req.body.properties)) {
                 throw new Err(400, null, 'User markers cannot be saved as features');
+            }
+
+            if (isDegenerateGeometry(req.body.geometry)) {
+                throw new Err(400, null, 'Geometry does not have enough positions');
             }
 
             // Saving to database implies archived

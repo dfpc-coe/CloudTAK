@@ -227,7 +227,7 @@
 <script setup lang='ts'>
 import GeoJSONInput from './Inputs/GeoJSONInput.vue';
 import BufferInput from './Inputs/BufferInput.vue';
-import { ref, shallowRef, watch, computed, toRaw, nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
+import { ref, shallowRef, watch, computed, toRaw, markRaw, nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import GPSPanel from './GPSPanel/GPSPanel.vue';
 import PluginPane from './PluginPane.vue';
 import MapControls from './MapControls.vue';
@@ -603,7 +603,7 @@ function selectFeat(selectedFeat: MapGeoJSONFeature | COT) {
         });
     } else {
         mapStore.select.feats = [];
-        mapStore.viewedFeature = selectedFeat;
+        mapStore.viewedFeature = markRaw(selectedFeat);
         router.push(`/menu/feature`);
     }
 }

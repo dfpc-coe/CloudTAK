@@ -11,6 +11,7 @@ import { v4 as randomUUID } from 'uuid';
 import { Preferences } from '@capacitor/preferences';
 import { defineStore } from 'pinia'
 import { markRaw } from 'vue';
+import type { Raw } from 'vue';
 import DrawTool, { DrawToolMode } from './modules/draw.ts';
 import IconManager from './modules/icons.ts';
 import FontManager from './modules/fonts.ts';
@@ -212,12 +213,12 @@ export const useMapStore = defineStore('cloudtak', {
             feats: Array<COT | MapGeoJSONFeature>;
             x: number;
             y: number;
-            popup?: mapgl.Popup;
+            popup?: Raw<mapgl.Popup>;
         },
-        viewedFeature?: Feature | MapGeoJSONFeature,
+        viewedFeature?: Raw<Feature | MapGeoJSONFeature>,
         radial: {
             mode: string | undefined;
-            cot: Feature | MapGeoJSONFeature | undefined;
+            cot: Raw<Feature | MapGeoJSONFeature> | undefined;
             x: number;
             y: number;
             lngLat?: LngLat;
@@ -1983,8 +1984,7 @@ export const useMapStore = defineStore('cloudtak', {
 
             if (!opts.mode) opts.mode = this.featureSource(feat) || 'feat';
 
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (this.radial as any).cot = feat;
+            this.radial.cot = markRaw(feat);
             this.radial.mode = opts.mode;
 
             if (feat.geometry && feat.geometry.type === 'Point' && feat.properties && feat.properties.center) {
