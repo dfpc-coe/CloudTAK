@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :bug: Channel pickers that choose where to write or share to (Data Sync, Marti destination, Video Leases, Files, Forms, Core Events & Devices) only offer Channels the user can send to, `GroupSelect` gains a `direction` prop - Closes: https://github.com/dfpc-coe/CloudTAK/issues/1994
+
 ### v14.18.0 - 2026-12-18
 
 - :bug: ATAK no longer warns that CloudTAK users run "an older version of the TAK platform" when their role is changed - ATAK decides this from the `takv` platform string, so CloudTAK announces `ATAK-CloudTAK`, and the `t-x-m-r` message TAK Server sends when an owner changes your role refreshes the role of the Data Sync - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2006
