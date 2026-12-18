@@ -30,7 +30,7 @@
             class='h-100 w-100'
         >
             <img
-                v-if='[".png", ".jpg", ".jpeg", ".webp"].includes(pane.config.attachment.ext.toLowerCase())'
+                v-if='[".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(pane.config.attachment.ext.toLowerCase())'
                 :src='String(downloadAssetUrl(pane.config.attachment))'
                 style='
                     width: 100%;

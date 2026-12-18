@@ -374,6 +374,34 @@ export const CoreEntityTimelinePatch = Type.Object({
     })),
 });
 
+export const CoreBlobResponse = Type.Object({
+    id: Type.String(),
+    created: Type.String(),
+    updated: Type.String(),
+    username: Type.Union([Type.Null(), Type.String()], { description: 'Username of the uploader if uploaded by a user' }),
+    connection: Type.Union([Type.Null(), Type.Integer()], { description: 'Connection that uploaded the Blob if uploaded by a Connection or Layer token' }),
+    layer: Type.Union([Type.Null(), Type.Object({
+        id: Type.Integer(),
+        name: Type.String(),
+    })], { description: 'Layer that uploaded the Blob if uploaded by a Layer token' }),
+    name: Type.String({ description: 'File name' }),
+    mime: Type.String({ description: 'Content type declared at upload' }),
+    size: Type.Integer({ description: 'Size in bytes' }),
+    hash: Type.String({ description: 'SHA-256 of the content' }),
+    remarks: Type.String(),
+    captured: Type.Union([Type.Null(), Type.String()], { description: 'When the content was recorded - ie: a photo was taken' }),
+    geometry: Type.Union([Type.Null(), GeoJSONFeatureGeometryPoint], { description: 'Where the content was recorded' }),
+    metadata: Type.Record(Type.String(), Type.Unknown()),
+});
+
+export const CoreBlobPatch = Type.Object({
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+    remarks: Type.Optional(Type.String()),
+    captured: Type.Optional(Type.Union([Type.Null(), Type.String({ format: 'date-time' })])),
+    geometry: Type.Optional(Type.Union([Type.Null(), GeoJSONFeatureGeometryPoint])),
+    metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+});
+
 export const CoreEventEffectResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),

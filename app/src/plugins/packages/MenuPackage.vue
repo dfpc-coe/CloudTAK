@@ -192,6 +192,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import type { Server, Package, Feature } from '../../types.ts';
 import { server } from '../../std.ts';
+import { formatBytes } from '../../utils/bytes.ts';
 import Share from '../../components/CloudTAK/util/Share.vue';
 import InlineExpiration from '../../components/CloudTAK/util/InlineExpiration.vue';
 import InlineGroupSelect from '../../components/CloudTAK/util/InlineGroupSelect.vue';
@@ -303,20 +304,6 @@ const packageExpiration = computed(() => {
         ? timeDiff(normalizedExpiration)
         : formatDateValue(normalizedExpiration);
 });
-
-function formatBytes(bytes: number): string {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let value = bytes;
-    let unitIndex = 0;
-
-    while (value >= 1024 && unitIndex < units.length - 1) {
-        value /= 1024;
-        unitIndex++;
-    }
-
-    const precision = value >= 10 || unitIndex === 0 ? 0 : 1;
-    return `${value.toFixed(precision)} ${units[unitIndex]}`;
-}
 
 function formatDateValue(value: number | string): string {
     if (typeof value === 'number') {

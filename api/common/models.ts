@@ -1,4 +1,5 @@
 import Modeler, { Pool } from '@openaddresses/batch-generic';
+import CoreBlob from './models/CoreBlob.js';
 import CoreDevice from './models/CoreDevice.js';
 import CoreEntity from './models/CoreEntity.js';
 import CoreEventBoardEvent from './models/CoreEventBoardEvent.js';
@@ -35,6 +36,7 @@ export default class Models {
     Server: Modeler<typeof pgtypes.Server>;
 
 
+    CoreBlob: CoreBlob;
     CoreDevice: CoreDevice;
     CoreEntity: CoreEntity;
     CoreEventBoard: Modeler<typeof pgtypes.CoreEventBoard>;
@@ -94,6 +96,7 @@ export default class Models {
     LayerOutgoing: Modeler<typeof pgtypes.LayerOutgoing>;
 
     constructor(pg: Pool<typeof pgtypes>) {
+        this.CoreBlob = new CoreBlob(pg);
         this.CoreDevice = new CoreDevice(pg);
         this.CoreEntity = new CoreEntity(pg);
         this.CoreEventBoard = new Modeler(pg, pgtypes.CoreEventBoard);

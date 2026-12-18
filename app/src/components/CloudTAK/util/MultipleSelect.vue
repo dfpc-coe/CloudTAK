@@ -1,10 +1,8 @@
 <template>
     <div
         ref='selectMenu'
-        class='cloudtak-panel p-2'
-        style='
-            width: 200px;
-        '
+        class='cloudtak-panel multiple-select p-2'
+        :style='{ width: `${RING.outer * 2}px` }'
     >
         <div
             v-for='(feat, idx) in mapStore.select.feats'
@@ -25,8 +23,9 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, onMounted, onUnmounted, watch, markRaw } from 'vue';
+import { nextTick, ref, onMounted, onUnmounted, watch, markRaw } from 'vue';
 import Feature from './FeatureRow.vue'
+import { RING } from '../RadialMenu/geometry.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import { getFeatureOverlay } from './featureCut.ts';
 import { fetchTitleTemplate, featureTitle } from './titleTemplate.ts';
@@ -61,13 +60,18 @@ watch(() => mapStore.select.feats as unknown as Array<MapGeoJSONFeature>, async 
 
     if ((mapStore.select.feats as unknown) !== feats) return;
     rows.value = next;
+
+    // Loaded titles change the height, which the popup only accounts for when positioned
+    await nextTick();
+    if (mapStore.select.popup?.isOpen()) {
+        mapStore.select.popup.setLngLat(mapStore.select.popup.getLngLat());
+    }
 }, { immediate: true });
 
 onMounted(() => {
     if (!selectMenu.value) return;
 
     if (!mapStore.select.popup) {
-        // @ts-expect-error mapgl.Popup causes deep UnwrapRef instantiation in Pinia reactive stores
         mapStore.select.popup = markRaw(new mapgl.Popup({
             closeButton: false,
             closeOnClick: false,
@@ -105,6 +109,14 @@ onUnmounted(() => {
 </script>
 
 <style>
+/* Roughly 5.5 rows, so a partial row hints at more. The popup flips above or below
+ * its anchor, so staying under half of the screen always leaves a side that fits. */
+.multiple-select {
+    max-height: min(340px, 45dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 .multiple-select-popup {
     pointer-events: none;
 }
