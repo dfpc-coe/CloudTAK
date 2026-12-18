@@ -510,6 +510,11 @@ export default class Subscription {
 
         this.meta = meta;
 
+        // The stored copy is what the Subscription is rebuilt from on the next load
+        await db.subscription.update(this.guid, {
+            meta: JSON.parse(JSON.stringify(meta)),
+        });
+
         return meta;
     }
 
