@@ -30,6 +30,7 @@
 - :tada: Prompt signed in users to renew an expiring, expired or revoked TAK certificate from a modal without leaving the map
 - :tada: Add `GET /api/login/certificate` & `POST /api/login/certificate` to check & renew the TAK certificate of the current login session
 - :rocket: Move the login form into a standalone `LoginBox` component shared by the login page & the certificate renewal modal
+- :rocket: Match the login box & startup loading screen to the surface of the map loading modal & menu sidebars
 - :bug: Reconnect every open client of a user after their certificate is regenerated
 - :rocket: Show the active streaming protocol, WebRTC or HLS, as a badge on the video player
 - :rocket: Redesign the radial menu to match the sidebar theme with labeled actions, keyboard navigation & a Transform submenu (previously Geometry) that opens as an outer arc, or replaces the ring on mobile

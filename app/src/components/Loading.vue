@@ -4,7 +4,7 @@
             <div class='row align-items-center g-4'>
                 <div class='col-lg'>
                     <div class='container-tight'>
-                        <div class='card card-md'>
+                        <div class='card card-md cloudtak-panel'>
                             <div class='card-body'>
                                 <div
                                     class='text-center'
