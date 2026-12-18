@@ -178,6 +178,20 @@ describe('Subscription', () => {
         await vi.waitFor(() => expect(live.role.type).toBe('MISSION_OWNER'));
         live.close();
     });
+
+    it('stores the fetched mission so the next load starts from it', async () => {
+        const fetched = { ...mission, defaultRole: { type: 'MISSION_SUBSCRIBER' } } as unknown as Mission;
+        server.GET.mockImplementation(async (path: string) => {
+            if (path === '/api/marti/missions/{:guid}') return { data: fetched };
+            return { data: { data: [] } };
+        });
+        const sub = await Subscription.from(GUID);
+        if (!sub) throw new Error('missing subscription');
+        await sub.fetch();
+        expect((await db.subscription.get(GUID))?.meta).toMatchObject({ defaultRole: { type: 'MISSION_SUBSCRIBER' } });
+        const next = await Subscription.from(GUID);
+        expect(next?.meta).toMatchObject({ defaultRole: { type: 'MISSION_SUBSCRIBER' } });
+    });
     it('propagates a refreshed role to live instances', async () => {
         const live = await Subscription.from(GUID, { live: true });
         const other = await Subscription.from(GUID);

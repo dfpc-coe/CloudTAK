@@ -50,6 +50,11 @@ export enum DrawToolMode {
 const MIN_POLYGON_AREA = 1; // m²
 
 export function isDegenerate(geometry: { type: string }): boolean {
+    if (geometry.type === 'LineString') {
+        const coords = (geometry as LineString).coordinates;
+        return new Set(coords.map((c) => `${c[0]},${c[1]}`)).size < 2;
+    }
+
     return geometry.type === 'Polygon' && area(geometry as Polygon) < MIN_POLYGON_AREA;
 }
 
