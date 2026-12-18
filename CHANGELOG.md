@@ -23,6 +23,7 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :bug: Data Sync Users shows the reason TAK Server gives when a role change is refused instead of `Failed to change user role`, greys out the roles TAK Server will refuse (below the default role of a Data Sync without a password, or above your own) and shows `Owner`, `Subscriber` or `Read Only` in the subscriber list - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2007
 
 ### v14.18.0 - 2026-12-18
 

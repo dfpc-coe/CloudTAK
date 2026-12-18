@@ -628,7 +628,7 @@ export default class Subscription {
             }
         });
 
-        if (error) throw new Error('Failed to change user role');
+        if (error) throw new Error(error.message || 'Failed to change user role');
 
         await this.refreshRole();
     }
