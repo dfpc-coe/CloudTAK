@@ -179,6 +179,30 @@
             </ConfigRow>
         </ConfigGroup>
 
+        <ConfigGroup label='Authentication Code'>
+            <ConfigRow
+                :icon='IconShieldLock'
+                title='Authentication Code Field'
+                description='Show an optional field for a one-time code on the login page. When filled in, the code is appended to the password before it is sent to the TAK Server, for LDAP or other backends that read an MFA code from the end of the password (ie: Authentik LDAP outpost with Code-based MFA Support).'
+            >
+                <TablerToggle
+                    v-model='config["login::mfa::enabled"]'
+                    :disabled='!edit'
+                />
+            </ConfigRow>
+            <ConfigField
+                v-if='config["login::mfa::enabled"]'
+                v-model='config["login::mfa::separator"]'
+                :edit='edit'
+                :icon='IconSeparator'
+                title='Code Separator'
+                description='Characters placed between the password and the code. Authentik LDAP expects ";". Leave empty for backends such as FreeIPA that read the code directly after the password.'
+                inline
+                mono
+                width='6rem'
+            />
+        </ConfigGroup>
+
         <ConfigGroup label='Sessions'>
             <ConfigField
                 v-model='config["login::token::expiry"]'
@@ -231,6 +255,7 @@ import {
     IconFingerprint,
     IconClock,
     IconHourglass,
+    IconSeparator,
 } from '@tabler/icons-vue';
 import ConfigPage from './util/ConfigPage.vue';
 import ConfigGroup from './util/ConfigGroup.vue';
@@ -258,6 +283,8 @@ interface LoginConfig {
     'oidc::scopes': string;
     'oidc::logo': string;
     'passkey::enabled': boolean;
+    'login::mfa::enabled': boolean;
+    'login::mfa::separator': string;
     'login::token::expiry': number;
     'login::refresh::expiry': number;
 }
@@ -286,6 +313,8 @@ const config = ref<LoginConfig>({
     'oidc::scopes': '',
     'oidc::logo': '',
     'passkey::enabled': true,
+    'login::mfa::enabled': false,
+    'login::mfa::separator': ';',
     'login::token::expiry': 192,
     'login::refresh::expiry': 720,
 });
@@ -327,6 +356,8 @@ async function fetch(): Promise<void> {
             'oidc::scopes': data['oidc::scopes'] ?? '',
             'oidc::logo': data['oidc::logo'] ?? '',
             'passkey::enabled': data['passkey::enabled'] ?? true,
+            'login::mfa::enabled': data['login::mfa::enabled'] ?? false,
+            'login::mfa::separator': data['login::mfa::separator'] ?? ';',
             'login::token::expiry': data['login::token::expiry'] ?? 192,
             'login::refresh::expiry': data['login::refresh::expiry'] ?? 720,
         };
