@@ -101,4 +101,37 @@ export default class MissionControl {
 
         return { token: data.items[0]?.mission_token || undefined };
     }
+
+    /**
+     * Refuse a role change or removal that would leave a Mission without an owner
+     *
+     * Mirrors how TAK Server matches subscriptions - a change with a username applies
+     * to every subscription of that username, otherwise only to the given clientUid.
+     * A change without a role is a removal.
+     */
+    async assertOwnerRemains(
+        api: TAKAPI,
+        guid: string,
+        changes: Array<{ clientUid: string; username?: string; role?: string }>,
+        opts: Static<typeof MissionOptions>,
+    ): Promise<void> {
+        const leaving = changes.filter((change) => change.role !== 'MISSION_OWNER');
+        if (!leaving.length) return;
+
+        const subscribers = await api.Mission.subscriptionRoles(guid, opts);
+        const owners = subscribers.data.filter((sub) => sub.role.type === 'MISSION_OWNER');
+        if (!owners.length) return;
+
+        const remaining = owners.filter((owner) => {
+            return !leaving.some((change) => {
+                return change.username
+                    ? owner.username === change.username
+                    : owner.clientUid === change.clientUid;
+            });
+        });
+
+        if (!remaining.length) {
+            throw new Err(409, null, 'A Data Sync must keep at least one owner');
+        }
+    }
 }
