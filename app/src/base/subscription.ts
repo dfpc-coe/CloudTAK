@@ -461,7 +461,7 @@ export default class Subscription {
      * Refresh the caller's role from the server - it changes when the user
      * subscribes, is promoted by an owner, or gains a mission token
      */
-    async refreshRole(): Promise<MissionRole> {
+    async refreshRole(opts: { announce?: boolean } = {}): Promise<MissionRole> {
         const { data, error } = await server.GET('/api/marti/missions/{:guid}/role', {
             params: {
                 path: { ':guid': this.guid }
@@ -476,6 +476,19 @@ export default class Subscription {
         await db.subscription.update(this.guid, {
             role: JSON.parse(JSON.stringify(this.role)),
         });
+
+        // Other live instances (ie: an open Mission view) reload from the local DB
+        if (opts.announce) {
+            announce({
+                guid: this.guid,
+                type: SubscriptionEventType.UPDATE,
+                origin: this._id,
+                state: {
+                    dirty: this.dirty,
+                    subscribed: this.subscribed,
+                }
+            });
+        }
 
         return this.role;
     }
