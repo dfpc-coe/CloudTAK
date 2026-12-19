@@ -23,6 +23,7 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :bug: Add a `session` action to the daily retention job that removes login sessions once their refresh token expired more than 7 days ago, a session without a refresh expiry counts as expired after its access token lifetime - Settings > Sessions grew with every login as a session was only removed by logout, an admin revoke or deleting the profile
 
 ### v14.18.0 - 2026-12-18
 

@@ -5,7 +5,7 @@ import { tasks, type RetentionTaskConfig } from '../src/tasks.js';
 test('retention tasks are registered', () => {
     assert.deepStrictEqual(
         tasks.map(task => task.name),
-        ['connection-feature', 'chat', 'import', 'feature', 'event', 'blob'],
+        ['connection-feature', 'chat', 'import', 'feature', 'event', 'session', 'blob'],
     );
 });
 
@@ -30,6 +30,11 @@ test('chat/import/feature/event are opt-in', () => {
     }
 });
 
+test('session has no enabled() and always runs', () => {
+    const task = tasks.find(t => t.name === 'session');
+    assert.ok(task);
+    assert.strictEqual(task.enabled, undefined);
+});
 test('run() throws when API_URL or SigningSecret are missing', async () => {
     const { API_URL, SigningSecret } = process.env;
     delete process.env.API_URL;
