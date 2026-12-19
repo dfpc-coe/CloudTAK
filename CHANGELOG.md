@@ -23,6 +23,7 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :rocket: Settings > Sessions shows what a login session was made with (Android app, iOS app, Web browser or Script) instead of the parsed browser, worked out from the stored user agent, and shows the date before the first address of the forwarded chain so a long address cannot push it out of the row
 
 ### v14.18.0 - 2026-12-18
 
