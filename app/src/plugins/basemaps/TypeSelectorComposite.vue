@@ -184,7 +184,7 @@
 
 <script setup lang='ts'>
 import { computed, onMounted, ref, watch } from 'vue';
-import { server, getRuntimeToken, getTiles } from '../../std.ts';
+import { server, getRuntimeToken, getTiles, getTilesConfig } from '../../std.ts';
 import BasemapPicker from './BasemapPicker.vue';
 import type { PickableBasemap } from './BasemapPicker.vue';
 import TypeSelectorBase from './TypeSelectorBase.vue';
@@ -299,10 +299,7 @@ async function addLayer(basemap: PickableBasemap): Promise<void> {
 
     loading.value = true;
     try {
-        const config = await server.GET('/api/config/tiles');
-        if (config.error) throw new Error(config.error.message);
-
-        const host = config.data.url;
+        const host = (await getTilesConfig()).url;
         const spec = {
             tilesize: basemap.tilesize === 512 ? 512 as const : 256 as const,
             format: 'png' as const,

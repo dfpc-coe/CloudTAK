@@ -41,14 +41,35 @@ export async function getServer() {
     return server;
 }
 
+export type TilesConfig = paths['/api/config/tiles']['get']['responses']['200']['content']['application/json'];
+
+let tilesConfig: Promise<TilesConfig> | undefined;
+
+/** Tile server configuration, requested once per session */
+export function getTilesConfig(): Promise<TilesConfig> {
+    if (!tilesConfig) {
+        const pending = server.GET('/api/config/tiles').then(({ data, error }) => {
+            if (error) throw new Error(error.message || 'Failed to load tile configuration');
+            return data;
+        });
+
+        pending.catch(() => {
+            if (tilesConfig === pending) tilesConfig = undefined;
+        });
+
+        tilesConfig = pending;
+    }
+
+    return tilesConfig;
+}
+
 /**
  * Typed client for the tile server advertised by `/api/config/tiles`
  *
  * TileJSON only carries a token on its tile URLs when `token` is passed as a query parameter
  */
 export async function getTiles() {
-    const { data, error } = await server.GET('/api/config/tiles');
-    if (error) throw new Error(error.message || 'Failed to load tile configuration');
+    const data = await getTilesConfig();
     if (!data.url) throw new Error('Tile configuration did not include a tile server URL');
 
     const timedFetch = fetchWithTimeout(DEFAULT_REQUEST_TIMEOUT_MS);

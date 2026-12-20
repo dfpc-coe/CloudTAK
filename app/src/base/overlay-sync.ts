@@ -10,6 +10,7 @@
 
 import { db, type DBOverlay } from '../database.ts';
 import { server } from '../std.ts';
+import { coalesce, type BaseInterface_SyncOptions } from './interface.ts';
 import type { ProfileOverlay, ProfileOverlayList } from '../types.ts';
 
 export const OVERLAY_LIST_CACHE_KEY = 'overlay';
@@ -76,40 +77,42 @@ async function touchListCache(): Promise<void> {
 /**
  * Refresh the local overlay database with the latest overlays from the server
  */
-export async function syncOverlays(): Promise<void> {
-    const res = await server.GET('/api/profile/overlay', {
-        params: {
-            query: {
-                limit: 100,
-                page: 0,
-                order: 'asc',
-                sort: 'pos'
+export async function syncOverlays(opts: BaseInterface_SyncOptions = {}): Promise<void> {
+    await coalesce(OVERLAY_LIST_CACHE_KEY, opts, async () => {
+        const res = await server.GET('/api/profile/overlay', {
+            params: {
+                query: {
+                    limit: 100,
+                    page: 0,
+                    order: 'asc',
+                    sort: 'pos'
+                }
             }
-        }
-    });
+        });
 
-    if (res.error) throw new Error(res.error.message);
-    if (!res.data) throw new Error('Failed to sync overlays');
+        if (res.error) throw new Error(res.error.message);
+        if (!res.data) throw new Error('Failed to sync overlays');
 
-    const list = res.data as ProfileOverlayList;
+        const list = res.data as ProfileOverlayList;
 
-    await db.transaction('rw', db.overlay, db.cache, async () => {
-        // Preserve cached TileJSON when the server couldn't resolve one
-        const cached = new Map((await db.overlay.toArray())
-            .filter((o) => o.tilejson)
-            .map((o) => [o.id, o.tilejson]));
+        await db.transaction('rw', db.overlay, db.cache, async () => {
+            // Preserve cached TileJSON when the server couldn't resolve one
+            const cached = new Map((await db.overlay.toArray())
+                .filter((o) => o.tilejson)
+                .map((o) => [o.id, o.tilejson]));
 
-        await db.overlay.clear();
+            await db.overlay.clear();
 
-        if (list.items.length) {
-            await db.overlay.bulkPut(list.items.map((item) => (
-                item.tilejson ? item : { ...item, tilejson: cached.get(item.id) ?? null }
-            )) as DBOverlay[]);
-        }
+            if (list.items.length) {
+                await db.overlay.bulkPut(list.items.map((item) => (
+                    item.tilejson ? item : { ...item, tilejson: cached.get(item.id) ?? null }
+                )) as DBOverlay[]);
+            }
 
-        await db.cache.put({
-            key: OVERLAY_LIST_CACHE_KEY,
-            updated: Date.now()
+            await db.cache.put({
+                key: OVERLAY_LIST_CACHE_KEY,
+                updated: Date.now()
+            });
         });
     });
 }

@@ -1,5 +1,4 @@
-import type { Observable } from 'dexie';
-import { db, type DBKV, liveQuery } from '../database.ts';
+import { db, type DBKV } from '../database.ts';
 import BaseInterface from './interface.ts';
 
 export default class KV extends BaseInterface {
@@ -9,20 +8,8 @@ export default class KV extends BaseInterface {
         return await db.kv.count();
     }
 
-    static liveCount(): Observable<number> {
-        return liveQuery(async () => {
-            return await db.kv.count();
-        });
-    }
-
     static async list(): Promise<DBKV[]> {
         return await db.kv.orderBy('key').toArray();
-    }
-
-    static liveList(): Observable<DBKV[]> {
-        return liveQuery(async () => {
-            return await db.kv.orderBy('key').toArray();
-        });
     }
 
     static async sync(): Promise<void> {
@@ -34,12 +21,6 @@ export default class KV extends BaseInterface {
 
     static async from(key: string): Promise<DBKV | undefined> {
         return await db.kv.get(key);
-    }
-
-    static liveFrom(key: string): Observable<DBKV | undefined> {
-        return liveQuery(async () => {
-            return await db.kv.get(key);
-        });
     }
 
     static async generate(key?: string, value?: string): Promise<void> {

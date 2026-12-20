@@ -1,11 +1,9 @@
-import { db, NotificationType, liveQuery } from '../database.ts'
-import type { Observable } from 'dexie';
+import { db, NotificationType } from '../database.ts'
 import type { DBNotification } from '../database.ts';
 import { v4 as randomUUID } from 'uuid';
 import BaseInterface from './interface.ts';
 import ProfileConfig from './profile.ts';
 import type { Profile } from '../types.ts';
-import type { BaseInterface_FromOptions } from './interface.ts';
 
 export { NotificationType };
 
@@ -59,36 +57,25 @@ export default class TAKNotification extends BaseInterface {
     /**
      * Return a Notification instance if one already exists in the local DB,
      */
-    static async from(
-        id: string,
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        opts?: BaseInterface_FromOptions
-    ): Promise<TAKNotification | null> {
-        const exists = await db.notification
-            .get(id)
+    static async from(id: string): Promise<TAKNotification | null> {
+        const exists = await db.notification.get(id);
 
-        if (!exists) {
-            return null;
-        }
+        if (!exists) return null;
 
-        return new TAKNotification(
-            exists.id,
-            exists.type,
-            exists.name,
-            exists.body,
-            exists.url,
-            {
-                read: exists.read,
-                toast: exists.toast,
-                created: exists.created
-            }
-        );
+        return new TAKNotification(exists.id, exists.type, exists.name, exists.body, exists.url, exists);
     }
 
-    static liveFrom(id: string): Observable<DBNotification | undefined> {
-        return liveQuery(async () => {
-            return await db.notification.get(id);
-        });
+    private row(): DBNotification {
+        return {
+            id: this.id,
+            type: this.type,
+            name: this.name,
+            body: this.body,
+            url: this.url,
+            created: this.created,
+            toast: this.toast,
+            read: this.read
+        };
     }
 
     static async create(
@@ -100,31 +87,9 @@ export default class TAKNotification extends BaseInterface {
     ): Promise<TAKNotification | null> {
         if (!await TAKNotification.enabled(type)) return null;
 
-        const id = randomUUID();
+        const notification = new TAKNotification(randomUUID(), type, name, body, url, { toast });
 
-        const notification = new TAKNotification(
-            id,
-            type,
-            name,
-            body,
-            url,
-            {
-                created: new Date().toISOString(),
-                toast: toast || false,
-                read: false
-            }
-        );
-
-        await db.notification.add({
-            id: notification.id,
-            type: notification.type,
-            name: notification.name,
-            body: notification.body,
-            url: notification.url,
-            created: notification.created,
-            toast: notification.toast,
-            read: notification.read
-        });
+        await db.notification.add(notification.row());
 
         return notification;
     }
@@ -150,12 +115,7 @@ export default class TAKNotification extends BaseInterface {
         toast?: boolean
     }): Promise<void> {
         await db.notification.put({
-            id: this.id,
-            type: this.type,
-            name: this.name,
-            body: this.body,
-            url: this.url,
-            created: this.created,
+            ...this.row(),
             toast: opts.toast ?? this.toast,
             read: opts.read ?? this.read
         });
@@ -195,29 +155,11 @@ export default class TAKNotification extends BaseInterface {
     }
 
     static async count(): Promise<number> {
-        const collection = await db.notification.toCollection();
-
-        return await collection
-            .count();
-    }
-
-    static liveCount(): Observable<number> {
-        return liveQuery(async () => {
-            return await this.count();
-        });
+        return await db.notification.count();
     }
 
     static async list(): Promise<DBNotification[]> {
-        const collection = await db.notification.toCollection();
-
-        return await collection
-            .sortBy('created');
-    }
-
-    static liveList(): Observable<DBNotification[]> {
-        return liveQuery(async () => {
-            return await this.list();
-        });
+        return await db.notification.toCollection().sortBy('created');
     }
 
     /**
