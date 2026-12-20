@@ -23,6 +23,7 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :bug: A Data Sync opened from its stored copy is refreshed from TAK Server in the background and `Subscription.fetch()` stores what it fetched, so fields added since the copy was saved (ie: `defaultRole`) no longer stay empty - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2011
 
 ### v14.18.0 - 2026-12-18
 

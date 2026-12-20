@@ -28,6 +28,17 @@ export function isUserPuck(
     return false;
 }
 
+/**
+ * Geometries PostGIS refuses to parse: a line of fewer than two positions
+ * or a polygon ring of fewer than four
+ */
+export function isDegenerateGeometry(geometry: Static<typeof Feature.Geometry>): boolean {
+    if (geometry.type === 'LineString') return geometry.coordinates.length < 2;
+    if (geometry.type === 'Polygon') return !geometry.coordinates.length || geometry.coordinates.some((ring) => ring.length < 4);
+
+    return false;
+}
+
 const ARCHIVE_BATCH = 10000;
 
 /**
