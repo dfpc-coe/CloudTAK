@@ -183,4 +183,72 @@ describe('ElevationStemLayer.refresh', () => {
         expect(geometry.positions[8]).toBeCloseTo(150 * unit, 12);
         layer.onRemove(map as never, {} as never);
     });
+    describe('scheduling', () => {
+        function liveMap() {
+            const handlers = new Map<string, (event: unknown) => void>();
+            const map = {
+                ...fakeMap([point('1', 174, -41, 100)]),
+                getLayer: (id: string) => (id === 'a-icon-elevated' ? { source: 'a' } : undefined),
+                getTerrain: () => ({ source: 's', exaggeration: 1 }),
+                getGlobalState: () => ({ terrainExaggeration: 1 }),
+                queryTerrainElevation: () => 40,
+                triggerRepaint: vi.fn(),
+                on: vi.fn((type: string, fn: (event: unknown) => void) => handlers.set(type, fn)),
+                off: vi.fn(),
+                fire: (type: string, event: unknown = {}) => handlers.get(type)?.(event),
+            };
+            return map;
+        }
+
+        it('rebuilds once on idle after a change and not again until something changes', () => {
+            vi.useFakeTimers();
+            const map = liveMap();
+            const layer = layerOn(map);
+
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+            map.fire('idle');
+            vi.advanceTimersByTime(5000);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+
+            map.fire('move');
+            vi.advanceTimersByTime(250);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(2);
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(3);
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(3);
+
+            layer.onRemove(map as never, {} as never);
+            vi.useRealTimers();
+        });
+
+        it('waits for idle after new data in a stem source and ignores other sources', () => {
+            vi.useFakeTimers();
+            const map = liveMap();
+            const layer = layerOn(map);
+            map.fire('idle');
+            map.queryRenderedFeatures.mockClear();
+
+            map.fire('sourcedata', { sourceId: 'basemap' });
+            map.fire('idle');
+            vi.advanceTimersByTime(5000);
+            expect(map.queryRenderedFeatures).not.toHaveBeenCalled();
+
+            map.fire('sourcedata', { sourceId: 'a' });
+            vi.advanceTimersByTime(500);
+            expect(map.queryRenderedFeatures).not.toHaveBeenCalled();
+            map.fire('idle');
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(5000);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+
+            map.fire('sourcedata', { sourceId: 'a' });
+            vi.advanceTimersByTime(1000);
+            expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(2);
+
+            layer.onRemove(map as never, {} as never);
+            vi.useRealTimers();
+        });
+    });
 });

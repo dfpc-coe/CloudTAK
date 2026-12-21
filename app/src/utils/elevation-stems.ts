@@ -1,4 +1,4 @@
-import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from 'maplibre-gl';
+import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap, MapSourceDataEvent } from 'maplibre-gl';
 
 /**
  * A thin vertical line from the ground up to every elevated symbol (see withElevation in
@@ -16,8 +16,10 @@ export const STEM_LAYER_ID = 'cloudtak-elevation-stems';
 
 /** Features beyond this are skipped; keeps indices within 16 bits and the refresh cheap */
 const MAX_STEMS = 4000;
-/** Minimum time between two refreshes while the map moves or data loads */
+/** Minimum time between two refreshes while the map moves */
 const REFRESH_MS = 250;
+/** Refresh this long after new data if the map has not gone idle by then */
+const SETTLE_MS = 1000;
 /** Stems shorter than this (metres) are not worth a line */
 const MIN_STEM_METRES = 2;
 const EARTH_RADIUS = 6371008.8;
@@ -262,21 +264,36 @@ export class ElevationStemLayer implements CustomLayerInterface {
     private uploaded: StemGeometry | null = null;
     private camera: StemCamera | null = null;
     private timer: ReturnType<typeof setTimeout> | undefined;
-    private readonly listener = () => this.schedule();
+    private due = 0;
+    /** Something changed since the stems were last rebuilt on an idle map */
+    private pending = false;
+    private readonly onCamera = () => this.schedule(REFRESH_MS);
+    private readonly onSourceData = (event: MapSourceDataEvent) => {
+        if (this.sources().has(event.sourceId)) this.schedule(SETTLE_MS);
+    };
+    private readonly onIdle = () => {
+        if (this.pending) this.refresh(true);
+    };
 
     constructor(private readonly getLayerIds: () => string[]) {}
 
     onAdd(map: MapLibreMap): void {
         this.map = map;
         projector = (lng, lat, elevation) => this.project(lng, lat, elevation);
-        for (const event of ['move', 'sourcedata', 'terrain', 'idle'] as const) map.on(event, this.listener);
-        this.schedule();
+        map.on('move', this.onCamera);
+        map.on('terrain', this.onCamera);
+        map.on('sourcedata', this.onSourceData);
+        map.on('idle', this.onIdle);
+        this.schedule(REFRESH_MS);
     }
 
     onRemove(map: MapLibreMap, gl: WebGL2RenderingContext): void {
-        for (const event of ['move', 'sourcedata', 'terrain', 'idle'] as const) map.off(event, this.listener);
-        if (this.timer) clearTimeout(this.timer);
-        this.timer = undefined;
+        map.off('move', this.onCamera);
+        map.off('terrain', this.onCamera);
+        map.off('sourcedata', this.onSourceData);
+        map.off('idle', this.onIdle);
+        this.clearTimer();
+        this.pending = false;
         this.release(gl);
         this.map = undefined;
         this.camera = null;
@@ -289,10 +306,26 @@ export class ElevationStemLayer implements CustomLayerInterface {
         return Number.isFinite(value) ? value : 1;
     }
 
-    /** Rebuild the stems now, from what the map currently renders */
-    refresh(): void {
+    /** Sources of the layers the stems are read from */
+    private sources(): Set<string> {
+        const sources = new Set<string>();
+        for (const id of this.getLayerIds()) {
+            const source = this.map?.getLayer(id)?.source;
+            if (source) sources.add(source);
+        }
+        return sources;
+    }
+
+    /**
+     * Rebuild the stems now, from what the map currently renders. Symbols may still be
+     * being placed unless the map is idle, so only a `settled` rebuild is the last one.
+     */
+    refresh(settled = false): void {
         const map = this.map;
         if (!map) return;
+
+        this.clearTimer();
+        if (settled) this.pending = false;
 
         const terrain = map.getTerrain();
         if (!terrain) {
@@ -311,12 +344,20 @@ export class ElevationStemLayer implements CustomLayerInterface {
         }
     }
 
-    private schedule(): void {
-        if (this.timer || !this.map) return;
-        this.timer = setTimeout(() => {
-            this.timer = undefined;
-            this.refresh();
-        }, REFRESH_MS);
+    private schedule(delay: number): void {
+        if (!this.map) return;
+        this.pending = true;
+
+        const due = Date.now() + delay;
+        if (this.timer && this.due <= due) return;
+        this.clearTimer();
+        this.due = due;
+        this.timer = setTimeout(() => this.refresh(), delay);
+    }
+
+    private clearTimer(): void {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = undefined;
     }
 
     private release(gl: WebGL2RenderingContext): void {
