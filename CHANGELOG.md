@@ -24,6 +24,15 @@
 
 ### Pending Release
 
+### v14.19.0 - 2026-12-20
+
+- :tada: Markers with an altitude are drawn at their height above the 3D terrain, with a line down to a marker on the ground below them - https://github.com/dfpc-coe/CloudTAK/pull/1704
+- :rocket: The radial menu opens on a marker at its drawn height instead of on the ground beneath it
+- :bug: The radial menu no longer opens at the clicked point and then jumps to the marker
+- :bug: Markers no longer disappear between zoom 9 and 11 when 3D terrain is on - a MapLibre 6.23.0 regression, fixed in the `@tak-ps/maplibre-gl` fork until it lands upstream
+- :arrow_up: Update `@tak-ps/xml-js@3` in the events task - a truncated KML or GPX file now fails the import instead of importing the part that parsed
+- :arrow_up: Update `@tak-ps/serverless-http@4` in the PMTiles task
+
 ### v14.18.1 - 2026-12-20
 
 - :rocket: Add cache/freshness values for all base interfaces which can short circuit a network call - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2179
