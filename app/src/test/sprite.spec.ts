@@ -68,7 +68,7 @@ describe('Sprite.get', () => {
 
         const other = lock.request('cloudtak-sprite-default', async () => {
             await new Promise((resolve) => setTimeout(resolve, 5));
-            await db.sprite.put({ id: 'default', updated: 1, json: {}, image: new Blob() });
+            await db.sprite.put({ id: 'default', updated: 1, json: {}, image: new ArrayBuffer(0) });
         });
 
         const row = await Sprite.get('default');
@@ -77,5 +77,18 @@ describe('Sprite.get', () => {
         expect(lock.request).toHaveBeenCalledWith('cloudtak-sprite-default', expect.any(Function));
         expect(fetchMock).not.toHaveBeenCalled();
         expect(row.updated).toBe(1);
+    });
+
+    it('rewrites a spritesheet cached as a Blob as bytes', async () => {
+        // The fake IndexedDB does not round-trip Blobs, so the legacy row is injected on read
+        const legacy = { id: 'default', updated: 1, json: {}, image: new Blob(['png']) as unknown as ArrayBuffer };
+        const read = vi.spyOn(db.sprite, 'get').mockResolvedValueOnce(legacy);
+
+        const row = await Sprite.get('default');
+        read.mockRestore();
+
+        expect(row.image.byteLength).toBe(3);
+        expect((await db.sprite.get('default'))?.image.byteLength).toBe(3);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });
