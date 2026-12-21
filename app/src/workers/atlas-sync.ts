@@ -43,6 +43,7 @@ import ProfileConfig from '../base/profile.ts';
 import ServerManager from '../base/server.ts';
 import Config from '../base/config.ts';
 import Subscription from '../base/subscription.ts';
+import type { BaseInterface_SyncOptions } from '../base/interface.ts';
 
 export enum SyncDataType {
     Overlay = 'overlay',
@@ -78,6 +79,9 @@ export type SyncEvent = {
 // How long to wait for additional events before processing the queue,
 // coalescing bursts of events from bulk operations into a single sync
 const EVENT_DEBOUNCE_MS = 50;
+
+// The initial full sync reuses anything start-up loaded this recently
+const INITIAL_SYNC_MAX_AGE_MS = 30_000;
 
 export default class AtlasSync {
     atlas: Atlas;
@@ -122,7 +126,7 @@ export default class AtlasSync {
 
         this.offSync = this.atlas.conn.onSync((reason) => this.onTrigger(reason));
 
-        await this.fullSync();
+        await this.fullSync({ maxAge: INITIAL_SYNC_MAX_AGE_MS });
     }
 
     /**
@@ -156,10 +160,10 @@ export default class AtlasSync {
      * Perform a full synchronization of all data types. Concurrent calls
      * coalesce onto the in-flight sync.
      */
-    async fullSync(): Promise<void> {
+    async fullSync(opts: BaseInterface_SyncOptions = {}): Promise<void> {
         if (this.current) return this.current;
 
-        this.current = this.runFullSync()
+        this.current = this.runFullSync(opts)
             .finally(() => {
                 this.current = null;
             });
@@ -233,25 +237,25 @@ export default class AtlasSync {
         }
     }
 
-    private async runFullSync(): Promise<void> {
+    private async runFullSync(opts: BaseInterface_SyncOptions): Promise<void> {
         this.isSyncing = true;
         this.lastErrors = [];
 
         this.atlas.postMessage({ type: WorkerMessageType.Sync_Start });
 
         const tasks: Array<[SyncDataType, () => Promise<unknown>]> = [
-            [SyncDataType.Overlay, () => syncOverlays()],
+            [SyncDataType.Overlay, () => syncOverlays(opts)],
             [SyncDataType.Feature, async () => {
                 await FeatureOutbox.push();
                 await this.atlas.db.loadArchive();
             }],
             [SyncDataType.Iconset, () => this.syncIcons()],
-            [SyncDataType.Contact, () => ContactManager.sync()],
-            [SyncDataType.Group, () => GroupManager.sync()],
+            [SyncDataType.Contact, () => ContactManager.sync(opts)],
+            [SyncDataType.Group, () => GroupManager.sync(opts)],
             [SyncDataType.Chatroom, () => Chatroom.sync()],
             [SyncDataType.MissionTemplate, () => MissionTemplate.sync()],
-            [SyncDataType.Profile, () => ProfileConfig.sync({ refresh: true })],
-            [SyncDataType.Server, () => ServerManager.sync()],
+            [SyncDataType.Profile, () => ProfileConfig.sync({ ...opts, refresh: true })],
+            [SyncDataType.Server, () => ServerManager.sync(opts)],
             [SyncDataType.Config, () => Config.sync()],
         ];
 

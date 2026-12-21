@@ -33,3 +33,22 @@ export async function withTimeout<T>(promise: Promise<T> | PromiseLike<T>, timeo
         clearTimeout(timer);
     }
 }
+
+const chains = new Map<string, Promise<unknown>>();
+
+/** Run `fn` while no other tab or worker is running one under the same name */
+export async function exclusive<T>(name: string, fn: () => Promise<T>): Promise<T> {
+    if (globalThis.navigator?.locks) {
+        return await navigator.locks.request(name, fn) as T;
+    }
+
+    const run = (chains.get(name) ?? Promise.resolve()).then(fn, fn);
+    chains.set(name, run);
+
+    const done = () => {
+        if (chains.get(name) === run) chains.delete(name);
+    };
+    run.then(done, done);
+
+    return await run;
+}
