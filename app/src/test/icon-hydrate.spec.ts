@@ -75,7 +75,7 @@ beforeEach(async () => {
         db.icon.clear(),
         db.iconset.clear(),
         db.cache.clear(),
-        db.sprite.put({ id: 'default', updated: Date.now(), json: {}, image: new Blob() })
+        db.sprite.put({ id: 'default', updated: Date.now(), json: {}, image: new ArrayBuffer(0) })
     ]);
 });
 
@@ -144,3 +144,45 @@ describe('Icon.key', () => {
         expect(Icon.parse('alpha:')).toBeUndefined();
     });
 });
+
+describe('Icon.migrate', () => {
+    it('rewrites icons cached as Blobs as bytes and still serves them as Blobs', async () => {
+        const bytes = { name: 'alpha:bytes', iconset: 'alpha', path: 'bytes', type2525b: null, updated: 'x', data: new Uint8Array([4, 5]).buffer, mime: 'image/png' };
+        const legacy = { name: 'alpha:legacy', iconset: 'alpha', path: 'legacy', type2525b: null, updated: 'x', data: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/svg+xml' }) };
+
+        // Let a conversion started by an earlier hydrate settle
+        await Icon.migrate();
+        await db.cache.clear();
+
+        // The fake IndexedDB does not round-trip Blobs, so the legacy row is injected on read
+        await db.icon.bulkPut([bytes, { ...legacy, data: new ArrayBuffer(0) }]);
+        const read = vi.spyOn(db.icon, 'bulkGet').mockResolvedValueOnce([bytes, legacy]);
+
+        await Icon.migrate();
+        read.mockRestore();
+
+        const rows = await db.icon.orderBy('name').toArray();
+        expect(rows.map((row) => row.mime)).toEqual(['image/png', 'image/svg+xml']);
+        expect([...new Uint8Array(rows[1].data as ArrayBuffer)]).toEqual([1, 2, 3]);
+
+        const icon = await Icon.get('alpha:legacy');
+        expect(icon?.data).toBeInstanceOf(Blob);
+        expect(icon?.data.type).toBe('image/svg+xml');
+
+        const again = vi.spyOn(db.icon, 'bulkGet');
+        await Icon.migrate();
+        expect(again).not.toHaveBeenCalled();
+        again.mockRestore();
+    });
+
+    it('stores synced icons as bytes', async () => {
+        await db.iconset.bulkPut(iconsets);
+        await Icon.hydrate();
+
+        const [row] = await db.icon.where('iconset').equals('alpha').toArray();
+        expect(row.data instanceof Blob).toBe(false);
+        expect(row.mime).toBe('image/png');
+        expect((await Icon.list('alpha'))[0].data.type).toBe('image/png');
+    });
+});
+

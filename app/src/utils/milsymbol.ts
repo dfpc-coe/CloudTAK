@@ -21,9 +21,34 @@ function sidc(id: string): string {
     return id.replace(MILSYM_PREFIX, '');
 }
 
-/** @param id A bare SIDC or a `2525<Variant>:<SIDC>` icon id */
-export function symbolCanvas(id: string): HTMLCanvasElement {
-    return new ms.Symbol(sidc(id), { size: SYMBOL_SIZE }).asCanvas();
+type SymbolInternals = {
+    bbox: { x1: number; y1: number };
+    style: { size: number; strokeWidth: number; outlineWidth: number };
+};
+
+/**
+ * Drawn on a CPU-backed canvas, a GPU-backed one blocks on reading the pixels back
+ *
+ * @param id A bare SIDC or a `2525<Variant>:<SIDC>` icon id
+ */
+export function symbolImageData(id: string): ImageData {
+    const symbol = new ms.Symbol(sidc(id), { size: SYMBOL_SIZE });
+    const { bbox, style } = symbol as unknown as SymbolInternals;
+    const { width, height } = symbol.getSize();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('Canvas 2D context unavailable for symbol');
+
+    const pad = style.strokeWidth + style.outlineWidth;
+    ctx.scale(style.size / 100, style.size / 100);
+    ctx.translate(pad - bbox.x1, pad - bbox.y1);
+    symbol.canvasDraw(ctx, symbol.drawInstructions);
+
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 /**

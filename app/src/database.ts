@@ -27,6 +27,15 @@ export interface DBIcon {
     data: Blob;
 }
 
+/**
+ * Stored form of an icon. WebKit scans its blob tables on every record
+ * overwrite or delete in a database that holds Blobs, so images are kept as bytes
+ */
+export type DBIconRow = Omit<DBIcon, 'data'> & {
+    data: ArrayBuffer | Blob;
+    mime?: string;
+};
+
 export interface DBFeature {
     id: string;
     path: string;
@@ -337,12 +346,12 @@ export interface DBSprite {
     updated: number;
     /** MapLibre sprite layout JSON */
     json: Record<string, unknown>;
-    /** Spritesheet PNG */
-    image: Blob;
+    /** Spritesheet PNG bytes - never a Blob, see {@link DBIconRow} */
+    image: ArrayBuffer;
 }
 
 export type DatabaseType = Dexie & {
-    icon: EntityTable<DBIcon, 'name'>,
+    icon: EntityTable<DBIconRow, 'name'>,
     iconset: EntityTable<DBIconset, 'uid'>,
     overlay: EntityTable<DBOverlay, 'id'>,
     sprite: EntityTable<DBSprite, 'id'>,
