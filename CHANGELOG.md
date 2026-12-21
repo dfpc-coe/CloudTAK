@@ -24,6 +24,11 @@
 
 ### Pending Release
 
+### v14.19.2 - 2026-12-21
+
+- :bug: Fix a bug where untyped polygon/linestrings in the ETL system would be assigned an `a-f-G` type
+- :bug: Switch COTAK logo to CloudTAK logo in Tauri App Build
+
 ### v14.19.1 - 2026-12-21
 
 - :rocket: Store icons & sprites as bytes instead of Blobs in the browser database - WebKit slows every overwrite & delete in a database that contains Blobs, so saving features on iOS is significantly faster - https://github.com/dfpc-coe/CloudTAK/pull/2190
