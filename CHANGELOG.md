@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.18.1 - 2026-12-20
+
 - :rocket: Add cache/freshness values for all base interfaces which can short circuit a network call - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2179
 - :rocket: Use the Browser Lock (I just learned about this!) to lock calls to sprites to avoid duplicates - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2180
 - :arrow_up: Update to additional Cap9 dependencies
