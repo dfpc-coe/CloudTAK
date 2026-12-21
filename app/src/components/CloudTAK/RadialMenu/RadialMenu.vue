@@ -126,9 +126,9 @@ onMounted(async () => {
     // Snapshot the radial state at mount - the store can be cleared or
     // repointed by another click while the awaits below are in flight
     const radialCot = mapStore.radial.cot;
-    const lngLat = mapStore.radial.lngLat;
+    const clicked = mapStore.radial.lngLat;
 
-    if (!lngLat) {
+    if (!clicked) {
         emit('close');
         return;
     }
@@ -143,6 +143,11 @@ onMounted(async () => {
     }
 
     if (cancelled) return;
+
+    const geometry = cot.value?.geometry;
+    const lngLat: mapgl.LngLatLike = geometry?.type === 'Point'
+        ? [geometry.coordinates[0], geometry.coordinates[1]]
+        : clicked;
 
     popup.value = new mapgl.Popup({
         closeButton: false,
