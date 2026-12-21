@@ -309,8 +309,8 @@ export default function styles(id: string, opts: {
                 'icon-offset': [
                     'case',
                     ['has', 'icon'],
-                    ['literal', [0, -34]],
-                    ['literal', [0, -20]]
+                    ['literal', [0, -26]],
+                    ['literal', [0, -16]]
                 ],
                 'icon-rotate': ['get', 'course'],
                 'icon-rotation-alignment': 'map',

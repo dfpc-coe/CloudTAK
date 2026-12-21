@@ -6,8 +6,8 @@
 /** Image id the style asks for; IconManager draws it on demand when the map reports it missing */
 export const FLAT_COURSE_IMAGE = 'course-flat';
 /** Size of the arrow in CSS pixels */
-export const FLAT_COURSE_WIDTH = 22;
-export const FLAT_COURSE_HEIGHT = 20;
+export const FLAT_COURSE_WIDTH = 16;
+export const FLAT_COURSE_HEIGHT = 15;
 /** The image is drawn at this many device pixels per CSS pixel, which is also the pixelRatio it is registered with */
 export const FLAT_COURSE_PIXEL_RATIO = 2;
 const OUTLINE = 2.5;
