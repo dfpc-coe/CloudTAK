@@ -18,6 +18,16 @@ const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     ],
 ]
 
+export const HORIZON_PITCH = 30;
+export const HORIZON_DISTANCE = 2;
+
+function horizonFilter(distance: number): mapgl.ExpressionSpecification {
+    return ['any',
+        ['<=', ['pitch'], HORIZON_PITCH],
+        ['<=', ['distance-from-camera'], distance]
+    ];
+}
+
 export default function styles(id: string, opts: {
     sourceLayer?: string;
     group?: boolean;

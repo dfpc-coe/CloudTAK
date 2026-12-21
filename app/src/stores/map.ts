@@ -1404,6 +1404,15 @@ export const useMapStore = defineStore('cloudtak', {
                     version: 8,
                     'font-faces': FontManager.fontFaces(),
                     sprite: sprites,
+                    sky: {
+                        'sky-color': '#9ccef2',
+                        'horizon-color': '#edf6fd',
+                        'fog-color': '#edf6fd',
+                        'sky-horizon-blend': 0.5,
+                        'horizon-fog-blend': 0.5,
+                        'fog-ground-blend': 0.6,
+                        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0]
+                    },
                     state: {
                         theme: { default: useAppStore().resolvedTheme },
                         '3d': { default: false }
