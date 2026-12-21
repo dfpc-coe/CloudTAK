@@ -1,0 +1,13 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "macos",
+    "description": "Lets the init script read and request the system location and notification grants",
+    "platforms": ["macOS"],
+    "windows": ["main", "popout-*"],
+    "permissions": [
+        "macos-permissions:allow-get-location-permission-status",
+        "macos-permissions:allow-request-location-permission",
+        "macos-permissions:allow-get-notification-permission-status",
+        "macos-permissions:allow-request-notification-permission"
+    ]
+}

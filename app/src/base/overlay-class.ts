@@ -5,10 +5,11 @@ import type {
 import type Subscription from './subscription.ts';
 import { shallowReactive } from 'vue';
 import { DrawToolMode } from '../stores/modules/draw.ts';
+import { addHover } from '../stores/modules/hover.ts';
 import type { FeatureCollection } from 'geojson';
 import { bbox } from '@turf/bbox'
-import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapLayerMouseEvent, RequestTransformFunction } from 'maplibre-gl'
-import cotStyles from '../utils/styles.ts'
+import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapGeoJSONFeature, RequestTransformFunction } from 'maplibre-gl'
+import cotStyles, { TERRAIN_EXAGGERATION } from '../utils/styles.ts'
 import { server } from '../std.js';
 import { db, type DBOverlay } from '../database.ts';
 import {
@@ -30,14 +31,7 @@ export default class Overlay {
 
     _clickable: Array<{ id: string; type: string }>;
 
-    // Each MapLibre layer-scoped listener runs its own queryRenderedFeatures
-    // hit-test on every mousemove, so hover listeners are registered once per
-    // overlay (with the full layer id array) and tracked here for removal
-    _hoverListeners: Array<{
-        type: 'mouseenter' | 'mousemove' | 'mouseleave';
-        layerIds: string[];
-        handler: (e: MapLayerMouseEvent) => void;
-    }>;
+    _hoverRemove?: () => void;
 
     _error?: Error;
     _loaded: boolean;
@@ -153,7 +147,6 @@ export default class Overlay {
         this._destroyed = false;
         this._internal = opts.internal || false;
         this._clickable = [];
-        this._hoverListeners = [];
         this._loaded = false;
 
         this.loading = false;
@@ -233,8 +226,9 @@ export default class Overlay {
         const active = mapStore.map.getTerrain()?.source === sourceId;
 
         if (this.visible && !this._error && mapStore.map.getSource(sourceId)) {
-            if (!active) mapStore.map.setTerrain({ source: sourceId, exaggeration: 1.5 });
+            if (!active) mapStore.map.setTerrain({ source: sourceId, exaggeration: TERRAIN_EXAGGERATION });
             mapStore.terrainEnabled = true;
+            mapStore.map.setGlobalStateProperty('terrainExaggeration', TERRAIN_EXAGGERATION);
             mapStore.map.setGlobalStateProperty('3d', true);
             if (opts.ease && mapStore.map.getPitch() === 0) mapStore.map.easeTo({ pitch: 45 });
         } else if (active) {
@@ -330,12 +324,11 @@ export default class Overlay {
                 mapStore.map.getCanvas().style.cursor = 'pointer';
             };
 
-            const onMouseMove = (e: MapLayerMouseEvent) => {
+            const onMouseMove = (features: MapGeoJSONFeature[]) => {
                 if (mapStore.draw.mode !== DrawToolMode.STATIC) return;
-                if (!e.features) return;
 
                 const newIds = new Set<string>();
-                for (const f of e.features) newIds.add(String(f.id));
+                for (const f of features) newIds.add(String(f.id));
 
                 for (const id of hoverIds) {
                     if (newIds.has(id)) continue;
@@ -377,29 +370,18 @@ export default class Overlay {
                 hoverIds.clear();
             };
 
-            mapStore.map.on('mouseenter', hoverLayerIds, onMouseEnter);
-            this._hoverListeners.push({ type: 'mouseenter', layerIds: hoverLayerIds, handler: onMouseEnter });
-
-            mapStore.map.on('mouseleave', hoverLayerIds, onMouseLeave);
-            this._hoverListeners.push({ type: 'mouseleave', layerIds: hoverLayerIds, handler: onMouseLeave });
-
-            // Only vector overlays track hover feature-state, so only they pay
-            // for a per-mousemove hit-test
-            if (this.type === 'vector') {
-                mapStore.map.on('mousemove', hoverLayerIds, onMouseMove);
-                this._hoverListeners.push({ type: 'mousemove', layerIds: hoverLayerIds, handler: onMouseMove });
-            }
+            this._hoverRemove = addHover(mapStore.map, {
+                layerIds: hoverLayerIds,
+                enter: onMouseEnter,
+                leave: onMouseLeave,
+                move: this.type === 'vector' ? onMouseMove : undefined
+            });
         }
     }
 
     removeHoverListeners(): void {
-        const mapStore = useMapStore();
-
-        for (const l of this._hoverListeners) {
-            mapStore.map.off(l.type, l.layerIds, l.handler);
-        }
-
-        this._hoverListeners = [];
+        this._hoverRemove?.();
+        this._hoverRemove = undefined;
     }
 
     async init(opts: {
