@@ -24,6 +24,12 @@
 
 ### Pending Release
 
+### v14.19.1 - 2026-12-21
+
+- :rocket: Store icons & sprites as bytes instead of Blobs in the browser database - WebKit slows every overwrite & delete in a database that contains Blobs, so saving features on iOS is significantly faster - https://github.com/dfpc-coe/CloudTAK/pull/2190
+- :rocket: Convert icons already stored as Blobs in the background after the icons are loaded
+- :bug: Opening the Features menu after the app sat idle no longer locks the map for several seconds - MilSym, SVG iconset & fallback icons are added to the map as ImageData, avoiding a synchronous GPU readback
+
 ### v14.19.0 - 2026-12-20
 
 - :tada: Markers with an altitude are drawn at their height above the 3D terrain, with a line down to a marker on the ground below them - https://github.com/dfpc-coe/CloudTAK/pull/1704
