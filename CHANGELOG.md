@@ -26,6 +26,8 @@
 
 - :rocket: Add cache/freshness values for all base interfaces which can short circuit a network call - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2179
 - :rocket: Use the Browser Lock (I just learned about this!) to lock calls to sprites to avoid duplicates - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2180
+- :arrow_up: Update to additional Cap9 dependencies
+- :rocket: Add Fog support in MapLibre
 - :bug: A Data Sync opened from its stored copy is refreshed from TAK Server in the background and `Subscription.fetch()` stores what it fetched, so fields added since the copy was saved (ie: `defaultRole`) no longer stay empty - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2011
 
 ### v14.18.0 - 2026-12-18
