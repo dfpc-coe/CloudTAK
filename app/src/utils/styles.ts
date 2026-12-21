@@ -37,8 +37,13 @@ export default function styles(id: string, opts: {
     };
     icons?: boolean;
     rotateIcons?: boolean;
+    // Relative camera distance beyond which symbols are hidden on a pitched map, false to always show
+    horizon?: number | false;
 } = {}): Array<LayerSpecification> {
     const styles: Array<LayerSpecification> = [];
+
+    const horizon = opts.horizon ?? HORIZON_DISTANCE;
+    const HorizonFilter: Array<mapgl.ExpressionSpecification> = horizon === false ? [] : [horizonFilter(horizon)];
 
     // Sensor cones sit beneath everything else so markers & labels stay legible
     const sensor: FillLayerSpecification = {
@@ -223,7 +228,8 @@ export default function styles(id: string, opts: {
                 'all',
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'icon'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ],
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1],
@@ -270,12 +276,14 @@ export default function styles(id: string, opts: {
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'course'],
                 ['has', 'group'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ] : [
                 'all',
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'course'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ],
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1]
@@ -370,7 +378,8 @@ export default function styles(id: string, opts: {
             filter:
                 [ 'all',
                     ['==', ["geometry-type"], 'Point'],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ],
             minzoom: MIN_LABEL_ZOOM,
             paint: {
@@ -410,12 +419,14 @@ export default function styles(id: string, opts: {
             filter: [ 'any',
                 ['all',
                     ['==', ["geometry-type"], 'LineString'],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ],
                 ['all',
                     ['==', ["geometry-type"], 'Polygon'],
                     ['==', ['get', 'fill-opacity'], 0],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ]
             ],
             minzoom: MIN_LABEL_ZOOM,
@@ -457,7 +468,8 @@ export default function styles(id: string, opts: {
                 'all',
                     ['==', ["geometry-type"], 'Polygon'],
                     ['!=', ['get', 'fill-opacity'], 0],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
             ],
             minzoom: MIN_LABEL_ZOOM,
             paint: {
