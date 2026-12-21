@@ -362,7 +362,8 @@ export default class DrawTool {
                 }),
                 routeSnapMode,
                 new terraDraw.TerraDrawAngledRectangleMode({
-                    showCoordinatePoints: true
+                    showCoordinatePoints: true,
+                    snapping: { toCustom }
                 }),
                 new terraDraw.TerraDrawFreehandMode({
                     drawInteraction
