@@ -1,3 +1,4 @@
+import { markRaw } from 'vue';
 import * as mapgl from 'maplibre-gl';
 import type { MapLayerMouseEvent, GeoJSONSourceDiff } from 'maplibre-gl';
 import type { FeatureCollection, Feature as GeoJSONFeature, Geometry as GeoJSONGeometry, Position } from 'geojson';
@@ -487,7 +488,7 @@ export default class HistoryLayer {
 
     /** Open the properties the CoT reported at this point in the feature viewer */
     select(row: DBFeatureHistory): void {
-        this.mapStore.viewedFeature = historyPointFeature(row);
+        this.mapStore.viewedFeature = markRaw(historyPointFeature(row));
         void router.push('/menu/feature');
     }
 

@@ -24,6 +24,7 @@
 
 ### Pending Release
 - :rocket: Settings > Sessions shows what a login session was made with (Android app, iOS app, Web browser or Script) instead of the parsed browser, worked out from the stored user agent, and shows the date before the first address of the forwarded chain so a long address cannot push it out of the row
+- :bug: A Data Sync opened from its stored copy is refreshed from TAK Server in the background and `Subscription.fetch()` stores what it fetched, so fields added since the copy was saved (ie: `defaultRole`) no longer stay empty - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2011
 
 ### v14.18.0 - 2026-12-18
 

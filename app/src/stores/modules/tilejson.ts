@@ -7,7 +7,7 @@
 import * as mapgl from 'maplibre-gl';
 import { db } from '../../database.ts';
 import KV from '../../base/kv.ts';
-import { std, server, serverUrl, getRuntimeToken } from '../../std.ts';
+import { std, serverUrl, getRuntimeToken, getTilesConfig } from '../../std.ts';
 import { applyTileArgs, authorizeTileJSON, basemapIdFromUrl, fetchBasemapTileJSON } from '../../utils/tilejson.ts';
 import type { TileArgs } from '../../utils/tilejson.ts';
 import { profileAssetIdFromUrl } from '../../utils/offline-tiles.ts';
@@ -52,9 +52,9 @@ async function resolveTokenHosts(): Promise<{ hosts: Set<string>; complete: bool
 
     if (!tilesUrl) {
         try {
-            const res = await server.GET('/api/config/tiles');
-            if (res.data?.url) {
-                tilesUrl = res.data.url;
+            const config = await getTilesConfig();
+            if (config.url) {
+                tilesUrl = config.url;
                 await KV.generate(TILES_URL_KEY, tilesUrl);
             } else {
                 complete = false;
