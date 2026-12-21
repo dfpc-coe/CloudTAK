@@ -51,6 +51,7 @@ import { sessionLabel } from '../utils/session-label.ts';
 import { CameraFollower } from '../utils/camera-follower.ts';
 import { db, suspendDatabase, resumeDatabase, liveQuery } from '../database.ts';
 import { serializeWorkerBootConfig } from '../utils/worker-boot.ts';
+import { courseFilter, iconRotation } from '../utils/styles.ts';
 
 import type { ProfileOverlay, Feature } from '../types.ts';
 import type { LngLat, LngLatLike, Point, MapMouseEvent, MapGeoJSONFeature, GeoJSONSource, LayerSpecification, PropertyValueSpecification } from 'maplibre-gl';
@@ -1893,27 +1894,14 @@ export const useMapStore = defineStore('cloudtak', {
                 if (overlay.type === 'geojson') {
                     const iconLayerId = `${overlay.id}-icon`;
                     if (this.map.getLayer(iconLayerId)) {
-                        this.map.setLayoutProperty(iconLayerId, 'icon-rotate', enabled ? ['get', 'course'] : 0);
+                        this.map.setLayoutProperty(iconLayerId, 'icon-rotate', iconRotation(enabled));
                     }
 
                     const courseLayerId = `${overlay.id}-course`;
                     if (this.map.getLayer(courseLayerId)) {
-                        if (enabled) {
-                            // When rotation enabled, only show course arrows for grouped features
-                            this.map.setFilter(courseLayerId, [
-                                'all',
-                                ['==', ['geometry-type'], 'Point'],
-                                ['has', 'course'],
-                                ['has', 'group']
-                            ]);
-                        } else {
-                            // When rotation disabled, show course arrows for all features with course
-                            this.map.setFilter(courseLayerId, [
-                                'all',
-                                ['==', ['geometry-type'], 'Point'],
-                                ['has', 'course']
-                            ]);
-                        }
+                        // The filter styles() gives the layer: with rotation on only grouped features
+                        // show a course arrow, and 3D shows the flat arrow instead
+                        this.map.setFilter(courseLayerId, courseFilter(enabled));
                     }
 
                     const textLayerId = `${overlay.id}-text-point`;

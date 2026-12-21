@@ -11,6 +11,11 @@ vi.mock('../base/icon.ts', () => ({ default: Icon }));
 vi.mock('../base/iconset.ts', () => ({ default: {} }));
 vi.mock('../std.ts', () => ({ stdurl: (url: string) => url }));
 vi.mock('../utils/milsymbol.ts', () => ({ isMilsymIcon: () => false, symbolCanvas: vi.fn() }));
+vi.mock('../utils/course-arrow.ts', () => ({
+    FLAT_COURSE_IMAGE: 'course-flat',
+    FLAT_COURSE_PIXEL_RATIO: 2,
+    flatCourseArrow: () => ({ flat: true }),
+}));
 
 import IconManager from '../stores/modules/icons.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
@@ -38,13 +43,15 @@ vi.stubGlobal('createImageBitmap', async (source: unknown) => ({
 function fakeMap() {
     const images = new Map<string, FakeImage>();
     const removed: string[] = [];
+    const ratios = new Map<string, number | undefined>();
 
     const map = {
         images,
+        ratios,
         removed,
         setMissingStyleImageResolver: vi.fn(),
         hasImage: (id: string) => images.has(id),
-        addImage: (id: string, image: FakeImage) => { images.set(id, image); },
+        addImage: (id: string, image: FakeImage, options?: { pixelRatio: number }) => { images.set(id, image); ratios.set(id, options?.pixelRatio); },
         removeImage: (id: string) => { removed.push(id); images.delete(id); },
         getImage: (id: string) => images.get(id),
         listImages: () => [...images.keys()],
@@ -66,6 +73,19 @@ beforeEach(() => {
 });
 
 describe('IconManager missing image resolver', () => {
+    it('draws the flat course arrow itself instead of looking for an icon', async () => {
+        const map = fakeMap();
+        const manager = new IconManager(map);
+
+        await manager.resolve('course-flat');
+
+        expect(map.hasImage('course-flat')).toBe(true);
+        expect(map.ratios.get('course-flat')).toBe(2);
+        expect(Icon.get).not.toHaveBeenCalled();
+        expect(Icon.fetchRemote).not.toHaveBeenCalled();
+        expect(manager.resolvable('course-flat')).toBe(true);
+    });
+
     it('registers a placeholder immediately and swaps in the icon once the fetch completes', async () => {
         const map = fakeMap();
         const manager = new IconManager(map);

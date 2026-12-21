@@ -6,6 +6,7 @@ import type {
     LineLayerSpecification,
     FillLayerSpecification,
 }  from 'maplibre-gl';
+import { FLAT_COURSE_IMAGE } from './course-arrow.ts';
 
 const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     [ 'any',
@@ -25,6 +26,42 @@ function horizonFilter(distance: number): mapgl.ExpressionSpecification {
     return ['any',
         ['<=', ['pitch'], HORIZON_PITCH],
         ['<=', ['distance-from-camera'], distance]
+    ];
+}
+
+/** True while 3D terrain is on (global state `3d`, set by Overlay.applyTerrain) */
+export const IN_3D: mapgl.ExpressionSpecification = ['boolean', ['global-state', '3d'], false];
+
+const ICON_SIZE: mapgl.ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    4, 0.8,
+    8, 1,
+    18, 1.2,
+];
+
+/**
+ * `icon-rotate` of the unit icons. A symbol stands upright facing the camera, so in 3D turning it
+ * by its course only tilts the card on the screen; the flat course arrow shows the direction instead.
+ */
+export function iconRotation(rotateIcons: boolean): mapgl.DataDrivenPropertyValueSpecification<number> {
+    return rotateIcons ? ['case', IN_3D, 0, ['get', 'course']] : 0;
+}
+
+/**
+ * Filter of the screen-aligned course arrow. It is replaced by the flat arrow while 3D is on.
+ * With icon rotation on, the icon itself shows the course, so only grouped units get an arrow.
+ */
+export function courseFilter(rotateIcons: boolean, horizon: number | false = HORIZON_DISTANCE): mapgl.ExpressionSpecification {
+    return [
+        'all',
+        ['==', ['geometry-type'], 'Point'],
+        ['has', 'course'],
+        ...(rotateIcons ? [['has', 'group'] as mapgl.ExpressionSpecification] : []),
+        ...MinMaxFilter,
+        ...(horizon === false ? [] : [horizonFilter(horizon)]),
+        ['!', IN_3D],
     ];
 }
 
@@ -219,6 +256,49 @@ export default function styles(id: string, opts: {
 
     styles.push(circle);
 
+    if (opts.course) {
+        // The direction of travel in 3D: an arrow lying on the map plane beside the unit, below
+        // its icon. Map-aligned, so it follows the terrain and the map rotation instead of the screen
+        const flat: SymbolLayerSpecification = {
+            id: `${id}-course-flat`,
+            type: 'symbol',
+            source: id,
+            filter: [
+                'all',
+                ['==', ["geometry-type"], 'Point'],
+                ['has', 'course'],
+                ...MinMaxFilter,
+                ...HorizonFilter,
+                IN_3D
+            ],
+            paint: {
+                'icon-opacity': ["number", ["get", "marker-opacity"], 1]
+            },
+            layout: {
+                'icon-size': ICON_SIZE,
+                'icon-image': FLAT_COURSE_IMAGE,
+                'icon-anchor': 'bottom',
+                'icon-offset': [
+                    'case',
+                    ['has', 'icon'],
+                    ['literal', [0, -34]],
+                    ['literal', [0, -20]]
+                ],
+                'icon-rotate': ['get', 'course'],
+                'icon-rotation-alignment': 'map',
+                'icon-pitch-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+            }
+        }
+
+        if (opts.sourceLayer) {
+            flat['source-layer'] = opts.sourceLayer;
+        }
+
+        styles.push(flat);
+    }
+
     if (opts.icons) {
         const icon: SymbolLayerSpecification = {
             id: `${id}-icon`,
@@ -237,15 +317,8 @@ export default function styles(id: string, opts: {
                 'icon-halo-width': 4
             },
             layout: {
-                'icon-size': [
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    4, 0.8,
-                    8, 1,
-                    18, 1.2,
-                ],
-                'icon-rotate': (opts.rotateIcons ?? true) ? ['get', 'course'] : 0,
+                'icon-size': ICON_SIZE,
+                'icon-rotate': iconRotation(opts.rotateIcons ?? true),
                 'icon-allow-overlap': true,
                 // Must agree with renderedIconImage() in base/cot.ts, which
                 // DOM previews use to request the same image
@@ -271,20 +344,7 @@ export default function styles(id: string, opts: {
             id: `${id}-course`,
             type: 'symbol',
             source: id,
-            filter: (opts.rotateIcons ?? true) ? [
-                'all',
-                ['==', ["geometry-type"], 'Point'],
-                ['has', 'course'],
-                ['has', 'group'],
-                ...MinMaxFilter,
-                ...HorizonFilter
-            ] : [
-                'all',
-                ['==', ["geometry-type"], 'Point'],
-                ['has', 'course'],
-                ...MinMaxFilter,
-                ...HorizonFilter
-            ],
+            filter: courseFilter(opts.rotateIcons ?? true, horizon),
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1]
             },
@@ -314,6 +374,7 @@ export default function styles(id: string, opts: {
                     ]
                 ],
                 'icon-rotate': ['get', 'course'],
+                'icon-rotation-alignment': 'map',
                 'icon-allow-overlap': true,
                 'icon-image': 'course',
                 'icon-anchor': 'bottom',

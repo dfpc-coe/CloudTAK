@@ -27,6 +27,7 @@ import IconsetManager from '../../base/iconset.ts';
 import Sprite from '../../base/sprite.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { isMilsymIcon, symbolCanvas } from '../../utils/milsymbol.ts';
+import { flatCourseArrow, FLAT_COURSE_IMAGE, FLAT_COURSE_PIXEL_RATIO } from '../../utils/course-arrow.ts';
 
 /** Longest edge (px) of a rasterized SVG iconset icon; the source aspect ratio is preserved. */
 const SVG_RENDER_SIZE = 32;
@@ -170,7 +171,7 @@ export default class IconManager {
      * to a built-in spritesheet icon the style loads up front
      */
     resolvable(id: string): boolean {
-        return isMilsymIcon(id) || id.includes('-colored-') || id.includes(':');
+        return isMilsymIcon(id) || id === FLAT_COURSE_IMAGE || id.includes('-colored-') || id.includes(':');
     }
 
     private async resolveImage(id: string): Promise<void> {
@@ -182,6 +183,8 @@ export default class IconManager {
                 'Unhandled missing style image',
                 { imageId: id }
             );
+        } else if (id === FLAT_COURSE_IMAGE) {
+            this.addImage(id, flatCourseArrow(), { pixelRatio: FLAT_COURSE_PIXEL_RATIO });
         } else if (isMilsymIcon(id)) {
             this.addImage(id, await createImageBitmap(symbolCanvas(id)));
         } else if (id.includes('-colored-')) {
@@ -255,9 +258,10 @@ export default class IconManager {
         this.remote.set(id, work);
     }
 
-    private addImage(id: string, image: ImageBitmap | ImageData): void {
+    private addImage(id: string, image: ImageBitmap | ImageData, options?: { pixelRatio: number }): void {
         if (!this.map.hasImage(id)) {
-            this.map.addImage(id, image);
+            if (options) this.map.addImage(id, image, options);
+            else this.map.addImage(id, image);
         }
     }
 
