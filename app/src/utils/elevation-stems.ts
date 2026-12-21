@@ -54,25 +54,18 @@ export function toMercator(lng: number, lat: number, altitude = 0): [number, num
     return [x, y, z];
 }
 
-const GROUND_MARKER_SIZE = 24;
-
-/** White dot with a dark outline for the `-elevated-ground` layers, drawn at 2x */
+/** White dot with a dark outline for the `-elevated-ground` layers, 24px drawn at 2x */
 export function groundMarkerImage(): { width: number; height: number; data: Uint8ClampedArray } {
-    const size = GROUND_MARKER_SIZE;
-    const data = new Uint8ClampedArray(size * size * 4);
+    const size = 24;
     const centre = (size - 1) / 2;
-    const outer = size / 2 - 1;
-    const inner = outer - 3;
+    const data = new Uint8ClampedArray(size * size * 4);
+    const cover = (radius: number, distance: number) => Math.min(1, Math.max(0, radius - distance + 0.5));
 
-    for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-            const distance = Math.hypot(x - centre, y - centre);
-            const alpha = Math.min(1, Math.max(0, outer - distance + 0.5));
-            const white = Math.min(1, Math.max(0, inner - distance + 0.5));
-            const i = (y * size + x) * 4;
-            data[i] = data[i + 1] = data[i + 2] = Math.round(255 * white);
-            data[i + 3] = Math.round(255 * alpha * (white + (1 - white) * 0.9));
-        }
+    for (let i = 0; i < size * size; i++) {
+        const distance = Math.hypot(i % size - centre, Math.floor(i / size) - centre);
+        const white = cover(size / 2 - 4, distance);
+        data.fill(255 * white, i * 4, i * 4 + 3);
+        data[i * 4 + 3] = 255 * cover(size / 2 - 1, distance) * (0.9 + 0.1 * white);
     }
 
     return { width: size, height: size, data };
@@ -220,12 +213,11 @@ export function projectToScreen(
     };
 }
 
-const active = new Set<ElevationStemLayer>();
+let projector: ElevationStemLayer['project'] | undefined;
 
 /** Where the map draws a symbol with the given elevation, see ElevationStemLayer.project */
 export function projectElevated(lng: number, lat: number, elevation: number): { x: number; y: number } | null {
-    for (const layer of active) return layer.project(lng, lat, elevation);
-    return null;
+    return projector ? projector(lng, lat, elevation) : null;
 }
 
 const VERTEX = `#version 300 es
@@ -276,7 +268,7 @@ export class ElevationStemLayer implements CustomLayerInterface {
 
     onAdd(map: MapLibreMap): void {
         this.map = map;
-        active.add(this);
+        projector = (lng, lat, elevation) => this.project(lng, lat, elevation);
         for (const event of ['move', 'sourcedata', 'terrain', 'idle'] as const) map.on(event, this.listener);
         this.schedule();
     }
@@ -288,7 +280,13 @@ export class ElevationStemLayer implements CustomLayerInterface {
         this.release(gl);
         this.map = undefined;
         this.camera = null;
-        active.delete(this);
+        projector = undefined;
+    }
+
+    /** The scale the elevated symbol layers apply to their height, see withElevation in utils/styles.ts */
+    private exaggeration(): number {
+        const value = Number(this.map?.getGlobalState().terrainExaggeration);
+        return Number.isFinite(value) ? value : 1;
     }
 
     /** Rebuild the stems now, from what the map currently renders */
@@ -305,7 +303,7 @@ export class ElevationStemLayer implements CustomLayerInterface {
             return;
         }
 
-        const stems = collectStems(map, this.getLayerIds(), terrain.exaggeration ?? 1);
+        const stems = collectStems(map, this.getLayerIds(), this.exaggeration());
         const next = buildStemGeometry(stems, (lng, lat) => map.queryTerrainElevation([lng, lat]));
         if (next || this.geometry) {
             this.geometry = next;
@@ -395,7 +393,7 @@ export class ElevationStemLayer implements CustomLayerInterface {
         const terrain = this.map?.getTerrain();
         if (!this.map || !terrain || !this.camera) return null;
 
-        const altitude = elevation * (terrain.exaggeration ?? 1);
+        const altitude = elevation * this.exaggeration();
         const canvas = this.map.getCanvas();
         return projectToScreen(
             this.camera,

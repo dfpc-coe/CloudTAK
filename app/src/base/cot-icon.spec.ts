@@ -224,10 +224,10 @@ describe('COT.as_rendered', () => {
 });
 
 describe('COT.as_rendered elevation', () => {
-    const render = (coordinates: number[]) => COT.as_rendered({
+    const render = (coordinates: number[], type = 'a-f-A-C-F') => COT.as_rendered({
         id: 'render-elevation',
         type: 'Feature',
-        properties: properties({ type: SIDC, callsign: 'Test' }),
+        properties: properties({ type, callsign: 'Test' }),
         geometry: { type: 'Point', coordinates }
     } as Feature);
 
@@ -240,5 +240,15 @@ describe('COT.as_rendered elevation', () => {
         expect(render([-104.99, 39.73, 0]).properties!.elevation).toBeUndefined();
         expect(render([-104.99, 39.73, 9999999]).properties!.elevation).toBeUndefined();
         expect(render([-104.99, 39.73, NaN]).properties!.elevation).toBeUndefined();
+    });
+
+    it('passes the HAE of an Air symbol set SIDC through', () => {
+        expect(render([-104.99, 39.73, 1609.3], '13010100001101000000').properties!.elevation).toEqual(1609.3);
+    });
+
+    it('omits elevation for anything that is not an aircraft', () => {
+        expect(render([-104.99, 39.73, 1609.3], SIDC).properties!.elevation).toBeUndefined();
+        expect(render([-104.99, 39.73, 1609.3], 'a-f-G-U-C').properties!.elevation).toBeUndefined();
+        expect(render([-104.99, 39.73, 1609.3], 'u-d-p').properties!.elevation).toBeUndefined();
     });
 });

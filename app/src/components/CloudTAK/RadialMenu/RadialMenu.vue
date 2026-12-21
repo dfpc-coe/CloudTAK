@@ -85,7 +85,7 @@ watch(() => cot.value?.geometry, (geometry) => {
 });
 
 function elevation(): number | undefined {
-    if (cot.value) return COT.renderedElevation(cot.value.geometry);
+    if (cot.value) return COT.renderedElevation(cot.value);
     return Number.isFinite(radialElevation) ? radialElevation : undefined;
 }
 

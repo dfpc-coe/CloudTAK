@@ -166,6 +166,7 @@ describe('ElevationStemLayer.refresh', () => {
         const map = {
             ...fakeMap([point('1', 174, -41, 100)]),
             getTerrain: () => ({ source: 's', exaggeration: 1.5 }),
+            getGlobalState: () => ({ terrainExaggeration: 1.5 }),
             queryTerrainElevation: query,
             triggerRepaint: vi.fn(),
             on: vi.fn(),
