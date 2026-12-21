@@ -8,7 +8,7 @@ import { DrawToolMode } from '../stores/modules/draw.ts';
 import type { FeatureCollection } from 'geojson';
 import { bbox } from '@turf/bbox'
 import type { LngLatBoundsLike, LayerSpecification, SourceSpecification, VectorTileSource, RasterTileSource, GeoJSONSource, MapLayerMouseEvent, RequestTransformFunction } from 'maplibre-gl'
-import cotStyles from '../utils/styles.ts'
+import cotStyles, { TERRAIN_EXAGGERATION } from '../utils/styles.ts'
 import { server } from '../std.js';
 import { db, type DBOverlay } from '../database.ts';
 import {
@@ -233,8 +233,9 @@ export default class Overlay {
         const active = mapStore.map.getTerrain()?.source === sourceId;
 
         if (this.visible && !this._error && mapStore.map.getSource(sourceId)) {
-            if (!active) mapStore.map.setTerrain({ source: sourceId, exaggeration: 1.5 });
+            if (!active) mapStore.map.setTerrain({ source: sourceId, exaggeration: TERRAIN_EXAGGERATION });
             mapStore.terrainEnabled = true;
+            mapStore.map.setGlobalStateProperty('terrainExaggeration', TERRAIN_EXAGGERATION);
             mapStore.map.setGlobalStateProperty('3d', true);
             if (opts.ease && mapStore.map.getPitch() === 0) mapStore.map.easeTo({ pitch: 45 });
         } else if (active) {

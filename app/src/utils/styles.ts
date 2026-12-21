@@ -20,6 +20,8 @@ const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
 
 export const HORIZON_PITCH = 30;
 export const HORIZON_DISTANCE = 2;
+export const TERRAIN_EXAGGERATION = 1.5;
+export const GROUND_MARKER_IMAGE = 'elevated-ground';
 
 function horizonFilter(distance: number): mapgl.ExpressionSpecification {
     return ['any',
@@ -44,7 +46,8 @@ function withElevation(layer: SymbolLayerSpecification): Array<SymbolLayerSpecif
         'symbol-height-offset': [
             'case',
             ['boolean', ['global-state', '3d'], false],
-            ['number', ['get', 'elevation'], 0],
+            // MapLibre scales terrain by its exaggeration but not an absolute height offset
+            ['*', ['number', ['get', 'elevation'], 0], ['number', ['global-state', 'terrainExaggeration'], 1]],
             0
         ],
         'symbol-height-anchor': 'absolute'
@@ -245,6 +248,40 @@ export default function styles(id: string, opts: {
     styles.push(circle);
 
     if (opts.icons) {
+        // Marks where an elevated symbol sits on the ground, only shown while 3D is on.
+        // A symbol layer so it can take the same horizon filter as the icon above it.
+        const elevatedGround: SymbolLayerSpecification = {
+            id: `${id}-elevated-ground`,
+            type: 'symbol',
+            source: id,
+            filter: [
+                'all',
+                ['==', ['geometry-type'], 'Point'],
+                ['has', 'icon'],
+                ['has', 'elevation'],
+                ...MinMaxFilter,
+                ...HorizonFilter
+            ],
+            layout: {
+                'icon-image': GROUND_MARKER_IMAGE,
+                'icon-pitch-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true
+            },
+            paint: {
+                'icon-opacity': [
+                    'case',
+                    ['boolean', ['global-state', '3d'], false],
+                    ['number', ['get', 'marker-opacity'], 1],
+                    0
+                ]
+            }
+        }
+        if (opts.sourceLayer) {
+            elevatedGround['source-layer'] = opts.sourceLayer;
+        }
+        styles.push(elevatedGround);
+
         const icon: SymbolLayerSpecification = {
             id: `${id}-icon`,
             type: 'symbol',
