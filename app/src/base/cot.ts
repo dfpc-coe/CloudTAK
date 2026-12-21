@@ -601,6 +601,22 @@ export default class COT {
     }
 
     /**
+     * The height in meters an aircraft is drawn at: its CoT `hae`, the 3rd coordinate.
+     * Only air types are raised, as a ground unit's GPS height can sit below the terrain model.
+     * TAK uses 9999999 (or 999999) for unknown and node-cot fills a missing value with 0,
+     * so those are treated as "no elevation" and the symbol snaps to the terrain instead.
+     */
+    static renderedElevation(feature: { geometry: GeoJSONGeometry; properties: { type?: string } }): number | undefined {
+        if (feature.geometry.type !== 'Point') return undefined;
+        // A CoT air type, or a MIL-STD-2525 SIDC of the Air or Air Missile symbol set
+        if (!/^(a-.-A(-|$)|\d{4}0[12]\d{14}$)/.test(feature.properties.type ?? '')) return undefined;
+        const hae = feature.geometry.coordinates[2];
+        if (typeof hae !== 'number' || !Number.isFinite(hae)) return undefined;
+        if (hae === 0 || hae >= 999999) return undefined;
+        return hae;
+    }
+
+    /**
      * The slimmer we can get the Features, the better
      * This returns the minium feature we need to actually style the COT in the vector tiles
      */
@@ -630,6 +646,9 @@ export default class COT {
         // alone, so a MIL-STD symbol's generated key is supplied here
         const icon = renderedIcon(input.properties);
         if (icon !== undefined) feat.properties.icon = icon;
+
+        const elevation = COT.renderedElevation(input);
+        if (elevation !== undefined) feat.properties.elevation = elevation;
 
         return feat;
     }

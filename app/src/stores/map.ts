@@ -36,6 +36,8 @@ import { invalidateOfflinePMTiles } from './modules/pmtiles.ts';
 import { initOfflineTiles } from './modules/offline-tiles.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
+import { ElevationStemLayer, groundMarkerImage } from '../utils/elevation-stems.ts';
+import { GROUND_MARKER_IMAGE } from '../utils/styles.ts';
 import { renderMissionFeature } from '../base/subscription-feature.ts';
 import Filter from '../base/filter.ts';
 import { getRuntimeToken, serverUrl } from '../std.js';
@@ -1480,6 +1482,11 @@ export const useMapStore = defineStore('cloudtak', {
             map.once('load', async () => {
                 this.isMapLoaded = true;
                 map.setGlobalStateProperty('theme', useAppStore().resolvedTheme);
+                // Lines from elevated symbols down to the ground, see utils/elevation-stems.ts
+                if (!map.hasImage(GROUND_MARKER_IMAGE)) map.addImage(GROUND_MARKER_IMAGE, groundMarkerImage(), { pixelRatio: 2 });
+                map.addLayer(new ElevationStemLayer(
+                    () => OverlayManager.loaded.map((overlay) => `${overlay.id}-icon-elevated`)
+                ));
             });
 
             map.once('idle', async () => {
@@ -1890,33 +1897,25 @@ export const useMapStore = defineStore('cloudtak', {
         },
         updateIconRotation: function(enabled: boolean): void {
             for (const overlay of OverlayManager.loaded) {
-                if (overlay.type === 'geojson') {
-                    const iconLayerId = `${overlay.id}-icon`;
+                if (overlay.type !== 'geojson') continue;
+
+                for (const variant of ['', '-elevated']) {
+                    const iconLayerId = `${overlay.id}-icon${variant}`;
                     if (this.map.getLayer(iconLayerId)) {
                         this.map.setLayoutProperty(iconLayerId, 'icon-rotate', enabled ? ['get', 'course'] : 0);
                     }
 
-                    const courseLayerId = `${overlay.id}-course`;
-                    if (this.map.getLayer(courseLayerId)) {
-                        if (enabled) {
-                            // When rotation enabled, only show course arrows for grouped features
-                            this.map.setFilter(courseLayerId, [
-                                'all',
-                                ['==', ['geometry-type'], 'Point'],
-                                ['has', 'course'],
-                                ['has', 'group']
-                            ]);
-                        } else {
-                            // When rotation disabled, show course arrows for all features with course
-                            this.map.setFilter(courseLayerId, [
-                                'all',
-                                ['==', ['geometry-type'], 'Point'],
-                                ['has', 'course']
-                            ]);
-                        }
+                    const courseLayerId = `${overlay.id}-course${variant}`;
+                    const courseFilter = this.map.getLayer(courseLayerId) && this.map.getFilter(courseLayerId);
+                    if (Array.isArray(courseFilter)) {
+                        // When rotation is enabled only grouped features show course arrows
+                        const clauses = (courseFilter.slice(1) as Array<mapgl.ExpressionSpecification>)
+                            .filter((clause) => !(Array.isArray(clause) && clause[0] === 'has' && clause[1] === 'group'));
+                        if (enabled) clauses.push(['has', 'group']);
+                        this.map.setFilter(courseLayerId, ['all', ...clauses]);
                     }
 
-                    const textLayerId = `${overlay.id}-text-point`;
+                    const textLayerId = `${overlay.id}-text-point${variant}`;
                     if (this.map.getLayer(textLayerId)) {
                         this.map.setLayoutProperty(textLayerId, 'text-offset', [0, enabled ? 2 : 2.5]);
                     }
