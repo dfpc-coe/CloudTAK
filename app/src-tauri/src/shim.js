@@ -71,6 +71,13 @@
         }
     }
 
+    const plugin = (command, args) => invoke(`plugin:macos-permissions|${command}`, args);
+
+    const grant = (status) => {
+        if (status === 'notDetermined') return 'prompt';
+        return status === 'authorized' || status === 'provisional' ? 'granted' : 'denied';
+    };
+
     // WKWebView never prompts for geolocation and has no Notification API, so
     // on macOS both are backed by CoreLocation and UserNotifications.
     const systemLocation = () => {
@@ -109,6 +116,20 @@
             }
         };
 
+        const refresh = async () => set(grant(await plugin('get_location_permission_status')));
+
+        const authorize = async (prompt) => {
+            await refresh();
+
+            if (state === 'denied') {
+                if (prompt) await invoke('permission_settings', { kind: 'location' });
+                return;
+            }
+
+            if (state === 'prompt') await plugin('request_location_permission');
+            await invoke('location_start');
+        };
+
         const add = (request, prompt) => {
             const id = next++;
             requests.set(id, request);
@@ -122,9 +143,8 @@
                 });
             }
 
-            invoke('location_start', { prompt }).then((value) => {
-                set(value);
-                if (value === 'denied') fail(id, 1, 'Location permission denied');
+            authorize(prompt).then(() => {
+                if (state === 'denied') fail(id, 1, 'Location permission denied');
             }, (err) => {
                 console.error(err);
                 fail(id, 2, 'Position unavailable');
@@ -135,7 +155,7 @@
 
         Object.defineProperty(window, '__cloudtakSystem', {
             value: (message) => {
-                if (message.state) set(message.state);
+                if (message.authorization) refresh().catch((err) => console.error(err));
                 if (!message.fix) return;
 
                 fix = {
@@ -160,7 +180,7 @@
 
         return {
             status,
-            ready: invoke('location_state').then(set, (err) => console.error(err)),
+            ready: refresh().catch((err) => console.error(err)),
 
             getCurrentPosition(success, error, options) {
                 const request = { success, error, once: true, timer: undefined };
@@ -193,7 +213,23 @@
             status.changed();
         };
 
-        const refresh = () => invoke('notification_state').then(set, (err) => console.error(err));
+        const read = async () => {
+            const value = grant(await plugin('get_notification_permission_status'));
+            set(value === 'prompt' ? 'default' : value);
+        };
+
+        const refresh = () => read().catch((err) => console.error(err));
+
+        const request = async () => {
+            await read();
+
+            if (permission === 'denied') {
+                await invoke('permission_settings', { kind: 'notifications' });
+            } else if (permission === 'default') {
+                await plugin('request_notification_permission', { options: { badge: false } });
+                await read();
+            }
+        };
 
         class Notification extends EventTarget {
             onclick = null;
@@ -206,7 +242,7 @@
             }
 
             static async requestPermission(callback) {
-                set(await invoke('notification_request'));
+                await request().catch((err) => console.error(err));
                 if (typeof callback === 'function') callback(permission);
                 return permission;
             }
@@ -229,6 +265,7 @@
 
         // The grant can change in System Settings while the app is open
         window.addEventListener('focus', refresh);
+        refresh();
 
         return { status, refresh };
     };

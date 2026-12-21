@@ -3,14 +3,11 @@ use std::sync::OnceLock;
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
 use objc2_core_location::{CLAuthorizationStatus, CLLocation, CLLocationManager, CLLocationManagerDelegate};
 use objc2_foundation::{NSArray, NSError, NSObject};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_opener::OpenerExt;
-
-const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices";
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -20,20 +17,6 @@ thread_local! {
 
 pub fn init(app: AppHandle) {
     let _ = APP.set(app);
-}
-
-// The instance property that replaces this is unavailable before macOS 11
-#[allow(deprecated)]
-fn state() -> &'static str {
-    let status = unsafe { CLLocationManager::authorizationStatus_class() };
-
-    if status == CLAuthorizationStatus::NotDetermined {
-        "prompt"
-    } else if status == CLAuthorizationStatus::AuthorizedAlways || status == CLAuthorizationStatus::AuthorizedWhenInUse {
-        "granted"
-    } else {
-        "denied"
-    }
 }
 
 fn emit(message: Value) {
@@ -87,17 +70,17 @@ define_class!(
 
         #[unsafe(method(locationManager:didFailWithError:))]
         fn did_fail(&self, _manager: &CLLocationManager, _error: &NSError) {
-            emit(json!({ "state": state() }));
+            emit(json!({ "authorization": true }));
         }
 
         #[unsafe(method(locationManagerDidChangeAuthorization:))]
         fn did_change_authorization(&self, _manager: &CLLocationManager) {
-            emit(json!({ "state": state() }));
+            emit(json!({ "authorization": true }));
         }
 
         #[unsafe(method(locationManager:didChangeAuthorizationStatus:))]
         fn did_change_authorization_status(&self, _manager: &CLLocationManager, _status: CLAuthorizationStatus) {
-            emit(json!({ "state": state() }));
+            emit(json!({ "authorization": true }));
         }
     }
 );
@@ -109,7 +92,6 @@ impl Delegate {
     }
 }
 
-// Shows the system prompt the first time and is a no-op once updates run.
 fn start(mtm: MainThreadMarker) {
     MANAGER.with_borrow_mut(|slot| {
         if slot.is_some() {
@@ -121,11 +103,6 @@ fn start(mtm: MainThreadMarker) {
 
         unsafe {
             manager.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
-
-            if manager.respondsToSelector(sel!(requestWhenInUseAuthorization)) {
-                manager.requestWhenInUseAuthorization();
-            }
-
             manager.startUpdatingLocation();
         }
 
@@ -134,28 +111,11 @@ fn start(mtm: MainThreadMarker) {
 }
 
 #[tauri::command]
-pub fn location_state() -> &'static str {
-    state()
-}
-
-// macOS only prompts once, so a denied grant can only be changed in System Settings.
-#[tauri::command]
-pub fn location_start(app: AppHandle, prompt: bool) -> &'static str {
-    let current = state();
-
-    if current == "denied" {
-        if prompt {
-            let _ = app.opener().open_url(SETTINGS, None::<&str>);
-        }
-
-        return current;
-    }
-
-    let _ = app.run_on_main_thread(|| {
+pub fn location_start(app: AppHandle) -> Result<(), String> {
+    app.run_on_main_thread(|| {
         if let Some(mtm) = MainThreadMarker::new() {
             start(mtm);
         }
-    });
-
-    current
+    })
+    .map_err(|err| err.to_string())
 }

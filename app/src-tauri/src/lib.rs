@@ -145,6 +145,21 @@ fn open_external(app: &AppHandle, url: &Url) {
     }
 }
 
+// macOS only prompts once, so a denied grant can only be changed in System Settings.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn permission_settings(app: AppHandle, kind: String) {
+    let url = match kind.as_str() {
+        "location" => "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices",
+        "notifications" => "x-apple.systempreferences:com.apple.preference.notifications",
+        _ => return,
+    };
+
+    if let Err(err) = app.opener().open_url(url, None::<&str>) {
+        eprintln!("failed to open {url}: {err}");
+    }
+}
+
 fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(MAIN)
 }
@@ -379,17 +394,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_macos_permissions::init())
         .manage(Wake::default())
         .invoke_handler(tauri::generate_handler![
             wake::wake_lock,
             #[cfg(target_os = "macos")]
-            location::location_state,
+            permission_settings,
             #[cfg(target_os = "macos")]
             location::location_start,
-            #[cfg(target_os = "macos")]
-            notify::notification_state,
-            #[cfg(target_os = "macos")]
-            notify::notification_request,
             #[cfg(target_os = "macos")]
             notify::notification_show,
         ])

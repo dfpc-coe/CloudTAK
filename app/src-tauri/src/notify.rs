@@ -1,20 +1,12 @@
-use std::ptr::NonNull;
-
-use block2::{DynBlock, RcBlock};
+use block2::DynBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{Bool, NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::{define_class, msg_send, AnyThread};
-use objc2_foundation::{NSBundle, NSError, NSObject, NSString, NSUUID};
+use objc2_foundation::{NSBundle, NSObject, NSString, NSUUID};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
-    UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationSettings, UNNotificationSound,
-    UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNMutableNotificationContent, UNNotification, UNNotificationPresentationOptions, UNNotificationRequest,
+    UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
-use tauri::async_runtime::{channel, Receiver};
-use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
-
-const SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.notifications";
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -52,73 +44,6 @@ pub fn init() {
 
     // The centre holds its delegate weakly
     std::mem::forget(presenter);
-}
-
-fn query() -> Option<Receiver<&'static str>> {
-    let center = center()?;
-    let (tx, rx) = channel(1);
-
-    let block = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
-        let status = unsafe { settings.as_ref() }.authorizationStatus();
-
-        let _ = tx.try_send(if status == UNAuthorizationStatus::NotDetermined {
-            "default"
-        } else if status == UNAuthorizationStatus::Denied {
-            "denied"
-        } else {
-            "granted"
-        });
-    });
-
-    center.getNotificationSettingsWithCompletionHandler(&block);
-    Some(rx)
-}
-
-fn authorize() -> Option<Receiver<bool>> {
-    let center = center()?;
-    let (tx, rx) = channel(1);
-
-    let block = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
-        let _ = tx.try_send(granted.as_bool());
-    });
-
-    center.requestAuthorizationWithOptions_completionHandler(
-        UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
-        &block,
-    );
-
-    Some(rx)
-}
-
-async fn state() -> Option<&'static str> {
-    query()?.recv().await
-}
-
-#[tauri::command]
-pub async fn notification_state() -> &'static str {
-    state().await.unwrap_or("denied")
-}
-
-// macOS only prompts once, so a denied grant can only be changed in System Settings.
-#[tauri::command]
-pub async fn notification_request(app: AppHandle) -> &'static str {
-    match state().await {
-        Some("default") => {}
-        Some("denied") => {
-            let _ = app.opener().open_url(SETTINGS, None::<&str>);
-            return "denied";
-        }
-        Some(other) => return other,
-        None => return "denied",
-    }
-
-    let Some(mut granted) = authorize() else { return "denied" };
-
-    if granted.recv().await == Some(true) {
-        "granted"
-    } else {
-        "denied"
-    }
 }
 
 #[tauri::command]
