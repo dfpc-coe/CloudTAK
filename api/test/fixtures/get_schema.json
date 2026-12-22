@@ -1069,6 +1069,26 @@
         "query": false,
         "res": true
     },
+    "GET /login/oidc": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
+    "GET /login/oidc/callback": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
+    "POST /login/oidc/exchange": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /logout": {
+        "body": false,
+        "query": false,
+        "res": false
+    },
     "POST /marti/export": {
         "body": true,
         "query": true,

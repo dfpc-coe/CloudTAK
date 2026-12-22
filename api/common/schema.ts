@@ -330,6 +330,8 @@ export const Profile = pgTable('profile', {
     uuid: uuid().notNull().unique().default(sql`gen_random_uuid()`),
     // ID of the user in the Identity Provider that provisioned them (SCIM externalId)
     external_id: text().unique(),
+    // Subject of the user at the OIDC Identity Provider, bound on their first SSO login
+    oidc_sub: text().unique(),
     id: integer(),
     name: text().default('Unknown'),
     username: text().primaryKey(),

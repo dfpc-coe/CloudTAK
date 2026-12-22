@@ -266,11 +266,13 @@ onMounted(() => {
     void loadLoginConfig();
 });
 
-function navigateAfterLogin() {
+function navigateAfterLogin(redirect?: string) {
     emit('login');
 
-    if (route.query.redirect && !String(route.query.redirect).includes('/login')) {
-        const redirectPath = String(route.query.redirect);
+    const target = redirect || route.query.redirect;
+
+    if (target && !String(target).includes('/login')) {
+        const redirectPath = String(target);
         const resolved = router.resolve(redirectPath);
 
         const isSafeRedirect = (() => {
