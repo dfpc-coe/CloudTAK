@@ -644,4 +644,223 @@ test('PATCH: api/core/form/:form/response/:response - 403 for linking an Event w
     }
 });
 
+test('POST: api/core/form/:form/response - pattern is evaluated in linear time', async () => {
+    try {
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Pattern Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        x: {
+                            type: 'string',
+                            pattern: '^(a+)+$',
+                        },
+                    },
+                },
+            },
+        }, true);
+
+        const start = Date.now();
+
+        const res = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    x: 'a'.repeat(40) + '!',
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.ok(Date.now() - start < 5000);
+
+        const match = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    x: 'a'.repeat(40),
+                },
+            },
+        }, true);
+
+        assert.equal(match.body.response.x, 'a'.repeat(40));
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form - 400 for a pattern that requires backtracking', async () => {
+    try {
+        const res = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Backreference Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        x: {
+                            type: 'string',
+                            pattern: '(a)\\1',
+                        },
+                    },
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form - format and @widget hints are accepted', async () => {
+    try {
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Format Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        verified: {
+                            type: 'string',
+                            format: 'date',
+                        },
+                        type: {
+                            'type': 'string',
+                            '@widget': 'type',
+                            '@icon': 'IconCategory',
+                        },
+                    },
+                },
+            },
+        }, true);
+
+        const res = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    verified: 'yesterday',
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+
+        const match = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    verified: '2026-12-21',
+                    type: '10031000001211000000',
+                },
+            },
+        }, true);
+
+        assert.equal(match.body.response.verified, '2026-12-21');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form - hints are ignored on properties named after schema keywords', async () => {
+    try {
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Keyword Named Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        default: {
+                            'type': 'string',
+                            '@widget': 'markdown',
+                        },
+                        enum: {
+                            'type': 'array',
+                            'items': { 'type': 'string', '@icon': 'IconTag' },
+                        },
+                        ended: {
+                            'type': 'string',
+                            '@relative': true,
+                        },
+                    },
+                },
+            },
+        }, true);
+
+        assert.equal(form.body.schema.properties.default['@widget'], 'markdown');
+
+        const res = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    default: 'text',
+                    enum: ['a'],
+                },
+            },
+        }, true);
+
+        assert.deepEqual(res.body.response, { default: 'text', enum: ['a'] });
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form - 400 for an unknown format', async () => {
+    try {
+        const res = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Unknown Format Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        x: {
+                            type: 'string',
+                            format: 'not-a-format',
+                        },
+                    },
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 flight.landing();

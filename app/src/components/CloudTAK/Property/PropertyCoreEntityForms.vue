@@ -187,8 +187,8 @@
                     v-if='opened.has(item.id)'
                     class='border border-secondary border-opacity-25 rounded mb-2'
                 >
-                    <TablerSchema
-                        :schema='responseSchema(item)'
+                    <SchemaInput
+                        :schema='item.form.schema'
                         :model-value='item.response'
                         :disabled='true'
                     />
@@ -219,13 +219,13 @@ import {
     TablerAlert,
     TablerEpoch,
     TablerInput,
-    TablerSchema,
     TablerDelete,
     TablerLoading,
     TablerDropdown,
     TablerIconButton,
     TablerRefreshButton,
 } from '@tak-ps/vue-tabler';
+import SchemaInput from '../../util/SchemaInput.vue';
 import {
     IconPlus,
     IconForms,
@@ -387,15 +387,6 @@ function toggle(id: string): void {
     } else {
         opened.value.add(id);
     }
-}
-
-/** TablerSchema iterates `properties` - normalise so a bare schema can't crash it */
-function responseSchema(item: CoreEntityFormResponse): Record<string, unknown> {
-    return {
-        type: 'object',
-        properties: {},
-        ...item.form.schema,
-    };
 }
 </script>
 

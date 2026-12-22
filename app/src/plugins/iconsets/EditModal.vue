@@ -32,7 +32,7 @@
             v-else
             class='mx-4 my-4'
         >
-            <TablerSchema
+            <SchemaInput
                 v-model='iconset'
                 :schema='schema'
             />
@@ -61,9 +61,9 @@ import ProfileConfig from '../../base/profile.ts';
 import {
     TablerModal,
     TablerLoading,
-    TablerSchema,
     TablerIconButton
 } from '@tak-ps/vue-tabler';
+import SchemaInput from '../../components/util/SchemaInput.vue';
 import { IconWand } from '@tabler/icons-vue';
 
 const emit = defineEmits([ 'close' ]);

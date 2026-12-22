@@ -17,6 +17,7 @@
                 :title='rows[idx]?.title || ""'
                 :detail='rows[idx]?.detail || ""'
                 :delete-button='false'
+                :fly-to='false'
             />
         </div>
     </div>

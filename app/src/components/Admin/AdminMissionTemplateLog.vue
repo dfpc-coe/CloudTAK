@@ -166,7 +166,7 @@
                         v-else
                         class='border border-secondary border-opacity-25 rounded'
                     >
-                        <TablerSchema
+                        <SchemaInput
                             :schema='log.schema'
                             :model-value='{}'
                             :disabled='true'
@@ -191,10 +191,10 @@ import {
     TablerLoading,
     TablerEpoch,
     TablerSchemaBuilder,
-    TablerSchema,
     TablerNone,
     TablerUploadLogo
 } from '@tak-ps/vue-tabler';
+import SchemaInput from '../util/SchemaInput.vue';
 import {
     IconCircleArrowLeft,
     IconPencil,

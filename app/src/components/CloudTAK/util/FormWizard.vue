@@ -51,10 +51,10 @@
                 />
             </div>
 
-            <TablerSchema
+            <SchemaInput
                 :key='current.id'
                 v-model='data'
-                :schema='currentSchema'
+                :schema='current.schema'
                 :disabled='submitting'
             />
 
@@ -111,9 +111,9 @@ import { IconForms } from '@tabler/icons-vue';
 import {
     TablerAlert,
     TablerModal,
-    TablerSchema,
     TablerLoading,
 } from '@tak-ps/vue-tabler';
+import SchemaInput from '../../util/SchemaInput.vue';
 
 const props = withDefaults(defineProps<{
     /** Core Event each Response is linked to - omitted for a standalone Response */
@@ -151,15 +151,6 @@ const current = computed<CoreForm>(() => props.forms[step.value]);
 const submitLabel = computed<string>(() => {
     if (props.response) return 'Save';
     return step.value + 1 < props.forms.length ? 'Submit & Continue' : 'Submit';
-});
-
-/** TablerSchema iterates `properties` - normalise so a bare schema can't crash it */
-const currentSchema = computed<Record<string, unknown>>(() => {
-    return {
-        type: 'object',
-        properties: {},
-        ...current.value.schema,
-    };
 });
 
 async function submit(): Promise<void> {

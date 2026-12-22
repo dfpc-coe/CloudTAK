@@ -29,6 +29,12 @@
                     />
                 </TablerIconButton>
 
+                <SchemaImportButton
+                    :compact='true'
+                    @import='importSchema'
+                    @error='error = $event'
+                />
+
                 <TablerRefreshButton
                     title='Refresh Forms'
                     :size='32'
@@ -87,6 +93,7 @@
                 <FormEditor
                     :key='formid || "new"'
                     :form='editForm'
+                    :template='formid ? undefined : imported'
                     @saved='onSaved'
                     @cancel='closeEditor'
                 />
@@ -291,7 +298,8 @@
 /**
  * Forms - standalone page for managing the Core Forms that Events and Board
  * Columns use. Lists every Form visible to the user (authored or shared via
- * one of their Channels) - picking one opens its Responses. Creation &
+ * one of their Channels) - picking one opens its Responses. A new Form can
+ * be started from an imported JSON Schema file. Creation &
  * editing is handed to FormEditor - only the author or a System Admin can
  * edit or delete a Form. The view shown is driven by the route so that a
  * Form's Responses, each single Response and the editor have shareable URLs.
@@ -309,6 +317,8 @@ import FormEditor from './FormEditor.vue';
 import FormResponses from './FormResponses.vue';
 import FormResponse from './FormResponse.vue';
 import FormWizard from '../CloudTAK/util/FormWizard.vue';
+import SchemaImportButton from './SchemaImportButton.vue';
+import type { FormSchemaImport } from '../../utils/form-schema-import.ts';
 import {
     IconPlus,
     IconForms,
@@ -352,6 +362,7 @@ const formError = ref<Error | undefined>();
 const responses = useTemplateRef('responses');
 const response = useTemplateRef('response');
 const fillForm = ref<CoreForm | undefined>();
+const imported = ref<FormSchemaImport | undefined>();
 
 const loading = ref(true);
 const error = ref<Error | undefined>();
@@ -487,6 +498,13 @@ async function listForms(): Promise<void> {
 }
 
 function openCreate(): void {
+    imported.value = undefined;
+    router.push({ name: 'forms-new' });
+}
+
+function importSchema(schema: FormSchemaImport): void {
+    error.value = undefined;
+    imported.value = schema;
     router.push({ name: 'forms-new' });
 }
 
@@ -507,6 +525,7 @@ function openEdit(form: CoreForm): void {
 }
 
 function closeEditor(): void {
+    imported.value = undefined;
     router.push({ name: 'forms' });
 }
 

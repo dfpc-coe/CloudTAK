@@ -1,5 +1,5 @@
 import { Type } from '@sinclair/typebox';
-import type { TObject, TSchema } from '@sinclair/typebox';
+import type { TObject } from '@sinclair/typebox';
 import { StyleSingle } from './style.js';
 import { LayerMapping_Destination, CoreEvent_Priority } from './enums.js';
 
@@ -85,24 +85,39 @@ export const CoreDeviceSchema = Type.Object({
     description: 'Sensor or other hardware Device reporting to CloudTAK',
 });
 
-function strip(schema: TSchema): TSchema {
-    const rest: TSchema = { ...schema };
+const SCHEMA_MAPS = ['properties', 'patternProperties', '$defs', 'definitions'];
+const SCHEMA_LISTS = ['oneOf', 'anyOf', 'allOf', 'prefixItems'];
+const SCHEMA_NODES = ['items', 'additionalProperties', 'not', 'if', 'then', 'else'];
+
+function strip(schema: unknown): unknown {
+    if (Array.isArray(schema)) return schema.map(strip);
+    if (typeof schema !== 'object' || schema === null) return schema;
+
+    const rest: Record<string, unknown> = { ...schema };
 
     for (const key of Object.keys(rest)) {
         if (key.startsWith('@')) delete rest[key];
     }
 
-    if (rest.properties) {
-        rest.properties = Object.fromEntries(Object.entries<TSchema>(rest.properties).map(([key, property]) => [key, strip(property)]));
+    for (const key of SCHEMA_MAPS) {
+        const map = rest[key];
+        if (typeof map !== 'object' || map === null || Array.isArray(map)) continue;
+        rest[key] = Object.fromEntries(Object.entries(map).map(([name, child]) => [name, strip(child)]));
     }
 
-    if (rest.items) rest.items = strip(rest.items);
+    for (const key of SCHEMA_LISTS) {
+        if (Array.isArray(rest[key])) rest[key] = strip(rest[key]);
+    }
+
+    for (const key of SCHEMA_NODES) {
+        if (rest[key] !== undefined) rest[key] = strip(rest[key]);
+    }
 
     return rest;
 }
 
-/** A schema without its `@` form hints - for composing API request & response types */
-export function withoutHints<T extends TObject>(schema: T): T {
+/** A schema without its `@` form hints - for validation and composing API request & response types */
+export function withoutHints<T>(schema: T): T {
     return strip(schema) as T;
 }
 

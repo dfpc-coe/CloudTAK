@@ -70,8 +70,8 @@
                 </div>
             </div>
 
-            <TablerSchema
-                :schema='schema'
+            <SchemaInput
+                :schema='form.schema'
                 :model-value='response.response'
                 :disabled='true'
             />
@@ -107,11 +107,11 @@ import {
 } from '@tabler/icons-vue';
 import {
     TablerAlert,
-    TablerSchema,
     TablerDelete,
     TablerLoading,
     TablerIconButton,
 } from '@tak-ps/vue-tabler';
+import SchemaInput from '../util/SchemaInput.vue';
 
 const props = defineProps<{
     form: CoreForm;
@@ -135,14 +135,6 @@ const url = computed<string>(() => {
         name: 'forms-response',
         params: { formid: props.form.id, responseid: props.responseid },
     }).href;
-});
-
-const schema = computed<Record<string, unknown>>(() => {
-    return {
-        type: 'object',
-        properties: {},
-        ...props.form.schema,
-    };
 });
 
 const canEdit = computed<boolean>(() => {

@@ -128,8 +128,8 @@
                         </tr>
                         <tr v-if='opened.has(item.id)'>
                             <td :colspan='header.filter((h) => h.display).length + 1'>
-                                <TablerSchema
-                                    :schema='schema'
+                                <SchemaInput
+                                    :schema='form.schema'
                                     :model-value='item.response'
                                     :disabled='true'
                                 />
@@ -187,13 +187,13 @@ import {
 import {
     TablerNone,
     TablerAlert,
-    TablerSchema,
     TablerDelete,
     TablerLoading,
     TablerIconButton,
     TablerTableFooter,
     TablerTableHeader,
 } from '@tak-ps/vue-tabler';
+import SchemaInput from '../util/SchemaInput.vue';
 
 const props = defineProps<{
     form: CoreForm;
@@ -229,15 +229,6 @@ const display = computed<Record<string, boolean>>(() => {
 
 watch(() => [paging.value.sort, paging.value.order], () => {
     if (paging.value.page !== 0) paging.value.page = 0;
-});
-
-/** TablerSchema iterates `properties` - normalise so a bare schema can't crash it */
-const schema = computed<Record<string, unknown>>(() => {
-    return {
-        type: 'object',
-        properties: {},
-        ...props.form.schema,
-    };
 });
 
 watch(() => [props.form.id, paging.value.page, paging.value.sort, paging.value.order], async () => {

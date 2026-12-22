@@ -171,6 +171,10 @@ const props = defineProps({
         type: Boolean,
         default: true
     },
+    flyTo: {
+        type: Boolean,
+        default: true
+    },
     detail: {
         type: String,
         default: ''
@@ -260,7 +264,7 @@ async function selectClick() {
 }
 
 async function flyToClick() {
-    if (!props.hover || !isZoomable.value || isDeleting.value || isDeleted.value) return;
+    if (!props.flyTo || !props.hover || !isZoomable.value || isDeleting.value || isDeleted.value) return;
 
     const cot = await mapStore.worker.db.get(props.feature.id, {
         mission: true

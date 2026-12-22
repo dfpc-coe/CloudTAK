@@ -35,6 +35,17 @@
                         A Form can only be attached to Boards of the Channels it is shared with
                     </div>
                 </div>
+                <div class='col-12 d-flex align-items-center'>
+                    <div class='form-hint'>
+                        Importing a JSON Schema file replaces the Form Schema below
+                    </div>
+                    <div class='ms-auto'>
+                        <SchemaImportButton
+                            @import='importSchema'
+                            @error='error = $event'
+                        />
+                    </div>
+                </div>
                 <div class='col-12'>
                     <TablerSchemaBuilder
                         v-model='config.schema'
@@ -80,13 +91,16 @@
 /**
  * FormEditor - create or edit a single Core Form: name, description, the
  * Channels it is shared with, and its JSON Schema built with the same
- * TablerSchemaBuilder the Mission Template Log Forms use. Channel selection
+ * TablerSchemaBuilder the Mission Template Log Forms use - or imported from
+ * a JSON Schema file. Channel selection
  * works on names (GroupSelect's contract) and is mapped to bitpos on save.
  */
 
 import { ref, onMounted } from 'vue';
 import { server } from '../../std.ts';
 import type { CoreForm } from '../../types.ts';
+import SchemaImportButton from './SchemaImportButton.vue';
+import type { FormSchemaImport } from '../../utils/form-schema-import.ts';
 import GroupSelect from '../util/GroupSelect.vue';
 import GroupManager from '../../base/group.ts';
 import {
@@ -101,6 +115,8 @@ const props = defineProps<{
     form?: CoreForm;
     /** TAK Channel bitpos preselected for sharing on a new Form */
     channel?: number;
+    /** Imported JSON Schema a new Form starts from */
+    template?: FormSchemaImport;
 }>();
 
 const emit = defineEmits<{
@@ -113,10 +129,10 @@ const saving = ref(false);
 const error = ref<Error | undefined>();
 
 const config = ref({
-    name: props.form?.name || '',
-    description: props.form?.description || '',
+    name: props.form?.name || props.template?.name || '',
+    description: props.form?.description || props.template?.description || '',
     channels: [] as Array<string>,
-    schema: (props.form ? { ...props.form.schema } : {
+    schema: (props.form ? { ...props.form.schema } : props.template ? { ...props.template.schema } : {
         type: 'object',
         properties: {},
         required: [],
@@ -143,6 +159,14 @@ onMounted(async () => {
 
     loading.value = false;
 });
+
+function importSchema(imported: FormSchemaImport): void {
+    error.value = undefined;
+
+    config.value.schema = imported.schema;
+    if (!config.value.name.trim()) config.value.name = imported.name;
+    if (!config.value.description.trim()) config.value.description = imported.description;
+}
 
 async function save(): Promise<void> {
     if (!config.value.name.trim()) return;

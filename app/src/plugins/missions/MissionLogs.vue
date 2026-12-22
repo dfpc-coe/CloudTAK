@@ -150,9 +150,9 @@
                         />
                     </MessageComposer>
                     <div v-else>
-                        <TablerSchema
+                        <SchemaInput
                             v-model='createLog.schema'
-                            :schema='selectedTemplateLog.schema'
+                            :schema='selectedTemplateLog.schema as Record<string, unknown>'
                         />
 
                         <div class='d-flex my-2'>
@@ -187,9 +187,9 @@ import {
     TablerLoading,
     TablerIconButton,
     TablerSelect,
-    TablerSchema,
     TablerButton
 } from '@tak-ps/vue-tabler';
+import SchemaInput from '../../components/util/SchemaInput.vue';
 import {
     IconDownload,
     IconLetterCase,
