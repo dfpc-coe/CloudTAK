@@ -116,7 +116,7 @@ export async function onAppSSOCallback(handler: (callback: SSOCallback) => void)
         if (!callback) return;
 
         // Android Custom Tabs cannot be closed programmatically
-        Browser.close().catch(() => undefined);
+        void Browser.close().catch(() => undefined);
 
         handler(callback);
     });
