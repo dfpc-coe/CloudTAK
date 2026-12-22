@@ -428,6 +428,56 @@ test('GET: api/login/oidc/callback - rejects another subject until an admin unli
     assert.equal((await flight.config!.models.Profile.from('admin@example.com')).oidc_sub, 'idp-impostor');
 });
 
+test('GET: api/login/oidc/callback - a linked subject keeps its user when its email changes', async () => {
+    idp.sub = 'idp-new';
+    idp.email = 'renamed@example.com';
+
+    const { outcome, verifier } = await sso();
+
+    const res = await flight.fetch('/api/login/oidc/exchange', {
+        method: 'POST',
+        body: { code: outcome.get('code'), verifier },
+    }, true);
+
+    assert.equal(res.body.email, 'new@example.com');
+    assert.equal(await flight.config!.models.Profile.optional('renamed@example.com'), undefined);
+});
+
+test('GET: api/login/oidc/callback - a linked subject logs in to a username that is not its email', async () => {
+    await flight.config!.models.Profile.generate({ username: 'jdoe' });
+
+    const taken = await flight.fetch('/api/user/jdoe', {
+        method: 'PATCH',
+        auth: { bearer: flight.token.admin },
+        body: { oidc_sub: 'idp-new' },
+    }, false);
+
+    assert.equal(taken.status, 400);
+    assert.equal(taken.body.message, 'This SSO Identity is already linked to new@example.com');
+
+    const linked = await flight.fetch('/api/user/jdoe', {
+        method: 'PATCH',
+        auth: { bearer: flight.token.admin },
+        body: { oidc_sub: 'idp-jdoe' },
+    }, true);
+
+    assert.equal(linked.body.oidc_sub, 'idp-jdoe');
+
+    idp.sub = 'idp-jdoe';
+    idp.email = 'jdoe@example.com';
+
+    const { outcome, verifier } = await sso();
+
+    const res = await flight.fetch('/api/login/oidc/exchange', {
+        method: 'POST',
+        body: { code: outcome.get('code'), verifier },
+    }, true);
+
+    assert.equal(res.body.email, 'jdoe');
+    assert.match((await flight.config!.models.Profile.from('jdoe')).auth?.cert || '', /BEGIN CERTIFICATE/);
+    assert.equal(await flight.config!.models.Profile.optional('jdoe@example.com'), undefined);
+});
+
 test('GET: api/login/oidc/callback - rejects an email that is not verified', async () => {
     for (const verified of [false, undefined]) {
         idp.verified = verified;

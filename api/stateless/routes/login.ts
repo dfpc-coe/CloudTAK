@@ -243,14 +243,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const oidc = await oidcControl.settings();
             const disc = await discovery(oidc.discovery);
             const accessToken = await exchangeCode(disc, oidc, req.query.code);
-            const { username, subject } = identityFromClaims(await userinfo(disc, accessToken));
+            const identity = identityFromClaims(await userinfo(disc, accessToken));
+            const { subject } = identity;
 
-            const existing = await config.models.Profile.optional(username);
+            const existing = await oidcControl.profile(identity);
+            const username = existing?.username ?? identity.email;
 
             if (existing?.disabled) {
                 throw new Err(403, null, 'User is disabled - Contact your administrator');
-            } else if (existing?.oidc_sub && existing.oidc_sub !== subject) {
-                throw new Err(403, null, 'This email address is linked to a different Identity Provider account - Contact your administrator');
             }
 
             const certificate = existing

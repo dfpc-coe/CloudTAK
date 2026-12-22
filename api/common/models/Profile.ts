@@ -125,6 +125,17 @@ export default class ProfileModel extends Modeler<typeof Profile> {
         return profiles[0];
     }
 
+    /** The Profile linked to the given subject at the OIDC Identity Provider */
+    async fromSubject(oidc_sub: string): Promise<InferSelectModel<typeof Profile> | undefined> {
+        const profiles = await this.pool
+            .select()
+            .from(this.generic)
+            .where(eq(this.generic.oidc_sub, oidc_sub))
+            .limit(1);
+
+        return profiles[0];
+    }
+
     /** Usernames of the members of an Agency */
     async agencyMembers(agency: number): Promise<Array<string>> {
         const members = await this.pool.select({ username: ProfileAgency.username })

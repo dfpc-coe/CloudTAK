@@ -2,8 +2,10 @@ import jwt from 'jsonwebtoken';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import Err from '@openaddresses/batch-error';
 import { TAKAPI, APIAuthToken } from '@tak-ps/node-tak';
+import type { InferSelectModel } from 'drizzle-orm';
+import type { Profile } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
-import type { OIDCConfig } from '../oidc.js';
+import type { OIDCConfig, OIDCIdentity } from '../oidc.js';
 
 export const OIDC_COOKIE = 'cloudtak-oidc';
 export const OIDC_COOKIE_PATH = '/api/login/oidc';
@@ -151,6 +153,23 @@ export default class OIDCControl {
         }
 
         return claims.u;
+    }
+
+    /**
+     * The Profile an SSO login belongs to: the one linked to the subject,
+     * otherwise the one named by the email if no other subject is linked to it
+     */
+    async profile(identity: OIDCIdentity): Promise<InferSelectModel<typeof Profile> | undefined> {
+        const linked = await this.config.models.Profile.fromSubject(identity.subject);
+        if (linked) return linked;
+
+        const profile = await this.config.models.Profile.optional(identity.email);
+
+        if (profile?.oidc_sub) {
+            throw new Err(403, null, 'This email address is linked to a different Identity Provider account - Contact your administrator');
+        }
+
+        return profile;
     }
 
     /**

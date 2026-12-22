@@ -60,11 +60,11 @@ test('endSessionUrl uses the advertised end session endpoint', () => {
 test('identityFromClaims requires a subject and a verified email', () => {
     assert.deepEqual(
         identityFromClaims({ sub: 'abc', email: ' User@Example.COM ', email_verified: true }),
-        { username: 'user@example.com', subject: 'abc' },
+        { email: 'user@example.com', subject: 'abc' },
     );
     assert.deepEqual(
         identityFromClaims({ sub: 'abc', email: 'user@example.com', email_verified: 'true' }),
-        { username: 'user@example.com', subject: 'abc' },
+        { email: 'user@example.com', subject: 'abc' },
     );
     assert.throws(() => identityFromClaims({ email: 'user@example.com', email_verified: true }), /sub claim/);
     assert.throws(() => identityFromClaims({ sub: 'abc', preferred_username: 'only-pref' }), /email claim/);

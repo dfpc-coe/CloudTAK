@@ -36,7 +36,7 @@ const UserPatchBody = Type.Object({
     oidc_sub: Type.Optional(Type.Unsafe<string | null>({
         type: ['string', 'null'],
         minLength: 1,
-        description: 'Subject of the user at the OIDC Identity Provider - null unlinks the user, their next SSO login is linked in its place',
+        description: 'Subject of the user at the OIDC Identity Provider, whose SSO logins are this user whatever their email address - null unlinks the user, the next SSO login with their email address is linked in its place',
     })),
     disabled: Type.Optional(Type.Boolean({
         description: 'Disable (true) or re-enable (false) the user - disabling also removes all of their login sessions',
@@ -137,6 +137,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     continue;
                 } else {
                     profile_config[String(key).replace('_', '::')] = profileBody[key];
+                }
+            }
+
+            if (profile_body.oidc_sub) {
+                const linked = await config.models.Profile.fromSubject(profile_body.oidc_sub);
+
+                if (linked && linked.username !== username) {
+                    throw new Err(400, null, `This SSO Identity is already linked to ${linked.username}`);
                 }
             }
 

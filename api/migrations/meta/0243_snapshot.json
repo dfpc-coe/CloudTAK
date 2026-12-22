@@ -4901,6 +4901,13 @@
           "columns": [
             "external_id"
           ]
+        },
+        "profile_oidc_sub_unique": {
+          "name": "profile_oidc_sub_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "oidc_sub"
+          ]
         }
       },
       "policies": {},

@@ -160,14 +160,14 @@ export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promis
 }
 
 export type OIDCIdentity = {
-    username: string;
+    email: string;
     subject: string;
 };
 
 /**
- * The verified email claim is the CloudTAK username. An email address can be
- * reassigned at the Identity Provider, the subject cannot, so the subject is
- * what keeps a Profile bound to the person who first logged in to it
+ * An email address can be reassigned at the Identity Provider, the subject
+ * cannot, so the subject is what identifies a returning user. The verified
+ * email only finds or names the Profile of a subject not yet linked to one
  */
 export function identityFromClaims(claims: Record<string, unknown>): OIDCIdentity {
     if (typeof claims.sub !== 'string' || !claims.sub) {
@@ -179,7 +179,7 @@ export function identityFromClaims(claims: Record<string, unknown>): OIDCIdentit
     }
 
     return {
-        username: canonicalUsername(claims.email),
+        email: canonicalUsername(claims.email),
         subject: claims.sub,
     };
 }
