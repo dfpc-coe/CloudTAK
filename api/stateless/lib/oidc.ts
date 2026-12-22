@@ -195,3 +195,36 @@ export function cookieValue(header: string | undefined, name: string): string | 
 export function errorMessage(err: unknown): string {
     return err instanceof Err ? err.message : 'SSO Login Failed';
 }
+
+export const APP_SCHEME = 'io.cloudtak.app';
+
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * Page returning the system browser to the mobile app. Browsers differ on
+ * following a redirect to a custom scheme, so it also carries a link
+ */
+export function appRedirectPage(params: Record<string, string>): string {
+    const href = escapeHtml(`${APP_SCHEME}://login?${new URLSearchParams(params)}`);
+
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="0;url=${href}">
+<title>Return to CloudTAK</title>
+</head>
+<body style="font-family: system-ui, sans-serif; text-align: center; padding: 48px 16px;">
+<p>Returning to CloudTAK&hellip;</p>
+<p><a href="${href}">Open CloudTAK</a></p>
+</body>
+</html>`;
+}

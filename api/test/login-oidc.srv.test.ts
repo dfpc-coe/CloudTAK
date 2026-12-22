@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import { createHash, randomBytes } from 'node:crypto';
 import Flight from './flight.js';
 import { clearDiscoveryCache } from '../stateless/lib/oidc.js';
 
@@ -343,6 +344,103 @@ test('GET: api/login/oidc/callback - hides internal errors', async () => {
     assert.equal(ssoError(await callback(state, cookie)), 'SSO Login Failed');
 
     idp.token = JSON.stringify({ access_token: 'idp-access-token' });
+});
+
+function appCallback(html: string): URLSearchParams {
+    const match = html.match(/<a href="([^"]+)">/);
+    assert.ok(match);
+
+    const url = new URL(match[1].replace(/&amp;/g, '&'));
+    assert.equal(url.protocol, 'io.cloudtak.app:');
+    assert.equal(url.hostname, 'login');
+
+    return url.searchParams;
+}
+
+async function appLogin(challenge: string, cookie = true): Promise<URLSearchParams> {
+    const start = await flight.fetch(`/api/login/oidc?app_challenge=${challenge}`, {
+        method: 'GET',
+        redirect: 'manual',
+    }, { verify: false, json: false });
+
+    assert.equal(start.status, 302);
+
+    const state = new URL(start.headers.get('location') || '').searchParams.get('state') || '';
+
+    const res = await flight.fetch(`/api/login/oidc/callback?code=auth-code&state=${encodeURIComponent(state)}`, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: cookie ? { Cookie: start.headers.getSetCookie()[0].split(';')[0] } : {},
+    }, { verify: false, json: false });
+
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /text\/html/);
+
+    return appCallback(res.body);
+}
+
+test('GET: api/login/oidc - rejects a malformed app_challenge', async () => {
+    const res = await flight.fetch('/api/login/oidc?app_challenge=short', {
+        method: 'GET',
+        redirect: 'manual',
+    }, { verify: false, json: false });
+
+    assert.equal(res.status, 400);
+});
+
+test('POST: api/login/oidc/exchange - mobile app login', async () => {
+    idp.email = 'new@example.com';
+
+    const verifier = randomBytes(32).toString('base64url');
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+
+    const params = await appLogin(challenge);
+    const code = params.get('code') || '';
+    assert.ok(code);
+    assert.equal(params.get('sso_error'), null);
+
+    const wrong = await flight.fetch('/api/login/oidc/exchange', {
+        method: 'POST',
+        body: { code, verifier: randomBytes(32).toString('base64url') },
+    }, false);
+
+    assert.equal(wrong.status, 401);
+    assert.equal(wrong.body.message, 'Login verification failed - Please try logging in again');
+
+    const forged = await flight.fetch('/api/login/oidc/exchange', {
+        method: 'POST',
+        body: { code: 'not-a-code', verifier },
+    }, false);
+
+    assert.equal(forged.status, 401);
+
+    const res = await flight.fetch('/api/login/oidc/exchange', {
+        method: 'POST',
+        body: { code, verifier },
+    }, true);
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.email, 'new@example.com');
+    assert.equal(res.body.access, 'user');
+    assert.ok(res.body.token);
+    assert.ok(res.body.refresh);
+    assert.ok(res.body.session);
+
+    const login = await flight.fetch('/api/login', {
+        method: 'GET',
+        auth: { bearer: res.body.token },
+    }, true);
+
+    assert.equal(login.body.email, 'new@example.com');
+});
+
+test('GET: api/login/oidc/callback - returns mobile app errors to the app', async () => {
+    const challenge = createHash('sha256').update('verifier').digest('base64url');
+
+    const params = await appLogin(challenge, false);
+
+    assert.equal(params.get('code'), null);
+    assert.equal(params.get('sso_error'), 'Invalid OIDC State - Please try logging in again');
 });
 
 test('GET: api/logout - redirects to the provider end session endpoint', async () => {

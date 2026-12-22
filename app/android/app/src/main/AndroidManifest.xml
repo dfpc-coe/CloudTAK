@@ -27,6 +27,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- SSO login return (CFBundleURLTypes) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="@string/custom_url_scheme" />
+            </intent-filter>
+
             <!-- Share sheet target (CFBundleDocumentTypes) -->
             <intent-filter android:label="@string/share_import">
                 <action android:name="android.intent.action.SEND" />

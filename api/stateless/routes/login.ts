@@ -16,6 +16,7 @@ import {
     safeInAppRedirect,
     cookieValue,
     errorMessage,
+    appRedirectPage,
 } from '../lib/oidc.js';
 import { LoginResponse, CertificateStatusResponse, certificateStatus, issueSession, refreshSession } from '../lib/user/session.js';
 
@@ -196,13 +197,17 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             redirect: Type.Optional(Type.String({
                 description: 'In-App location to navigate to after a successful login',
             })),
+            app_challenge: Type.Optional(Type.String({
+                pattern: '^[A-Za-z0-9_-]{43}$',
+                description: 'Mobile app only: base64url SHA-256 of a verifier held by the app. The login then returns to the app by URL scheme with a one-time code in place of a session',
+            })),
         }),
     }, async (req, res) => {
         try {
             const oidc = await oidcControl.settings();
             const disc = await discovery(oidc.discovery);
 
-            const { state, nonce } = oidcControl.state(safeInAppRedirect(req.query.redirect));
+            const { state, nonce } = oidcControl.state(safeInAppRedirect(req.query.redirect), req.query.app_challenge);
 
             res.cookie(OIDC_COOKIE, nonce, {
                 httpOnly: true,
@@ -215,7 +220,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             res.redirect(authorizationUrl(disc, oidc, state));
         } catch (err) {
             console.error('OIDC login error:', err);
-            res.redirect(`/login?sso_error=${encodeURIComponent(errorMessage(err))}`);
+
+            if (req.query.app_challenge) {
+                res.type('html').send(appRedirectPage({ sso_error: errorMessage(err) }));
+            } else {
+                res.redirect(`/login?sso_error=${encodeURIComponent(errorMessage(err))}`);
+            }
         }
     });
 
@@ -231,18 +241,23 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             error_description: Type.Optional(Type.String()),
         }),
     }, async (req, res) => {
+        let app = false;
+
         try {
             res.clearCookie(OIDC_COOKIE, { path: OIDC_COOKIE_PATH });
 
+            const state = req.query.state ? oidcControl.parse(req.query.state) : undefined;
+            app = !!state?.challenge;
+
             if (req.query.error) {
                 throw new Err(401, null, req.query.error_description || req.query.error);
-            } else if (!req.query.code || !req.query.state) {
+            } else if (!req.query.code || !state) {
                 throw new Err(400, null, 'OIDC Callback is missing code or state');
             } else if (!config.server.auth.key || !config.server.auth.cert || !config.server.webtak) {
                 throw new Err(400, null, 'Server has not been configured');
             }
 
-            const { redirect } = oidcControl.verify(req.query.state, cookieValue(req.headers.cookie, OIDC_COOKIE));
+            oidcControl.verify(state, cookieValue(req.headers.cookie, OIDC_COOKIE));
 
             const oidc = await oidcControl.settings();
             const disc = await discovery(oidc.discovery);
@@ -306,15 +321,51 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (auth) await provider.profileSync(email);
 
+            if (state.challenge) {
+                res.type('html').send(appRedirectPage({
+                    code: oidcControl.appCode(profile.username, state.challenge),
+                }));
+                return;
+            }
+
             const payload = Buffer.from(JSON.stringify({
                 ...await issueSession(config, req, profile),
-                ...(safeInAppRedirect(redirect) ? { redirect } : {}),
+                ...(safeInAppRedirect(state.redirect) ? { redirect: state.redirect } : {}),
             })).toString('base64url');
 
             res.redirect(`/login#sso=${payload}`);
         } catch (err) {
             console.error('OIDC callback error:', err);
-            res.redirect(`/login?sso_error=${encodeURIComponent(errorMessage(err))}`);
+
+            if (app) {
+                res.type('html').send(appRedirectPage({ sso_error: errorMessage(err) }));
+            } else {
+                res.redirect(`/login?sso_error=${encodeURIComponent(errorMessage(err))}`);
+            }
+        }
+    });
+
+    await schema.post('/login/oidc/exchange', {
+        security: [],
+        name: 'OIDC App Login Exchange',
+        group: 'Login',
+        description: 'Exchange the one-time code returned to the mobile app after an SSO login, with the verifier that began it, for a CloudTAK session',
+        body: Type.Object({
+            code: Type.String(),
+            verifier: Type.String({ minLength: 32, maxLength: 128 }),
+        }),
+        res: LoginResponse,
+    }, async (req, res) => {
+        try {
+            const profile = await config.models.Profile.from(oidcControl.redeem(req.body.code, req.body.verifier));
+
+            if (profile.disabled) {
+                throw new Err(403, null, 'User is disabled - Contact your administrator');
+            }
+
+            res.json(await issueSession(config, req, profile));
+        } catch (err) {
+            Err.respond(err, res);
         }
     });
 

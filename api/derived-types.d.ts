@@ -9074,8 +9074,6 @@ export interface paths {
                             properties: {
                                 /** @default UNKNOWN */
                                 callsign?: string;
-                                /** @default a-f-G */
-                                type?: string;
                                 how?: string;
                                 time?: string;
                                 start?: string;
@@ -9611,6 +9609,7 @@ export interface paths {
                                         eYaw?: number;
                                     };
                                 };
+                                type?: string;
                                 stale?: number | string;
                             };
                             geometry: {
@@ -9650,8 +9649,6 @@ export interface paths {
                                     properties: {
                                         /** @default UNKNOWN */
                                         callsign: string;
-                                        /** @default a-f-G */
-                                        type: string;
                                         how?: string;
                                         time?: string;
                                         start?: string;
@@ -10187,6 +10184,7 @@ export interface paths {
                                                 eYaw?: number;
                                             };
                                         };
+                                        type?: string;
                                         stale?: number | string;
                                     };
                                     geometry: {
@@ -17368,8 +17366,6 @@ export interface paths {
                             properties: {
                                 /** @default UNKNOWN */
                                 callsign?: string;
-                                /** @default a-f-G */
-                                type?: string;
                                 how?: string;
                                 time?: string;
                                 start?: string;
@@ -17905,6 +17901,7 @@ export interface paths {
                                         eYaw?: number;
                                     };
                                 };
+                                type?: string;
                                 stale?: number | string;
                             };
                             /** @description Features without a geometry cannot be delivered as CoT or mapped to a CoreEvent but can still be mapped to a CoreDevice */
@@ -17951,8 +17948,6 @@ export interface paths {
                                     properties: {
                                         /** @default UNKNOWN */
                                         callsign: string;
-                                        /** @default a-f-G */
-                                        type: string;
                                         how?: string;
                                         time?: string;
                                         start?: string;
@@ -18488,6 +18483,7 @@ export interface paths {
                                                 eYaw?: number;
                                             };
                                         };
+                                        type?: string;
                                         stale?: number | string;
                                     };
                                     /** @description Features without a geometry cannot be delivered as CoT or mapped to a CoreEvent but can still be mapped to a CoreDevice */
@@ -18516,8 +18512,6 @@ export interface paths {
                                     properties: {
                                         /** @default UNKNOWN */
                                         callsign: string;
-                                        /** @default a-f-G */
-                                        type: string;
                                         how?: string;
                                         time?: string;
                                         start?: string;
@@ -19053,6 +19047,7 @@ export interface paths {
                                                 eYaw?: number;
                                             };
                                         };
+                                        type?: string;
                                         stale?: number | string;
                                     };
                                     /** @description Features without a geometry cannot be delivered as CoT or mapped to a CoreEvent but can still be mapped to a CoreDevice */
@@ -37655,6 +37650,456 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/login/oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Redirect the browser to the configured OIDC Identity Provider to begin an SSO login */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description In-App location to navigate to after a successful login */
+                    redirect?: string;
+                    /** @description Mobile app only: base64url SHA-256 of a verifier held by the app. The login then returns to the app by URL scheme with a one-time code in place of a session */
+                    app_challenge?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/login/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** OIDC Authorization Code callback - exchanges the code, validates the user and hands a CloudTAK session to the login page in the URL fragment */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description No Description */
+                    code?: string;
+                    /** @description No Description */
+                    state?: string;
+                    /** @description No Description */
+                    error?: string;
+                    /** @description No Description */
+                    error_description?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/login/oidc/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange the one-time code returned to the mobile app after an SSO login, with the verifier that began it, for a CloudTAK session */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        code: string;
+                        verifier: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            token: string;
+                            /** @description Opaque token for POST /login/refresh - each use extends the session by the configured refresh lifetime */
+                            refresh: string;
+                            access: "admin" | "agency" | "user";
+                            email: string;
+                            session: string;
+                            /** @description The stored TAK certificate is missing, revoked, expired or about to expire - the client should collect a password and call POST /login/certificate to regenerate it */
+                            certRenewalRequired?: boolean;
+                            /** @description The stored TAK certificate is unusable (missing, revoked or expired) - renewal cannot be skipped */
+                            certExpired?: boolean;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Redirect the browser to the OIDC Identity Provider end session endpoint if one is configured, otherwise to the login page */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successful Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Error Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+                /** @description Error Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status: number;
+                            message: string;
+                            /** @description Extended error details (ie: TAK Server exception trace) */
+                            details?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/marti/export": {
         parameters: {
             query?: never;
@@ -43375,8 +43820,6 @@ export interface paths {
                             properties: {
                                 /** @default UNKNOWN */
                                 callsign?: string;
-                                /** @default a-f-G */
-                                type?: string;
                                 how?: string;
                                 time?: string;
                                 start?: string;
@@ -43912,6 +44355,7 @@ export interface paths {
                                         eYaw?: number;
                                     };
                                 };
+                                type?: string;
                                 stale?: number | string;
                             };
                             geometry: {

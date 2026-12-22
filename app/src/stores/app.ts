@@ -9,7 +9,7 @@ import { clearPluginFiles } from '../utils/plugin-store.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
-import { isBundledPlatform, isNativePlatform, isAndroidPlatform } from '../utils/capacitor.ts';
+import { isBundledPlatform, isNativePlatform, isAndroidPlatform, openExternalUrl } from '../utils/capacitor.ts';
 import { GeolocationPermission } from './device.ts';
 import { server, setSessionRefresher } from '../std.ts';
 
@@ -401,9 +401,16 @@ export const useAppStore = defineStore('cloudtak-app', {
                 console.warn('Session revoke did not complete', err);
             }
 
-            if (!isBundledPlatform()) {
-                const { value: sso } = await Preferences.get({ key: 'sso' });
-                if (sso === 'true') signedOutUrl = '/api/logout';
+            const { value: sso } = await Preferences.get({ key: 'sso' });
+            if (sso === 'true' && isNativePlatform()) {
+                // The Identity Provider session lives in the system browser
+                try {
+                    await openExternalUrl('/api/logout');
+                } catch (err) {
+                    console.warn('Failed to open the SSO logout page', err);
+                }
+            } else if (sso === 'true' && !isBundledPlatform()) {
+                signedOutUrl = '/api/logout';
             }
 
             await this.sessionRevoked();

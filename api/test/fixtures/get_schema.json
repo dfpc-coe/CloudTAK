@@ -1079,6 +1079,11 @@
         "query": true,
         "res": false
     },
+    "POST /login/oidc/exchange": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
     "GET /logout": {
         "body": false,
         "query": false,

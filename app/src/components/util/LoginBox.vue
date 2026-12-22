@@ -182,7 +182,7 @@
                 </button>
             </div>
         </template>
-        <template v-if='loginConfig.oidc.enabled && !renewing && !loading && !isBundledPlatform()'>
+        <template v-if='loginConfig.oidc.enabled && !renewing && !loading && ssoAvailable'>
             <div
                 v-if='!ssoOnly'
                 class='my-3 d-flex align-items-center'
@@ -202,6 +202,7 @@
                 v-else
                 class='btn btn-secondary w-100 d-flex align-items-center justify-content-center gap-2'
                 :href='ssoUrl'
+                @click='startSSO'
             >
                 <img
                     v-if='loginConfig.oidc.logo'
@@ -248,6 +249,14 @@ import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/brows
 import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser';
 import { isBundledPlatform } from '../../utils/capacitor.ts';
 import { loginConfig, loadLoginConfig } from '../../utils/login-config.ts';
+import {
+    supportsNativeSSO,
+    startNativeSSO,
+    completeNativeSSO,
+    closeSSOBrowser,
+    listenForSSOCallback,
+} from '../../utils/native-sso.ts';
+import type { SSOCallback } from '../../utils/native-sso.ts';
 import { server } from '../../std.ts';
 import { useAppStore } from '../../stores/app.ts';
 import { useRoute, useRouter } from 'vue-router';
@@ -285,8 +294,14 @@ const renewError = ref<string | undefined>();
 const renewing = computed(() => props.renew || passkeyRenewal.value);
 const expired = computed(() => appStore.certificate.expired);
 
+// The app signs in through the system browser, which older native builds cannot return from
+const nativeSSO = ref(false);
+const ssoAvailable = computed(() => !isBundledPlatform() || nativeSSO.value);
+
+let unlistenSSO: (() => void) | undefined;
+
 const ssoOnly = computed(() => {
-    return loginConfig.oidc.enabled && loginConfig.oidc.enforced && route.query.local !== 'true' && !isBundledPlatform();
+    return loginConfig.oidc.enabled && loginConfig.oidc.enforced && route.query.local !== 'true' && ssoAvailable.value;
 });
 
 const ssoUrl = computed(() => {
@@ -305,6 +320,11 @@ watch(() => loginConfig.loaded && loginConfig.passkey.enabled, (enabled) => {
 onMounted(async () => {
     void loadLoginConfig();
 
+    if (!props.renew && await supportsNativeSSO()) {
+        nativeSSO.value = true;
+        unlistenSSO = await listenForSSOCallback((callback) => void consumeNativeSSO(callback));
+    }
+
     if (!props.renew && await consumeSSO()) return;
 
     // The database is intentionally kept until an explicit sign-out or a
@@ -321,8 +341,48 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    unlistenSSO?.();
     if (!props.renew) WebAuthnAbortService.cancelCeremony();
 });
+
+async function startSSO(event: Event): Promise<void> {
+    if (!nativeSSO.value) return;
+
+    event.preventDefault();
+    ssoError.value = null;
+
+    try {
+        await startNativeSSO(typeof route.query.redirect === 'string' ? route.query.redirect : undefined);
+    } catch (err) {
+        ssoError.value = err instanceof Error ? err.message : String(err);
+    }
+}
+
+async function consumeNativeSSO(callback: SSOCallback): Promise<void> {
+    await closeSSOBrowser();
+
+    if ('error' in callback) {
+        ssoError.value = callback.error;
+        return;
+    }
+
+    loading.value = true;
+
+    try {
+        const result = await completeNativeSSO(callback.code);
+        if (!result) {
+            loading.value = false;
+            return;
+        }
+
+        await applySession(result.login, true);
+
+        emit('done', result.redirect);
+    } catch (err) {
+        ssoError.value = err instanceof Error ? err.message : String(err);
+        loading.value = false;
+    }
+}
 
 async function consumeSSO(): Promise<boolean> {
     if (typeof route.query.sso_error === 'string' && route.query.sso_error) {
