@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :tada: Add `EnableOIDC` parameter (default `false`) which configures OIDC SSO on every start from the `cloudtak-oidc` secret of the `tak-authentik` stack
+
 ### v14.19.2 - 2026-12-21
 
 - :bug: Fix a bug where untyped polygon/linestrings in the ETL system would be assigned an `a-f-G` type

@@ -170,6 +170,38 @@ export async function refreshSession(
 }
 
 /**
+ * Stamp a login on the Profile, refreshing it from the external User
+ * Provider when one is configured
+ */
+export async function recordLogin(
+    config: ConfigStateless,
+    username: string,
+): Promise<InferSelectModel<typeof Profile>> {
+    let provided = {};
+
+    const cotak = config.user?.get('cotak');
+    if (cotak && cotak.configured) {
+        try {
+            // `phone` is stored as a profile setting rather than a Profile column
+            const { phone, ...profile } = await cotak.login(username);
+
+            if (phone !== undefined) {
+                await config.models.ProfileConfig.commit(username, { 'tak::phone': String(phone ?? '') });
+            }
+
+            provided = profile;
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    return await config.models.Profile.commit(username, {
+        ...provided,
+        last_login: new Date().toISOString(),
+    });
+}
+
+/**
  * Whether a login without a password (passkey, refresh) must be followed by
  * a password login so the TAK certificate can be regenerated
  */

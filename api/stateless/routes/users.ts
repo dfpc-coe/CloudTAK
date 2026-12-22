@@ -18,6 +18,10 @@ const UserResponse = Type.Composite([
     ProfileResponse,
     Type.Object({
         certificate: Type.Optional(CertificateResponse),
+        oidc_sub: Type.Unsafe<string | null>({
+            type: ['string', 'null'],
+            description: 'Subject of the user at the OIDC Identity Provider, bound on their first SSO login',
+        }),
     }),
 ]);
 
@@ -29,6 +33,9 @@ const UserPatchBody = Type.Object({
     tak_role: Type.Optional(Type.Enum(TAKRole)),
 
     system_admin: Type.Optional(Type.Boolean()),
+    oidc_sub: Type.Optional(Type.Null({
+        description: 'Unlink the SSO identity - the next SSO login with the email address of the user is linked in its place',
+    })),
     disabled: Type.Optional(Type.Boolean({
         description: 'Disable (true) or re-enable (false) the user - disabling also removes all of their login sessions',
     })),
@@ -116,12 +123,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'A System Administrator cannot disable their own account');
             }
 
-            const profile_body: { system_admin?: boolean } = {};
+            const profile_body: { system_admin?: boolean; oidc_sub?: null } = {};
             const profile_config: Record<string, UserPatchValue> = {};
 
             for (const key of Object.keys(profileBody) as Array<keyof UserPatchBodyType>) {
                 if (key === 'system_admin') {
                     profile_body.system_admin = profileBody[key];
+                } else if (key === 'oidc_sub') {
+                    profile_body.oidc_sub = null;
                 } else if (key === 'disabled') {
                     continue;
                 } else {
@@ -141,11 +150,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await userControl.disable(username, profileBody.disabled);
             }
 
-            const profile = await profileControl.from(username);
+            const { auth, oidc_sub } = await config.models.Profile.from(username);
 
             res.json({
-                ...profile,
-                certificate: Provider.certificate((await config.models.Profile.from(username)).auth?.cert),
+                ...await profileControl.from(username),
+                oidc_sub,
+                certificate: Provider.certificate(auth?.cert),
             });
         } catch (err) {
             Err.respond(err, res);
@@ -168,7 +178,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const profile = await profileControl.from(username);
 
-            const cert = (await config.models.Profile.from(username)).auth?.cert;
+            const { auth, oidc_sub } = await config.models.Profile.from(username);
+            const cert = auth?.cert;
             const certificate = Provider.certificate(cert);
 
             if (certificate && cert) {
@@ -187,6 +198,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             res.json({
                 ...profile,
+                oidc_sub,
                 certificate,
             });
         } catch (err) {

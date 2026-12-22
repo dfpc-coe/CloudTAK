@@ -37660,11 +37660,11 @@ export interface paths {
         /** Redirect the browser to the configured OIDC Identity Provider to begin an SSO login */
         get: {
             parameters: {
-                query?: {
-                    /** @description In-App location to navigate to after a successful login */
-                    redirect?: string;
-                    /** @description Mobile app only: base64url SHA-256 of a verifier held by the app. The login then returns to the app by URL scheme with a one-time code in place of a session */
-                    app_challenge?: string;
+                query: {
+                    /** @description base64url SHA-256 of a verifier held by the client - the login returns a one-time code that only this verifier can exchange for a session */
+                    challenge: string;
+                    /** @description Return to the mobile app by its URL scheme instead of to the web login page */
+                    app?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -37766,7 +37766,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** OIDC Authorization Code callback - exchanges the code, validates the user and hands a CloudTAK session to the login page in the URL fragment */
+        /** OIDC Authorization Code callback - validates the user, renews their TAK certificate if it needs it and returns a one-time code to the client that began the login */
         get: {
             parameters: {
                 query?: {
@@ -37881,7 +37881,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Exchange the one-time code returned to the mobile app after an SSO login, with the verifier that began it, for a CloudTAK session */
+        /** Exchange the one-time code an SSO login returned, with the verifier that began it, for a CloudTAK session */
         post: {
             parameters: {
                 query?: never;
@@ -63835,7 +63835,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "uuid" | "external_id" | "id" | "name" | "username" | "last_login" | "auth" | "created" | "updated" | "system_admin" | "agency_admin" | "disabled";
+                    sort: "uuid" | "external_id" | "oidc_sub" | "id" | "name" | "username" | "last_login" | "auth" | "created" | "updated" | "system_admin" | "agency_admin" | "disabled";
                     /** @description Filter results by a human readable name field */
                     filter: string;
                     /** @description Only return users that have (true) or have not (false) been deprovisioned */
@@ -64066,6 +64066,8 @@ export interface paths {
                                 /** @description When the TAK Server revoked this certificate */
                                 revocationDate?: string;
                             };
+                            /** @description Subject of the user at the OIDC Identity Provider, bound on their first SSO login */
+                            oidc_sub: string | null;
                         };
                     };
                 };
@@ -64273,6 +64275,8 @@ export interface paths {
                         tak_type?: string;
                         tak_role?: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
                         system_admin?: boolean;
+                        /** @description Unlink the SSO identity - the next SSO login with the email address of the user is linked in its place */
+                        oidc_sub?: null;
                         /** @description Disable (true) or re-enable (false) the user - disabling also removes all of their login sessions */
                         disabled?: boolean;
                     };
@@ -64357,6 +64361,8 @@ export interface paths {
                                 /** @description When the TAK Server revoked this certificate */
                                 revocationDate?: string;
                             };
+                            /** @description Subject of the user at the OIDC Identity Provider, bound on their first SSO login */
+                            oidc_sub: string | null;
                         };
                     };
                 };

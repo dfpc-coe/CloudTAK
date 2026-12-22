@@ -29,6 +29,14 @@ export default class ProfileModel extends Modeler<typeof Profile> {
         return await super.from(typeof id === 'string' ? canonicalUsername(id) : id);
     }
 
+    async optional(username: string): Promise<InferSelectModel<typeof Profile> | undefined> {
+        const profiles = await this.pool.select()
+            .from(Profile)
+            .where(eq(Profile.username, canonicalUsername(username)));
+
+        return profiles[0];
+    }
+
     async commit(id: GenericID, values: PgUpdateSetSource<typeof Profile>): Promise<InferSelectModel<typeof Profile>> {
         return await super.commit(typeof id === 'string' ? canonicalUsername(id) : id, values);
     }

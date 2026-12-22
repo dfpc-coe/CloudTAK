@@ -6,8 +6,7 @@ import {
     clearDiscoveryCache,
     discovery,
     endSessionUrl,
-    usernameFromClaims,
-    safeInAppRedirect,
+    identityFromClaims,
     cookieValue,
     errorMessage,
     type OIDCConfig,
@@ -58,11 +57,19 @@ test('endSessionUrl uses the advertised end session endpoint', () => {
     );
 });
 
-test('usernameFromClaims requires email', () => {
-    assert.equal(usernameFromClaims({ email: 'User@Example.COM' }), 'user@example.com');
-    assert.equal(usernameFromClaims({ email: 'user@example.com', email_verified: true }), 'user@example.com');
-    assert.throws(() => usernameFromClaims({ preferred_username: 'only-pref' }), /email claim/);
-    assert.throws(() => usernameFromClaims({ email: 'user@example.com', email_verified: false }), /not verified/);
+test('identityFromClaims requires a subject and a verified email', () => {
+    assert.deepEqual(
+        identityFromClaims({ sub: 'abc', email: ' User@Example.COM ', email_verified: true }),
+        { username: 'user@example.com', subject: 'abc' },
+    );
+    assert.deepEqual(
+        identityFromClaims({ sub: 'abc', email: 'user@example.com', email_verified: 'true' }),
+        { username: 'user@example.com', subject: 'abc' },
+    );
+    assert.throws(() => identityFromClaims({ email: 'user@example.com', email_verified: true }), /sub claim/);
+    assert.throws(() => identityFromClaims({ sub: 'abc', preferred_username: 'only-pref' }), /email claim/);
+    assert.throws(() => identityFromClaims({ sub: 'abc', email: 'user@example.com' }), /not verified/);
+    assert.throws(() => identityFromClaims({ sub: 'abc', email: 'user@example.com', email_verified: false }), /not verified/);
 });
 
 test('cookieValue reads a single cookie', () => {
@@ -75,13 +82,6 @@ test('errorMessage only exposes public errors', () => {
     assert.equal(errorMessage(new Err(400, null, 'Shown')), 'Shown');
     assert.equal(errorMessage(new Error('connect ECONNREFUSED 10.0.0.1')), 'SSO Login Failed');
     assert.equal(errorMessage('nope'), 'SSO Login Failed');
-});
-
-test('safeInAppRedirect rejects open redirects', () => {
-    assert.equal(safeInAppRedirect('/map'), '/map');
-    assert.equal(safeInAppRedirect('//evil.example'), undefined);
-    assert.equal(safeInAppRedirect('https://evil.example'), undefined);
-    assert.equal(safeInAppRedirect(1), undefined);
 });
 
 test('discovery caches and validates document', async () => {
@@ -141,8 +141,7 @@ test('exchangeCode uses client_secret_basic when advertised', async () => {
     }) as typeof fetch;
 
     try {
-        const tokens = await exchangeCode(disc, oidc, 'auth-code');
-        assert.equal(tokens.access_token, 'atok');
+        assert.equal(await exchangeCode(disc, oidc, 'auth-code'), 'atok');
         assert.match(seenAuth, /^Basic /);
         assert.equal(
             Buffer.from(seenAuth.slice(6), 'base64').toString(),
@@ -187,8 +186,7 @@ test('exchangeCode uses client_secret_post when only post advertised', async () 
     }) as typeof fetch;
 
     try {
-        const tokens = await exchangeCode(disc, oidc, 'auth-code');
-        assert.equal(tokens.access_token, 'atok');
+        assert.equal(await exchangeCode(disc, oidc, 'auth-code'), 'atok');
         assert.equal(seenAuth, '');
         assert.match(seenBody, /client_id=cloudtak/);
         assert.match(seenBody, /client_secret=s3cret/);

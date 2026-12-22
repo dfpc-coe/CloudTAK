@@ -1,4 +1,6 @@
+import type { Response } from 'express';
 import Err from '@openaddresses/batch-error';
+import { canonicalUsername } from '../../common/models/Profile.js';
 
 export type OIDCConfig = {
     discovery: string;
@@ -95,10 +97,10 @@ function pickTokenAuthMethod(disc: OIDCDiscovery): 'client_secret_basic' | 'clie
     return 'client_secret_basic';
 }
 
-export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: string): Promise<{
-    access_token: string;
-    id_token?: string;
-}> {
+/**
+ * @returns The access token of the user that logged in
+ */
+export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: string): Promise<string> {
     const method = pickTokenAuthMethod(disc);
     const body = new URLSearchParams({
         grant_type: 'authorization_code',
@@ -136,10 +138,7 @@ export async function exchangeCode(disc: OIDCDiscovery, oidc: OIDCConfig, code: 
         throw new Err(401, null, 'OIDC Token Exchange did not return an access_token');
     }
 
-    return {
-        access_token: tokenBody.access_token,
-        id_token: typeof tokenBody.id_token === 'string' ? tokenBody.id_token : undefined,
-    };
+    return tokenBody.access_token;
 }
 
 export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promise<Record<string, unknown>> {
@@ -160,24 +159,29 @@ export async function userinfo(disc: OIDCDiscovery, accessToken: string): Promis
     return await res.json() as Record<string, unknown>;
 }
 
+export type OIDCIdentity = {
+    username: string;
+    subject: string;
+};
+
 /**
- * The lowercased email claim is the CloudTAK username
+ * The verified email claim is the CloudTAK username. An email address can be
+ * reassigned at the Identity Provider, the subject cannot, so the subject is
+ * what keeps a Profile bound to the person who first logged in to it
  */
-export function usernameFromClaims(claims: Record<string, unknown>): string {
-    if (typeof claims.email !== 'string' || !claims.email) {
+export function identityFromClaims(claims: Record<string, unknown>): OIDCIdentity {
+    if (typeof claims.sub !== 'string' || !claims.sub) {
+        throw new Err(400, null, 'OIDC UserInfo did not return a sub claim');
+    } else if (typeof claims.email !== 'string' || !claims.email) {
         throw new Err(400, null, 'OIDC UserInfo did not return an email claim');
-    } else if (claims.email_verified === false || claims.email_verified === 'false') {
+    } else if (claims.email_verified !== true && claims.email_verified !== 'true') {
         throw new Err(403, null, 'The Identity Provider has not verified this email address');
     }
 
-    return claims.email.toLowerCase();
-}
-
-export function safeInAppRedirect(redirect: unknown): string | undefined {
-    if (typeof redirect !== 'string' || !redirect.startsWith('/') || redirect.startsWith('//')) {
-        return undefined;
-    }
-    return redirect;
+    return {
+        username: canonicalUsername(claims.email),
+        subject: claims.sub,
+    };
 }
 
 export function cookieValue(header: string | undefined, name: string): string | undefined {
@@ -208,11 +212,11 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Page returning the system browser to the mobile app. Browsers differ on
- * following a redirect to a custom scheme, so it also carries a link
+ * Browsers differ on following a redirect to a custom scheme, so the mobile
+ * app is returned to by a page that also carries a link
  */
-export function appRedirectPage(params: Record<string, string>): string {
-    const href = escapeHtml(`${APP_SCHEME}://login?${new URLSearchParams(params)}`);
+function appRedirectPage(url: string): string {
+    const href = escapeHtml(url);
 
     return `<!doctype html>
 <html lang="en">
@@ -227,4 +231,18 @@ export function appRedirectPage(params: Record<string, string>): string {
 <p><a href="${href}">Open CloudTAK</a></p>
 </body>
 </html>`;
+}
+
+/**
+ * Hand the outcome of a login back to the client that began it: the mobile
+ * app by its URL scheme, or the web login page
+ */
+export function returnToClient(res: Response, app: boolean, outcome: { code: string } | { sso_error: string }): void {
+    const query = new URLSearchParams(outcome);
+
+    if (app) {
+        res.type('html').send(appRedirectPage(`${APP_SCHEME}://login?${query}`));
+    } else {
+        res.redirect(`/login?${query}`);
+    }
 }
