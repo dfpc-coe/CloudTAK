@@ -24,7 +24,17 @@
 
 ### Pending Release
 
+- :tada: Sign in with an OIDC Identity Provider (SSO) - the Authorization Code flow is implemented behind the existing `oidc::*` settings, where the `Sign in with SSO` button previously returned a 404 - https://github.com/dfpc-coe/CloudTAK/issues/661
+- :tada: An SSO login enrolls the user's TAK certificate with their Identity Provider access token, so SSO users need no TAK Server password - the TAK Server must be configured to trust the Identity Provider
+- :tada: SSO in the mobile app through the system browser, returning to the app by the `io.cloudtak.app://` URL scheme - requires the v14.20.0 native build, older builds continue to offer password login only
+- :tada: Users who signed in with SSO renew an expiring or revoked TAK certificate by signing in to the Identity Provider again instead of entering a password
+- :tada: Logout ends the Identity Provider session when the provider advertises an end session endpoint
 - :tada: Add `EnableOIDC` parameter (default `false`) which configures OIDC SSO on every start from the `cloudtak-oidc` secret of the `tak-authentik` stack
+- :rocket: Users are linked to their Identity Provider subject on their first SSO login and are matched by it from then on, so a changed email address no longer creates a second user - adds the `profile.oidc_sub` column
+- :rocket: Administrators can unlink the SSO identity of a user from the Admin User page, for a user that was recreated at the Identity Provider
+- :rocket: When SSO is enforced, System Administrators can still sign in with a username & password at `/login?local=true` - previously password login was disabled for everyone
+- :rocket: The SSO login never puts the session in a URL - the browser is returned with a one-time code that only the device that began the login can exchange
+- :white_check_mark: Add tests for the OIDC login, callback & exchange routes
 
 ### v14.19.2 - 2026-12-21
 
