@@ -64275,8 +64275,8 @@ export interface paths {
                         tak_type?: string;
                         tak_role?: "Team Member" | "Team Lead" | "HQ" | "Sniper" | "Medic" | "Forward Observer" | "RTO" | "K9";
                         system_admin?: boolean;
-                        /** @description Unlink the SSO identity - the next SSO login with the email address of the user is linked in its place */
-                        oidc_sub?: null;
+                        /** @description Subject of the user at the OIDC Identity Provider - null unlinks the user, their next SSO login is linked in its place */
+                        oidc_sub?: string | null;
                         /** @description Disable (true) or re-enable (false) the user - disabling also removes all of their login sessions */
                         disabled?: boolean;
                     };

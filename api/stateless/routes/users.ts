@@ -33,8 +33,10 @@ const UserPatchBody = Type.Object({
     tak_role: Type.Optional(Type.Enum(TAKRole)),
 
     system_admin: Type.Optional(Type.Boolean()),
-    oidc_sub: Type.Optional(Type.Null({
-        description: 'Unlink the SSO identity - the next SSO login with the email address of the user is linked in its place',
+    oidc_sub: Type.Optional(Type.Unsafe<string | null>({
+        type: ['string', 'null'],
+        minLength: 1,
+        description: 'Subject of the user at the OIDC Identity Provider - null unlinks the user, their next SSO login is linked in its place',
     })),
     disabled: Type.Optional(Type.Boolean({
         description: 'Disable (true) or re-enable (false) the user - disabling also removes all of their login sessions',
@@ -123,14 +125,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'A System Administrator cannot disable their own account');
             }
 
-            const profile_body: { system_admin?: boolean; oidc_sub?: null } = {};
+            const profile_body: { system_admin?: boolean; oidc_sub?: string | null } = {};
             const profile_config: Record<string, UserPatchValue> = {};
 
             for (const key of Object.keys(profileBody) as Array<keyof UserPatchBodyType>) {
                 if (key === 'system_admin') {
                     profile_body.system_admin = profileBody[key];
                 } else if (key === 'oidc_sub') {
-                    profile_body.oidc_sub = null;
+                    profile_body.oidc_sub = profileBody[key];
                 } else if (key === 'disabled') {
                     continue;
                 } else {

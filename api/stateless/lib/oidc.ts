@@ -200,7 +200,7 @@ export function errorMessage(err: unknown): string {
     return err instanceof Err ? err.message : 'SSO Login Failed';
 }
 
-export const APP_SCHEME = 'io.cloudtak.app';
+const APP_SCHEME = 'io.cloudtak.app';
 
 function escapeHtml(value: string): string {
     return value

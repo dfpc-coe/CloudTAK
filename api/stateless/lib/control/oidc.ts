@@ -8,7 +8,7 @@ import type { OIDCConfig } from '../oidc.js';
 export const OIDC_COOKIE = 'cloudtak-oidc';
 export const OIDC_COOKIE_PATH = '/api/login/oidc';
 export const OIDC_STATE_MS = 10 * 60 * 1000;
-export const OIDC_CODE_MS = 2 * 60 * 1000;
+const OIDC_CODE_MS = 2 * 60 * 1000;
 
 export type OIDCState = {
     nonce: string;
