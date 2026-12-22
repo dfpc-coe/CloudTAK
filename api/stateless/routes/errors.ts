@@ -46,7 +46,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 sort: req.query.sort,
                 where: sql`
                     message ~* ${req.query.filter}
-                    AND (${Param(req.query.username)}::TEXT IS NULL OR ${Param(req.query.username)}::TEXT = username)
+                    AND (${Param(req.query.username)}::TEXT IS NULL OR lower(${Param(req.query.username)}::TEXT) = username)
                     AND (${Param(req.query.session_id)}::UUID IS NULL OR ${Param(req.query.session_id)}::UUID = session_id)
                 `,
             });
@@ -149,7 +149,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await Auth.as_user(config, req);
 
             await config.models.Errors.delete(sql`
-                (${Param(req.query.username)}::TEXT IS NULL OR ${Param(req.query.username)}::TEXT = username)
+                (${Param(req.query.username)}::TEXT IS NULL OR lower(${Param(req.query.username)}::TEXT) = username)
                 AND (${Param(req.query.session_id)}::UUID IS NULL OR ${Param(req.query.session_id)}::UUID = session_id)
             `);
 

@@ -1,6 +1,28 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import type { Observable } from 'dexie';
-import { db } from '../database.ts';
+import { db, liveQuery } from '../database.ts';
+import { exclusive } from '../utils/async.ts';
+
+export interface BaseInterface_SyncOptions {
+    /** Skip the sync when the cached copy was refreshed within this many milliseconds */
+    maxAge?: number;
+}
+
+/**
+ * Serialize the syncs of one `db.cache` key across tabs and workers. `fn`
+ * stamps the key when it stores its result, so a caller that passes `maxAge`
+ * reuses a copy another caller has just stored instead of fetching it again.
+ */
+export async function coalesce(key: string, opts: BaseInterface_SyncOptions, fn: () => Promise<void>): Promise<void> {
+    await exclusive(`cloudtak-sync-${key}`, async () => {
+        if (opts.maxAge !== undefined) {
+            const cache = await db.cache.get(key);
+            if (cache && Date.now() - cache.updated < opts.maxAge) return;
+        }
+
+        await fn();
+    });
+}
 
 export interface BaseInterface_ListOptions {
     sync?: boolean;
@@ -28,8 +50,11 @@ export default class BaseInterface {
     /**
      * Returns the total number of items in the database and updates in real-time when the count changes
      */
-    static liveCount(): Observable<number> {
-        throw new Error('Method not implemented.');
+    static liveCount<O>(
+        this: { count(opts?: O): Promise<number> },
+        opts?: O
+    ): Observable<number> {
+        return liveQuery(() => this.count(opts));
     }
 
     /**
@@ -38,11 +63,7 @@ export default class BaseInterface {
     static async hydrated(): Promise<Date | null> {
         const cache = await db.cache.get(this.listCacheKey);
 
-        if (!cache) {
-            return null;
-        }
-
-        return new Date(cache.updated);
+        return cache ? new Date(cache.updated) : null;
     }
 
     /**
@@ -59,15 +80,30 @@ export default class BaseInterface {
     /**
      * Returns a list of all items in the database and updates in real-time when the list changes
      */
-    static liveList(): Observable<unknown[]> {
-        throw new Error('Method not implemented.');
+    static liveList<O, R>(
+        this: { list(opts?: O): Promise<R> },
+        opts?: O
+    ): Observable<R> {
+        return liveQuery(() => this.list(opts));
     }
 
     /**
      * Trigger a sync to update the local database with the latest data from the server
      */
-    static async sync(): Promise<void> {
+    static async sync(opts?: BaseInterface_SyncOptions): Promise<void> {
         throw new Error('Method not implemented.');
+    }
+
+    /**
+     * Populate the local database on first use, or refresh it when `sync` is set.
+     * Concurrent first-use callers, in any tab or worker, share a single sync.
+     */
+    static async hydrate(opts: BaseInterface_ListOptions = {}): Promise<void> {
+        if (opts.sync) {
+            await this.sync();
+        } else if (!await this.hydrated()) {
+            await this.sync({ maxAge: Infinity });
+        }
     }
 
     /**
@@ -85,8 +121,11 @@ export default class BaseInterface {
     /**
      * Returns a single item from the database by its unique identifier and updates in real-time when the item changes
      */
-    static liveFrom(id: string): Observable<unknown> {
-        throw new Error('Method not implemented.');
+    static liveFrom<R>(
+        this: { from(id: string): Promise<R> },
+        id: string
+    ): Observable<R> {
+        return liveQuery(() => this.from(id));
     }
 
     /**

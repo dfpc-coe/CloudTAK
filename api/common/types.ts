@@ -374,6 +374,34 @@ export const CoreEntityTimelinePatch = Type.Object({
     })),
 });
 
+export const CoreBlobResponse = Type.Object({
+    id: Type.String(),
+    created: Type.String(),
+    updated: Type.String(),
+    username: Type.Union([Type.Null(), Type.String()], { description: 'Username of the uploader if uploaded by a user' }),
+    connection: Type.Union([Type.Null(), Type.Integer()], { description: 'Connection that uploaded the Blob if uploaded by a Connection or Layer token' }),
+    layer: Type.Union([Type.Null(), Type.Object({
+        id: Type.Integer(),
+        name: Type.String(),
+    })], { description: 'Layer that uploaded the Blob if uploaded by a Layer token' }),
+    name: Type.String({ description: 'File name' }),
+    mime: Type.String({ description: 'Content type declared at upload' }),
+    size: Type.Integer({ description: 'Size in bytes' }),
+    hash: Type.String({ description: 'SHA-256 of the content' }),
+    remarks: Type.String(),
+    captured: Type.Union([Type.Null(), Type.String()], { description: 'When the content was recorded - ie: a photo was taken' }),
+    geometry: Type.Union([Type.Null(), GeoJSONFeatureGeometryPoint], { description: 'Where the content was recorded' }),
+    metadata: Type.Record(Type.String(), Type.Unknown()),
+});
+
+export const CoreBlobPatch = Type.Object({
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+    remarks: Type.Optional(Type.String()),
+    captured: Type.Optional(Type.Union([Type.Null(), Type.String({ format: 'date-time' })])),
+    geometry: Type.Optional(Type.Union([Type.Null(), GeoJSONFeatureGeometryPoint])),
+    metadata: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+});
+
 export const CoreEventEffectResponse = Type.Object({
     id: Type.String(),
     created: Type.String(),
@@ -524,6 +552,7 @@ export const ServerResponse = Type.Object({
 });
 
 export const ProfileListResponse = Type.Object({
+    uuid: Type.String({ format: 'uuid' }),
     username: Type.String(),
     name: Type.String(),
     created: Type.String(),
@@ -599,6 +628,7 @@ export const ProfilePatchBody = Type.Partial(Profile);
 
 export const ProfileResponse = Type.Composite([
     Type.Object({
+        uuid: Type.String({ format: 'uuid' }),
         username: Type.String(),
         created: Type.String(),
         updated: Type.String(),
@@ -635,7 +665,6 @@ export const VideoLeaseResponse = createSelectSchema(schemas.VideoLease, {
 });
 
 export const PluginResponse = createSelectSchema(schemas.Plugin, {
-    api_version: Type.Integer(),
     version: Type.Union([Type.Null(), Type.String()]),
     sha256: Type.Union([Type.Null(), Type.String()]),
     size: Type.Union([Type.Null(), Type.Integer()]),
@@ -1077,6 +1106,10 @@ export const FullConfig = Type.Object({
     'login::refresh::expiry': Type.Integer({ minimum: 1, description: 'Hours of inactivity after which a session expires - each refresh extends the session by this much' }),
     'scim::enabled': Type.Boolean({ description: 'Enable incoming SCIM 2.0 user provisioning at /api/scim/v2' }),
     'scim::token': Type.String({ description: 'Bearer token an Identity Provider must present to the SCIM API' }),
+    'scim::agency::enabled': Type.Boolean({ description: 'Map SCIM Groups named <prefix><Agency ID> onto Agency membership' }),
+    'scim::agency::prefix': Type.String({ minLength: 1, description: 'displayName prefix that marks a SCIM Group as a CloudTAK Agency' }),
+    'scim::group::enabled': Type.Boolean({ description: 'Store SCIM Groups named <prefix><TAK Server Group> and their members' }),
+    'scim::group::prefix': Type.String({ minLength: 1, description: 'displayName prefix that marks a SCIM Group as a TAK Server Group' }),
     'provider::url': Type.String(),
     'provider::secret': Type.String(),
     'provider::client': Type.String(),

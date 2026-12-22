@@ -184,8 +184,7 @@
 
 <script setup lang='ts'>
 import { computed, onMounted, ref, watch } from 'vue';
-import { Preferences } from '@capacitor/preferences';
-import { server, std, stdurl } from '../../std.ts';
+import { server, getRuntimeToken, getTiles, getTilesConfig } from '../../std.ts';
 import BasemapPicker from './BasemapPicker.vue';
 import type { PickableBasemap } from './BasemapPicker.vue';
 import TypeSelectorBase from './TypeSelectorBase.vue';
@@ -197,13 +196,14 @@ import {
     MAX_LAYERS,
     compositeTileJSONURL,
     compositeTileURL,
+    encodeSpec,
     normalizeLayer,
     parseCompositeSource,
     validateSpec,
 } from './composite.ts';
 import type { CompositeFormat, CompositeSource } from './composite.ts';
 import type { BasemapImported, BasemapErrors, BasemapScope } from './modes.ts';
-import type { BasemapImport, BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from './types.ts';
+import type { BasemapSourceType, EditingBasemap, VectorLayerDescriptor } from './types.ts';
 import {
     TablerButton,
     TablerEnum,
@@ -299,21 +299,23 @@ async function addLayer(basemap: PickableBasemap): Promise<void> {
 
     loading.value = true;
     try {
-        const config = await server.GET('/api/config/tiles');
-        if (config.error) throw new Error(config.error.message);
-
-        const host = config.data.url;
+        const host = (await getTilesConfig()).url;
         const spec = {
             tilesize: basemap.tilesize === 512 ? 512 as const : 256 as const,
             format: 'png' as const,
             layers: [normalizeLayer({ basemap: basemap.id })],
         };
 
-        const url = stdurl(new URL(compositeTileJSONURL(host, spec)));
-        const { value: token } = await Preferences.get({ key: 'token' });
-        if (token) url.searchParams.set('token', token);
+        const tiles = await getTiles();
+        const res = await tiles.GET('/tiles/composite/{:spec}', {
+            params: {
+                path: { ':spec': encodeSpec(spec) },
+                query: { token: await getRuntimeToken() }
+            }
+        });
+        if (res.error) throw new Error(res.error.message);
 
-        const detail = await std(url) as BasemapImport;
+        const detail = res.data;
 
         const imported = fromImport({ ...detail, name: `${basemap.name} Composite` }, props.type);
         imported.editing.url = compositeTileURL(host, spec);

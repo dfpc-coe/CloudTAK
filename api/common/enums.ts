@@ -152,6 +152,12 @@ export enum ChatroomType {
     BROADCAST = 'broadcast',
 }
 
+export enum ScimGroupDirection {
+    IN = 'IN',
+    OUT = 'OUT',
+    BOTH = 'BOTH',
+}
+
 export enum ChatMemberRole {
     OWNER = 'owner',
     MEMBER = 'member',

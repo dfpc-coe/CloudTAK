@@ -26,7 +26,7 @@ import type { DBIcon } from '../../database.ts';
 import IconsetManager from '../../base/iconset.ts';
 import Sprite from '../../base/sprite.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { isMilsymIcon, symbolCanvas } from '../../utils/milsymbol.ts';
+import { isMilsymIcon, symbolImageData } from '../../utils/milsymbol.ts';
 
 /** Longest edge (px) of a rasterized SVG iconset icon; the source aspect ratio is preserved. */
 const SVG_RENDER_SIZE = 32;
@@ -52,7 +52,7 @@ export default class IconManager {
     private inflight = new Map<string, Promise<void>>();
     private remote = new Map<string, Promise<void>>();
     private loggedErrors = new Set<string>();
-    private fallbackBitmap: ImageBitmap | null = null;
+    private fallbackImage: ImageData | null = null;
     /**
      * Image ids registered with the generic fallback bitmap (or recolored
      * from one) because the real icon couldn't be loaded at resolve time.
@@ -129,7 +129,7 @@ export default class IconManager {
                 return { data: row.json };
             }
 
-            return { data: await row.image.arrayBuffer() };
+            return { data: row.image };
         });
     }
 
@@ -183,7 +183,7 @@ export default class IconManager {
                 { imageId: id }
             );
         } else if (isMilsymIcon(id)) {
-            this.addImage(id, await createImageBitmap(symbolCanvas(id)));
+            this.addImage(id, symbolImageData(id));
         } else if (id.includes('-colored-')) {
             const separator = id.lastIndexOf('-colored-');
             const baseId = id.slice(0, separator);
@@ -221,7 +221,7 @@ export default class IconManager {
         }
 
         this.fallbackIds.add(id);
-        this.addImage(id, await this.getFallbackBitmap());
+        this.addImage(id, this.getFallbackImage());
         this.fetchRemoteImage(id);
     }
 
@@ -266,7 +266,7 @@ export default class IconManager {
      * depend on a removed or added image, and recolored variants derived
      * from the placeholder are dropped so they re-derive from the real icon.
      */
-    private replaceImage(id: string, image: ImageBitmap): void {
+    private replaceImage(id: string, image: ImageBitmap | ImageData): void {
         this.fallbackIds.delete(id);
 
         if (this.map.hasImage(id)) this.map.removeImage(id);
@@ -336,7 +336,7 @@ export default class IconManager {
     }
 
     /**
-     * Decode an iconset blob into an `ImageBitmap`.
+     * Decode an iconset blob into an image MapLibre can register.
      *
      * Raster formats (PNG/JPEG/...) decode directly via `createImageBitmap`.
      * SVG blobs need special handling: `createImageBitmap` cannot decode
@@ -344,7 +344,7 @@ export default class IconManager {
      * with a `DOMException`), so those are rasterized through an
      * `HTMLImageElement` + `<canvas>` instead.
      */
-    private async decodeIconBlob(blob: Blob): Promise<ImageBitmap> {
+    private async decodeIconBlob(blob: Blob): Promise<ImageBitmap | ImageData> {
         if (blob.type === 'image/svg+xml') {
             return await this.decodeSvgBlob(blob);
         }
@@ -360,13 +360,13 @@ export default class IconManager {
     }
 
     /**
-     * Rasterize an SVG blob into an `ImageBitmap` via an `HTMLImageElement`
-     * drawn onto a `<canvas>`. Many iconset SVGs only declare a `viewBox` and
+     * Rasterize an SVG blob via an `HTMLImageElement` drawn onto a CPU-backed
+     * `<canvas>`, a GPU-backed one blocks on reading the pixels back. Many iconset SVGs only declare a `viewBox` and
      * no intrinsic `width`/`height`; without an explicit size browsers fall
      * back to a 300x150 default, so the size is derived from the viewBox and
      * set explicitly before rasterizing.
      */
-    private async decodeSvgBlob(blob: Blob): Promise<ImageBitmap> {
+    private async decodeSvgBlob(blob: Blob): Promise<ImageData> {
         const text = await blob.text();
 
         const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
@@ -420,26 +420,26 @@ export default class IconManager {
             canvas.width = renderWidth;
             canvas.height = renderHeight;
 
-            const ctx = canvas.getContext('2d');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
             if (!ctx) throw new Error('Canvas 2D context unavailable for SVG icon');
 
             ctx.drawImage(img, 0, 0, renderWidth, renderHeight);
 
-            return await createImageBitmap(canvas);
+            return ctx.getImageData(0, 0, renderWidth, renderHeight);
         } finally {
             URL.revokeObjectURL(url);
         }
     }
 
-    private async getFallbackBitmap(): Promise<ImageBitmap> {
-        if (this.fallbackBitmap) return this.fallbackBitmap;
+    private getFallbackImage(): ImageData {
+        if (this.fallbackImage) return this.fallbackImage;
 
         const size = 24;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
 
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (ctx) {
             ctx.fillStyle = '#ffffff';
             ctx.strokeStyle = '#000000';
@@ -450,9 +450,11 @@ export default class IconManager {
             ctx.stroke();
         }
 
-        this.fallbackBitmap = await createImageBitmap(canvas);
+        this.fallbackImage = ctx
+            ? ctx.getImageData(0, 0, size, size)
+            : new ImageData(new Uint8ClampedArray(size * size * 4), size, size);
 
-        return this.fallbackBitmap;
+        return this.fallbackImage;
     }
 
     /**

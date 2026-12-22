@@ -107,3 +107,89 @@ test('POST: api/layer/:layerid/cot - Data Sync without a GUID falls back to the 
         assert.ifError(err);
     }
 });
+
+test('POST: api/layer/:layerid/cot - Untyped Polygons & LineStrings are submitted as u-d-f', async () => {
+    const layer = await flight.config!.models.Layer.generate({
+        name: 'Evacuation Polygons',
+        task: 1,
+        version: '1.0.0',
+        connection: 1,
+    });
+
+    await flight.config!.models.LayerIncoming.generate({
+        layer: layer.id,
+        enabled_styles: true,
+        styles: {
+            callsign: '{{CODE}}',
+            remarks: 'Area: {{CODE}}',
+            polygon: { fill: '#d63939', stroke: '#d63939', 'fill-opacity': '0.05', 'stroke-opacity': '1' },
+        },
+    });
+
+    const statusStub = Sinon.stub(flight.config!.hub, 'connectionStatus').resolves({ 1: 'live' });
+    const submitStub = Sinon.stub(flight.config!.hub, 'submitCots').resolves();
+
+    const polygon = {
+        type: 'Polygon',
+        coordinates: [[[-105.5, 40.0], [-105.4, 40.0], [-105.4, 40.1], [-105.5, 40.1], [-105.5, 40.0]]],
+    };
+
+    try {
+        const res = await flight.fetch(`/api/layer/${layer.id}/cot?archive=false`, {
+            method: 'POST',
+            auth: {
+                bearer: 'etl.' + jwt.sign({ access: 'layer', id: layer.id, internal: true }, 'coe-wildland-fire'),
+            },
+            body: {
+                type: 'FeatureCollection',
+                features: [{
+                    id: 'untyped-polygon',
+                    type: 'Feature',
+                    properties: { metadata: { CODE: 'A1' } },
+                    geometry: polygon,
+                }, {
+                    id: 'untyped-line',
+                    type: 'Feature',
+                    properties: { metadata: { CODE: 'L1' } },
+                    geometry: { type: 'LineString', coordinates: [[-105.5, 40.0], [-105.4, 40.0]] },
+                }, {
+                    id: 'untyped-point',
+                    type: 'Feature',
+                    properties: { metadata: { CODE: 'P1' } },
+                    geometry: { type: 'Point', coordinates: [-105.5, 40.0] },
+                }, {
+                    id: 'typed-polygon',
+                    type: 'Feature',
+                    properties: { type: 'a-f-G', metadata: { CODE: 'M1' } },
+                    geometry: polygon,
+                }],
+            },
+        }, true);
+
+        assert.equal(res.body.message, 'Submitted');
+        assert.equal(submitStub.callCount, 1);
+
+        const cots = new Map(submitStub.firstCall.args[0].cots.map((cot) => [cot.uid(), cot]));
+        assert.equal(cots.size, 4);
+
+        assert.equal(cots.get('untyped-polygon')?.type(), 'u-d-f');
+        assert.equal(cots.get('untyped-polygon')?.detail().shape, undefined);
+        assert.equal(cots.get('untyped-polygon')?.callsign(), 'A1');
+
+        assert.equal(cots.get('untyped-line')?.type(), 'u-d-f');
+        assert.equal(cots.get('untyped-line')?.detail().shape, undefined);
+
+        assert.equal(cots.get('untyped-point')?.type(), 'a-f-G');
+
+        assert.equal(cots.get('typed-polygon')?.type(), 'a-f-G');
+        assert.ok(cots.get('typed-polygon')?.detail().shape?.polyline);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        statusStub.restore();
+        submitStub.restore();
+
+        await flight.config!.models.LayerIncoming.delete(layer.id);
+        await flight.config!.models.Layer.delete(layer.id);
+    }
+});

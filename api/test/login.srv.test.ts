@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { X509Certificate } from 'node:crypto';
 import type { TLSSocket } from 'node:tls';
+import { sql } from 'drizzle-orm';
 import Flight from './flight.js';
 
 const flight = new Flight();
@@ -62,6 +63,43 @@ test('POST: api/login', async () => {
     } catch (err) {
         assert.ifError(err);
     }
+});
+
+test('POST: api/login - username is case insensitive', async () => {
+    const before = await flight.config!.models.Profile.count();
+
+    const res = await flight.fetch('/api/login', {
+        method: 'POST',
+        body: {
+            username: ' Admin@Example.COM',
+            password: 'password123',
+        },
+    }, true);
+
+    assert.equal(res.body.email, 'admin@example.com');
+    assert.equal(res.body.access, 'admin');
+    assert.equal(await flight.config!.models.Profile.count(), before);
+
+    const login = await flight.fetch('/api/login', {
+        method: 'GET',
+        auth: { bearer: res.body.token },
+    }, true);
+
+    assert.deepEqual(login.body, {
+        access: 'admin',
+        email: 'admin@example.com',
+    });
+
+    const user = await flight.fetch('/api/user/ADMIN@example.com', {
+        method: 'GET',
+        auth: { bearer: res.body.token },
+    }, true);
+
+    assert.equal(user.body.username, 'admin@example.com');
+
+    await assert.rejects(flight.config!.pg.execute(sql`
+        INSERT INTO profile (username) VALUES ('Mixed@example.com')
+    `));
 });
 
 test('GET: api/login - certificate revoked on the TAK Server', async () => {

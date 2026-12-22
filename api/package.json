@@ -1,7 +1,7 @@
 {
     "name": "@tak-ps/CloudTAK.api",
     "type": "module",
-    "version": "14.14.0",
+    "version": "14.19.2",
     "description": "Facilitate ETL operations to bring non-TAK sources into a TAK Server",
     "main": "index.js",
     "scripts": {
@@ -11,7 +11,7 @@
         "build": "tsc && (cp .env* dist/ || true) && cp ./icons dist/icons -r && cp ./branding dist/branding -r && cp package.json dist/ && cp migrations/ dist/ -r",
         "typegen": "openapi-typescript http://localhost:5001/api/swagger --output derived-types.d.ts",
         "lint": "oxlint --type-aware index.ts common/ stateful/ stateless/ test/",
-        "emptydb": "psql -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS tak_ps_etl' -c 'CREATE DATABASE tak_ps_etl'",
+        "emptydb": "psql -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS tak_ps_etl WITH (FORCE)' -c 'CREATE DATABASE tak_ps_etl'",
         "loaddb": "npm run emptydb && psql -v ON_ERROR_STOP=1 tak_ps_etl < ",
         "migratedb": "tsx ./node_modules/.bin/drizzle-kit generate && npm run migratedb-commit",
         "migratedb-custom": "npm run migratedb-pre && tsx ./node_modules/.bin/drizzle-kit generate --custom && npm run migratedb-commit",
@@ -53,7 +53,7 @@
         "@simplewebauthn/server": "^14.0.1",
         "@sinclair/typebox": "^0.34.52",
         "@tak-ps/etl": "^11.3.0",
-        "@tak-ps/node-cot": "^14.61.0",
+        "@tak-ps/node-cot": "^14.65.2",
         "@tak-ps/node-safeurl": "^1.10.0",
         "@tak-ps/node-tak": "^12.39.1",
         "@turf/bbox": "^7.1.0",
@@ -116,7 +116,7 @@
         "c8": "^12.0.0",
         "openapi-typescript": "^7.13.0",
         "oxlint": "^1.94.0",
-        "oxlint-tsgolint": "^7.0.2007",
+        "oxlint-tsgolint": "~7.0.2009",
         "path-to-regexp": "^8.0.0",
         "sinon": "^22.0.0",
         "typescript": "npm:@typescript/typescript6@^6.0.2"

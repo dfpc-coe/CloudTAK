@@ -13,9 +13,9 @@
             role='menubar'
             style='
                 z-index: 4;
-                right: 8px;
+                right: calc(8px + env(safe-area-inset-right, 0px));
                 top: calc(76px + var(--status-bar-height, 0px));
-                bottom: 8px;
+                bottom: calc(8px + var(--map-bottom-inset, 0px));
             '
             :style='`
                 width: ${compact ? "var(--map-compact-menu-size, 60px)" : `${menuWidth}px`};

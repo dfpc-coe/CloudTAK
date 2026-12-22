@@ -50,6 +50,16 @@
                     </live-video-skin>
                 </live-video-player>
 
+                <TablerBadge
+                    v-if='protocolLabel'
+                    class='protocol-badge'
+                    background-color='rgba(0, 0, 0, 0.6)'
+                    border-color='rgba(255, 255, 255, 0.3)'
+                    text-color='#ffffff'
+                >
+                    {{ protocolLabel }}
+                </TablerBadge>
+
                 <div
                     v-if='isBuffering'
                     class='buffering-overlay'
@@ -81,7 +91,7 @@
  * Lease `lease` ID (renewed automatically when expired).
  */
 
-import { ref, shallowRef, onMounted, onUnmounted, nextTick, type ComponentPublicInstance } from 'vue';
+import { ref, computed, shallowRef, onMounted, onUnmounted, nextTick, type ComponentPublicInstance } from 'vue';
 import { server } from '../../std.ts';
 import type { VideoLeaseResponse, VideoLeaseMetadata } from '../../types.ts';
 import '@videojs/html/live-video/player';
@@ -91,6 +101,7 @@ import Hls from 'hls.js';
 import WhepReader from './video/WhepReader.ts';
 import {
     playbackOrder,
+    protocolName,
     splitCredentials,
     whepUrl,
     type PlaybackProtocol
@@ -100,6 +111,7 @@ import {
 } from '@tabler/icons-vue';
 import {
     TablerNone,
+    TablerBadge,
     TablerAlert,
     TablerLoading,
     TablerButton,
@@ -146,6 +158,11 @@ const videoProtocols = ref<VideoLeaseMetadata["protocols"] | undefined>();
 
 // Ordered protocols to attempt - the head is the active protocol, the rest are fallbacks
 const protocolQueue = ref<PlaybackProtocol[]>([]);
+
+const protocolLabel = computed(() => {
+    const protocol = activeProtocol();
+    return protocol ? protocolName(protocol) : undefined;
+});
 
 const isBuffering = ref(false);
 const pausedForBuffering = ref(false);
@@ -984,6 +1001,14 @@ async function requestStream(): Promise<void> {
     --media-object-fit: contain;
     --media-border-radius: 0;
     --media-border-color: transparent;
+}
+
+.protocol-badge {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 11;
+    pointer-events: none;
 }
 
 .buffering-overlay {

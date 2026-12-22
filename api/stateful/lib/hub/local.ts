@@ -50,6 +50,11 @@ export default class LocalHub implements HubClient {
 
     async profileSync(username: string): Promise<void> {
         this.config.conns.delete(username);
+
+        // Open sockets are bound to the dropped connection - clients reconnect to the new one
+        for (const client of [...(this.config.wsClients.get(username) || [])]) {
+            client.ws.close(1000, 'Certificate Changed');
+        }
     }
 
     async connectionStatus(ids: Array<number | string>): Promise<Record<string, ConnStatus>> {
@@ -237,6 +242,10 @@ export default class LocalHub implements HubClient {
         if (!client || !isCoreEntitySubmitter(client.config)) return;
 
         await client.config.submitEntities(client.tak, client.api, { entity });
+    }
+
+    async groupSync(): Promise<void> {
+        await this.config.groups.sync();
     }
 
     async geofenceRefresh(): Promise<void> {

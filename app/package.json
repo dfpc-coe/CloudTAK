@@ -1,7 +1,7 @@
 {
     "name": "@tak-ps/cloudtak",
     "type": "module",
-    "version": "14.14.0",
+    "version": "14.19.2",
     "types": "dist/types/plugin.d.ts",
     "files": [
         "dist/types"
@@ -26,7 +26,7 @@
         "lint": "eslint --config eslint.config.js ./src/ ./src-cap/ ./public/ ./plugins/",
         "test": "vitest run",
         "coverage": "vitest run --coverage",
-        "postinstall": "patch-package"
+        "postinstall": "node -e \"require('fs').existsSync('patches') && require('child_process').execSync('patch-package', { stdio: 'inherit' })\""
     },
     "repository": {
         "type": "git",
@@ -34,8 +34,8 @@
     },
     "license": "AGPL-3.0-only",
     "dependencies": {
-        "@capacitor-community/keep-awake": "^8.0.1",
-        "@capacitor-firebase/messaging": "^8.7.0",
+        "@capacitor-community/keep-awake": "^9.0.0",
+        "@capacitor-firebase/messaging": "^9.0.0",
         "@capacitor/app": "^9.0.2",
         "@capacitor/browser": "^9.0.2",
         "@capacitor/camera": "^9.0.0",
@@ -48,7 +48,7 @@
         "@capacitor/keyboard": "^9.0.0",
         "@capacitor/preferences": "^9.0.2",
         "@capacitor/status-bar": "^9.0.2",
-        "@capawesome/capacitor-network": "0.1.5",
+        "@capawesome/capacitor-network": "^9.0.0",
         "@cloudtak/share-intake": "file:./src-cap/share-intake",
         "@capgo/background-geolocation": "^9.0.1",
         "@capgo/capacitor-compass": "^9.0.0",
@@ -62,7 +62,8 @@
         "@tabler/icons-vue": "^3.0.0",
         "@tak-ps/node-cot": "^14.61.0",
         "@tak-ps/node-p12": "^1.0.3",
-        "@tak-ps/vue-tabler": "^6.0.0",
+        "@tak-ps/vue-hasty-team": "^4.1.0",
+        "@tak-ps/vue-tabler": "^6.4.0",
         "@turf/area": "^7.5.1",
         "@turf/bbox": "^7.5.1",
         "@turf/boolean-within": "^7.5.1",
@@ -86,13 +87,13 @@
         "cronstrue": "^3.0.0",
         "dexie": "^4.2.1",
         "dropzone": "^6.0.0-beta.2",
-        "firebase": "^12.13.0",
+        "firebase": "^13.5.1",
         "geo-coordinates-parser": "^1.7.4",
         "grid-layout-plus": "^1.1.1",
         "handlebars": "^4.7.9",
         "hls.js": "^1.6.5",
         "jsonata": "^2.0.4",
-        "maplibre-gl": "^6.21.0",
+        "maplibre-gl": "npm:@tak-ps/maplibre-gl@6.23.1",
         "milsymbol": "^3.0.2",
         "openapi-fetch": "^0.17.0",
         "phone": "^3.1.59",
@@ -101,7 +102,7 @@
         "rxjs": "^7.8.2",
         "semver": "^7.8.6",
         "sortablejs": "^1.15.2",
-        "terra-draw": "^1.39.0",
+        "terra-draw": "^1.41.0",
         "terra-draw-maplibre-gl-adapter": "^1.4.1",
         "terra-draw-route-snap-mode": "^0.4.1",
         "terra-route": "^0.0.19",

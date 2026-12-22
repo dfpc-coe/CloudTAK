@@ -1,11 +1,11 @@
-import { db, liveQuery } from '../database.ts';
-import type { Observable } from 'dexie';
+import { db } from '../database.ts';
 import type { Contact as TAKContact } from '../types.ts';
 import { server } from '../std.ts';
-import BaseInterface from './interface.ts';
+import BaseInterface, { coalesce } from './interface.ts';
 import type {
     BaseInterface_ListOptions,
-    BaseInterface_FromOptions
+    BaseInterface_FromOptions,
+    BaseInterface_SyncOptions
 } from './interface.ts';
 
 export type Contact_ListOptions = BaseInterface_ListOptions & {
@@ -21,24 +21,8 @@ export default class ContactManager extends BaseInterface {
         return await db.contact.count();
     }
 
-    static liveCount(): Observable<number> {
-        return liveQuery(async () => {
-            return await db.contact.count();
-        });
-    }
-
-    static liveList(): Observable<TAKContact[]> {
-        return liveQuery(async () => {
-            return await db.contact.toArray();
-        });
-    }
-
     static async list(opts: Contact_ListOptions = {}): Promise<TAKContact[]> {
-        const cache = await this.hydrated();
-
-        if (!cache || opts.sync) {
-            await this.sync();
-        }
+        await this.hydrate(opts);
 
         let collection = db.contact.toCollection();
 
@@ -63,12 +47,6 @@ export default class ContactManager extends BaseInterface {
         return await db.contact.get(uid);
     }
 
-    static liveFrom(uid: string): Observable<TAKContact | undefined> {
-        return liveQuery(async () => {
-            return await db.contact.get(uid);
-        });
-    }
-
     static async getByCallsign(callsign: string): Promise<TAKContact | undefined> {
         return await db.contact.where('callsign').equals(callsign).first();
     }
@@ -77,16 +55,18 @@ export default class ContactManager extends BaseInterface {
         await db.contact.put(contact);
     }
 
-    static async sync(): Promise<void> {
-        const res = await server.GET('/api/marti/api/contacts/all');
+    static async sync(opts: BaseInterface_SyncOptions = {}): Promise<void> {
+        await coalesce(this.listCacheKey, opts, async () => {
+            const res = await server.GET('/api/marti/api/contacts/all');
 
-        if (res.error) throw new Error(res.error.message);
+            if (res.error) throw new Error(res.error.message);
 
-        await db.contact.clear();
-        await db.contact.bulkPut(res.data);
-        await db.cache.put({
-            key: this.listCacheKey,
-            updated: Date.now()
+            await db.contact.clear();
+            await db.contact.bulkPut(res.data);
+            await db.cache.put({
+                key: this.listCacheKey,
+                updated: Date.now()
+            });
         });
     }
 }

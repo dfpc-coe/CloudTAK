@@ -17,7 +17,7 @@
                     v-if='help'
                     :label='label'
                     :description='description'
-                    @click='help = false'
+                    @close='help = false'
                 />
             </span>
             <div

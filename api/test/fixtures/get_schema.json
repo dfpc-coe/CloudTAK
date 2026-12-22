@@ -529,6 +529,36 @@
         "query": false,
         "res": true
     },
+    "GET /core/entity/:entity/blob": {
+        "body": false,
+        "query": true,
+        "res": true
+    },
+    "POST /core/entity/:entity/blob": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /core/entity/:entity/blob/:blob": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "GET /core/entity/:entity/blob/:blob/raw": {
+        "body": false,
+        "query": true,
+        "res": false
+    },
+    "PATCH /core/entity/:entity/blob/:blob": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "DELETE /core/entity/:entity/blob/:blob": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
     "GET /core/entity/:entity/timeline": {
         "body": false,
         "query": true,
@@ -1020,6 +1050,16 @@
         "res": true
     },
     "POST /login/refresh": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
+    "GET /login/certificate": {
+        "body": false,
+        "query": false,
+        "res": true
+    },
+    "POST /login/certificate": {
         "body": true,
         "query": false,
         "res": true

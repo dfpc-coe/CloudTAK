@@ -16,6 +16,8 @@ vi.mock('../../../std.ts', () => ({
 
 vi.mock('../../../stores/map.ts', () => ({
     useMapStore: () => ({
+        _map: {},
+        workerStarted: true,
         map: {
             getCenter: () => ({ lng: -105, lat: 39.7 }),
             flyTo,
@@ -333,6 +335,28 @@ describe('CloudTAK/util/SearchBox', () => {
 
         expect(flyTo).toHaveBeenCalledWith({ center: [-104.9903, 39.7392], zoom: 15 });
         expect(dbAdd).toHaveBeenCalledTimes(1);
+        expect(wrapper.emitted('select')).toEqual([[{
+            name: '39.73920, -104.99030',
+            coordinates: [-104.9903, 39.7392]
+        }]]);
+    });
+
+    it('emits typed text and skips the search marker when disabled', async () => {
+        GET.mockResolvedValue({ data: { items: [] }, error: undefined });
+
+        const wrapper = mount(SearchBox, { props: { marker: false } });
+        const input = wrapper.find('input');
+
+        await input.setValue('39.7392, -104.9903');
+        await vi.advanceTimersByTimeAsync(250);
+        await flushPromises();
+
+        expect(wrapper.emitted('text')?.[0]).toEqual(['39.7392, -104.9903']);
+
+        await input.trigger('keydown', { key: 'Enter' });
+        await flushPromises();
+
+        expect(dbAdd).not.toHaveBeenCalled();
         expect(wrapper.emitted('select')).toEqual([[{
             name: '39.73920, -104.99030',
             coordinates: [-104.9903, 39.7392]

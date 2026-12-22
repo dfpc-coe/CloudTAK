@@ -177,6 +177,26 @@ http {
             try_files /connection.html =404;
         }
 
+        location /forms {
+            if ($request_uri ~ ^/(.*)\.html) {
+                return 302 /$1;
+            }
+
+            add_header 'X-Content-Type-Options' 'nosniff' always;
+            add_header 'X-Frame-Options' 'DENY' always;
+            add_header 'Referrer-Policy' 'strict-origin-when-cross-origin' always;
+            add_header 'Permissions-Policy' 'fullscreen=(self), geolocation=(self), clipboard-read=(self), clipboard-write=(self)' always;
+            ${cspstr}
+            ${sts}
+
+            add_header 'Cache-Control' 'no-store, no-cache, must-revalidate' always;
+            add_header 'Expires' 0 always;
+            add_header 'Pragma' 'no-cache' always;
+
+            alias /home/etl/app/dist/;
+            try_files /forms.html =404;
+        }
+
         location /assets/ {
             alias /home/etl/app/dist/assets/;
 

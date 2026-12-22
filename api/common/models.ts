@@ -1,4 +1,5 @@
 import Modeler, { Pool } from '@openaddresses/batch-generic';
+import CoreBlob from './models/CoreBlob.js';
 import CoreDevice from './models/CoreDevice.js';
 import CoreEntity from './models/CoreEntity.js';
 import CoreEventBoardEvent from './models/CoreEventBoardEvent.js';
@@ -24,6 +25,7 @@ import Chatroom from './models/Chatroom.js';
 import ChatroomMember from './models/ChatroomMember.js';
 import ChatMessage from './models/ChatMessage.js';
 import PluginSetting from './models/PluginSetting.js';
+import ScimGroup from './models/ScimGroup.js';
 import * as pgtypes from './schema.js';
 
 export default class Models {
@@ -33,8 +35,8 @@ export default class Models {
     Data: Data;
     Server: Modeler<typeof pgtypes.Server>;
 
-    Channel: Modeler<typeof pgtypes.Channel>;
 
+    CoreBlob: CoreBlob;
     CoreDevice: CoreDevice;
     CoreEntity: CoreEntity;
     CoreEventBoard: Modeler<typeof pgtypes.CoreEventBoard>;
@@ -62,6 +64,7 @@ export default class Models {
 
     Plugin: Plugin;
     PluginSetting: PluginSetting;
+    ScimGroup: ScimGroup;
 
     Profile: Profile;
     ProfileConfig: ProfileConfig;
@@ -93,7 +96,7 @@ export default class Models {
     LayerOutgoing: Modeler<typeof pgtypes.LayerOutgoing>;
 
     constructor(pg: Pool<typeof pgtypes>) {
-        this.Channel = new Modeler(pg, pgtypes.Channel);
+        this.CoreBlob = new CoreBlob(pg);
         this.CoreDevice = new CoreDevice(pg);
         this.CoreEntity = new CoreEntity(pg);
         this.CoreEventBoard = new Modeler(pg, pgtypes.CoreEventBoard);
@@ -124,6 +127,7 @@ export default class Models {
 
         this.Plugin = new Plugin(pg);
         this.PluginSetting = new PluginSetting(pg);
+        this.ScimGroup = new ScimGroup(pg);
 
         this.Profile = new Profile(pg);
         this.ProfileConfig = new ProfileConfig(pg);

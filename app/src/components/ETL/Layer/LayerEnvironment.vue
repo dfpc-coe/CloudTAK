@@ -133,6 +133,15 @@
                             @update:model-value='update'
                         />
                     </template>
+                    <template #widget-icon='{ field, property, modelValue, update }'>
+                        <IconSelect
+                            :model-value='String(modelValue || "")'
+                            :label='field'
+                            :description='property.description'
+                            :disabled='disabled'
+                            @update:model-value='update'
+                        />
+                    </template>
                 </TablerSchema>
             </template>
 
@@ -185,6 +194,7 @@ import {
 } from '@tak-ps/vue-tabler';
 import CopyField from '../../CloudTAK/util/CopyField.vue';
 import PropertyType from '../../CloudTAK/Property/PropertyType.vue';
+import IconSelect from '../../util/IconSelect.vue';
 import LayerIncomingEnvironmentArcGIS from './LayerIncomingEnvironmentArcGIS.vue';
 import LayerOutgoingEnvironmentArcGIS from './LayerOutgoingEnvironmentArcGIS.vue';
 import {

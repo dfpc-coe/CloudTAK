@@ -10,7 +10,7 @@ vi.mock('maplibre-gl', () => ({ addProtocol: vi.fn() }));
 vi.mock('../base/icon.ts', () => ({ default: Icon }));
 vi.mock('../base/iconset.ts', () => ({ default: {} }));
 vi.mock('../std.ts', () => ({ stdurl: (url: string) => url }));
-vi.mock('../utils/milsymbol.ts', () => ({ isMilsymIcon: () => false, symbolCanvas: vi.fn() }));
+vi.mock('../utils/milsymbol.ts', () => ({ isMilsymIcon: () => false, symbolImageData: vi.fn() }));
 
 import IconManager from '../stores/modules/icons.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';

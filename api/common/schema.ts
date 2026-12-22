@@ -19,8 +19,9 @@ import {
     Basemap_Type, Basemap_Format, Basemap_Scheme, VideoLease_SourceType, BasicGeometryType, Basemap_Protocol,
     ChatMessageStatus, ChatroomType, ChatMemberRole, CoreEvent_Priority, CoreEventBoardColumn_Type, CoreEventEffect_Status,
     CoreEntityTimeline_Type, LayerMapping_Destination,
+    ScimGroupDirection,
 } from './enums.js';
-import { bigint, boolean, uuid, numeric, integer, doublePrecision, timestamp, pgTable, serial, varchar, text, unique, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, uuid, numeric, integer, doublePrecision, timestamp, pgTable, serial, varchar, text, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 /** Internal Tables for Postgis for use with drizzle-kit push:pg */
@@ -189,6 +190,35 @@ export const CoreEntityTimeline = pgTable('core_entity_timeline', {
     };
 });
 
+/** Metadata of a file - its bytes are stored on S3 at blob/<id> */
+export const CoreBlob = pgTable('core_blob', {
+    id: uuid().primaryKey().default(sql`gen_random_uuid()`),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    username: text().references(() => Profile.username, { onDelete: 'set null' }), // Set when uploaded by a user
+    connection: integer().references(() => Connection.id, { onDelete: 'set null' }), // Set when uploaded by a Connection or Layer token
+    layer: integer().references(() => Layer.id, { onDelete: 'set null' }), // Set when uploaded by a Layer token
+    name: text().notNull(),
+    mime: text().notNull(),
+    size: bigint({ mode: 'number' }).notNull(), // Bytes
+    hash: text().notNull(), // SHA-256
+    remarks: text().notNull().default(''),
+    captured: timestamp({ withTimezone: true, mode: 'string' }), // When the content was recorded - ie: a photo was taken
+    geometry: geometry({ type: GeometryType.Point, srid: 4326 }).$type<Point>(), // Where the content was recorded
+    metadata: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+});
+
+/** Links a Blob to a Core Entity - a Blob without a link is removed by the blob retention task */
+export const CoreEntityBlob = pgTable('core_entity_blob', {
+    entity: uuid().notNull().references(() => CoreEntity.id, { onDelete: 'cascade' }),
+    blob: uuid().notNull().references(() => CoreBlob.id, { onDelete: 'cascade' }),
+}, table => ({
+    pk: primaryKey({
+        columns: [table.entity, table.blob],
+    }),
+    blob_idx: index('core_entity_blob_blob_idx').on(table.blob),
+}));
+
 /** A Device acting on a Core Event - ie: navigate to, loiter around */
 export const CoreEventEffect = pgTable('core_entity_effect', {
     id: uuid().primaryKey().default(sql`gen_random_uuid()`),
@@ -259,16 +289,6 @@ export const CoreEventResponse = pgTable('core_entity_response', {
     }),
 }));
 
-/** TAK Server Groups, periodically synced via the Admin Certificate */
-export const Channel = pgTable('channel', {
-    bitpos: integer().primaryKey(),
-    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
-    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
-    name: text().notNull(),
-    type: text().notNull().default(''),
-    description: text().notNull().default(''),
-});
-
 export const PaletteFeature = pgTable('palette_feature', {
     uuid: uuid().primaryKey().default(sql`gen_random_uuid()`),
     created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
@@ -306,6 +326,10 @@ export const MissionTemplateLog = pgTable('mission_template_log', {
 /** ==== END ==== */
 
 export const Profile = pgTable('profile', {
+    // Immutable identity of the Profile - the username can be changed by an Identity Provider
+    uuid: uuid().notNull().unique().default(sql`gen_random_uuid()`),
+    // ID of the user in the Identity Provider that provisioned them (SCIM externalId)
+    external_id: text().unique(),
     id: integer(),
     name: text().default('Unknown'),
     username: text().primaryKey(),
@@ -316,7 +340,54 @@ export const Profile = pgTable('profile', {
     system_admin: boolean().notNull().default(false),
     agency_admin: jsonb().notNull().$type<Array<number>>().default([]),
     disabled: boolean().notNull().default(false),
-});
+}, () => ({
+    username_canonical: check('profile_username_canonical', sql`username = lower(btrim(username))`),
+}));
+
+/** Agencies a user is a member of - grants no access, unlike Profile.agency_admin */
+export const ProfileAgency = pgTable('profile_agency', {
+    username: text().notNull().references(() => Profile.username, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    agency: integer().notNull(),
+}, (table) => ({
+    pk: primaryKey({
+        columns: [table.username, table.agency],
+    }),
+    agency_idx: index('profile_agency_agency_idx').on(table.agency),
+}));
+
+/**
+ * TAK Server Groups - provisioned by an Identity Provider as SCIM Groups, or
+ * synced from the TAK Server via the Admin Certificate while they are not
+ */
+export const ScimGroup = pgTable('scim_group', {
+    id: uuid().primaryKey().default(sql`gen_random_uuid()`),
+    created: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    updated: timestamp({ withTimezone: true, mode: 'string' }).notNull().default(sql`Now()`),
+    display_name: text().notNull().unique(),
+    external_id: text().unique(),
+    // TAK Server Group the SCIM Group maps to
+    name: text().notNull(),
+    direction: text().$type<ScimGroupDirection>().notNull().default(ScimGroupDirection.BOTH),
+    // Provisioned by an Identity Provider rather than mirrored from the TAK Server
+    provisioned: boolean().notNull().default(false),
+    // Synced from the TAK Server - a null bitpos is a Group the TAK Server does not have
+    bitpos: integer(),
+    type: text().notNull().default(''),
+    description: text().notNull().default(''),
+}, (table) => ({
+    name_idx: index('scim_group_name_idx').on(table.name),
+    bitpos_idx: index('scim_group_bitpos_idx').on(table.bitpos),
+}));
+
+export const ScimGroupMember = pgTable('scim_group_member', {
+    group: uuid().notNull().references(() => ScimGroup.id, { onDelete: 'cascade' }),
+    username: text().notNull().references(() => Profile.username, { onDelete: 'cascade', onUpdate: 'cascade' }),
+}, (table) => ({
+    pk: primaryKey({
+        columns: [table.group, table.username],
+    }),
+    username_idx: index('scim_group_member_username_idx').on(table.username),
+}));
 
 export const ProfileSetting = pgTable('profile_settings',
     {
@@ -960,7 +1031,6 @@ export const Plugin = pgTable('plugin', {
     homepage: text().notNull().default(''),
     logo: text(),
     enabled: boolean().notNull().default(false),
-    api_version: integer().notNull().default(1),
     cloudtak: text(),
     version: text(),
     sha256: text(),

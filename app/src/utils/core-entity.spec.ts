@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { entityLink, entityLabel, entityRoute, entityRouteName, entityMarkerProperties } from './core-entity.ts';
+import { entityLink, entityLabel, entityRoute, entityRouteName, entityMarkerProperties, entityAppearance, entityStyleFrom } from './core-entity.ts';
+import { applyAppearance, draftFrom } from './appearance.ts';
 
 const EVENT = '0ed16b9e-a0c8-480f-8860-284b9afb2b1d';
 const DEVICE = '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d';
@@ -80,8 +81,24 @@ describe('entityMarkerProperties', () => {
             callsign: 'Unit',
             type: 'a-f-G-U-C',
             remarks: '',
-            icon: 'custom/icon.png',
+            icon: 'custom:icon',
             'marker-color': '#ff0000',
         });
+    });
+});
+
+describe('entityAppearance', () => {
+    const type = '10034000001313000000';
+
+    it('normalises a slash separated icon path to its icon key', () => {
+        expect(entityAppearance({ type, style: { icon: 'alpha/EMS/Chest Pain.png' } }).icon).toBe('alpha:EMS/Chest Pain');
+        expect(entityAppearance({ type, style: { icon: 'alpha:EMS/Chest Pain' } }).icon).toBe('alpha:EMS/Chest Pain');
+        expect(entityAppearance({ type, style: {} }).icon).toBeUndefined();
+    });
+
+    it('keeps a slash separated icon through an unedited Appearance draft', () => {
+        const current = entityAppearance({ type, style: { icon: 'alpha/EMS/Chest Pain' } });
+        const next = applyAppearance(current, draftFrom(current));
+        expect(entityStyleFrom(next).style.icon).toBe('alpha:EMS/Chest Pain');
     });
 });

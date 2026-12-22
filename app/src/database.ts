@@ -9,6 +9,7 @@ import type {
     MissionLayer,
     MissionLog,
     Contact,
+    Plugin,
     Server,
     ProfileFile,
     ProfileOverlayList
@@ -25,6 +26,15 @@ export interface DBIcon {
     updated: string;
     data: Blob;
 }
+
+/**
+ * Stored form of an icon. WebKit scans its blob tables on every record
+ * overwrite or delete in a database that holds Blobs, so images are kept as bytes
+ */
+export type DBIconRow = Omit<DBIcon, 'data'> & {
+    data: ArrayBuffer | Blob;
+    mime?: string;
+};
 
 export interface DBFeature {
     id: string;
@@ -336,12 +346,12 @@ export interface DBSprite {
     updated: number;
     /** MapLibre sprite layout JSON */
     json: Record<string, unknown>;
-    /** Spritesheet PNG */
-    image: Blob;
+    /** Spritesheet PNG bytes - never a Blob, see {@link DBIconRow} */
+    image: ArrayBuffer;
 }
 
 export type DatabaseType = Dexie & {
-    icon: EntityTable<DBIcon, 'name'>,
+    icon: EntityTable<DBIconRow, 'name'>,
     iconset: EntityTable<DBIconset, 'uid'>,
     overlay: EntityTable<DBOverlay, 'id'>,
     sprite: EntityTable<DBSprite, 'id'>,
@@ -370,7 +380,8 @@ export type DatabaseType = Dexie & {
     config: EntityTable<DBConfig, 'key'>,
     cache: EntityTable<DBCache, 'key'>,
     contact: EntityTable<Contact, 'uid'>,
-    taxonomy: EntityTable<DBTaxonomy, 'type'>
+    taxonomy: EntityTable<DBTaxonomy, 'type'>,
+    plugin: EntityTable<Plugin, 'id'>
 };
 
 // Dexie's default result cache deep-clones every live query delivery on the
@@ -460,6 +471,10 @@ db.version(8).stores({
 }).upgrade(async (tx) => {
     await tx.table('chatroom').clear();
     await tx.table('chatroom_chats').clear();
+});
+
+db.version(9).stores({
+    plugin: 'id',
 });
 
 let reopenPromise: Promise<void> | null = null;

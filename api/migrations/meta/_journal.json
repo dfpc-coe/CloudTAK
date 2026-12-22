@@ -1660,6 +1660,41 @@
       "when": 1796833329069,
       "tag": "0237_proxy_whitelist_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1796921653290,
+      "tag": "0238_plugin_drop_api_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 239,
+      "version": "7",
+      "when": 1797025313178,
+      "tag": "0239_profile_username_canonical",
+      "breakpoints": true
+    },
+    {
+      "idx": 240,
+      "version": "7",
+      "when": 1797086512473,
+      "tag": "0240_scim_group",
+      "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "7",
+      "when": 1797381158427,
+      "tag": "0241_profile_overlay_id_integer",
+      "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "7",
+      "when": 1797445538996,
+      "tag": "0242_core_blob",
+      "breakpoints": true
     }
   ]
 }

@@ -24,6 +24,121 @@
 
 ### Pending Release
 
+### v14.19.2 - 2026-12-21
+
+- :bug: Fix a bug where untyped polygon/linestrings in the ETL system would be assigned an `a-f-G` type
+- :bug: Switch COTAK logo to CloudTAK logo in Tauri App Build
+
+### v14.19.1 - 2026-12-21
+
+- :rocket: Store icons & sprites as bytes instead of Blobs in the browser database - WebKit slows every overwrite & delete in a database that contains Blobs, so saving features on iOS is significantly faster - https://github.com/dfpc-coe/CloudTAK/pull/2190
+- :rocket: Convert icons already stored as Blobs in the background after the icons are loaded
+- :bug: Opening the Features menu after the app sat idle no longer locks the map for several seconds - MilSym, SVG iconset & fallback icons are added to the map as ImageData, avoiding a synchronous GPU readback
+
+### v14.19.0 - 2026-12-20
+
+- :tada: Markers with an altitude are drawn at their height above the 3D terrain, with a line down to a marker on the ground below them - https://github.com/dfpc-coe/CloudTAK/pull/1704
+- :rocket: The radial menu opens on a marker at its drawn height instead of on the ground beneath it
+- :bug: The radial menu no longer opens at the clicked point and then jumps to the marker
+- :bug: Markers no longer disappear between zoom 9 and 11 when 3D terrain is on - a MapLibre 6.23.0 regression, fixed in the `@tak-ps/maplibre-gl` fork until it lands upstream
+- :arrow_up: Update `@tak-ps/xml-js@3` in the events task - a truncated KML or GPX file now fails the import instead of importing the part that parsed
+- :arrow_up: Update `@tak-ps/serverless-http@4` in the PMTiles task
+
+### v14.18.1 - 2026-12-20
+
+- :rocket: Add cache/freshness values for all base interfaces which can short circuit a network call - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2179
+- :rocket: Use the Browser Lock (I just learned about this!) to lock calls to sprites to avoid duplicates - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2180
+- :arrow_up: Update to additional Cap9 dependencies
+- :rocket: Add Fog support in MapLibre
+- :bug: A Data Sync opened from its stored copy is refreshed from TAK Server in the background and `Subscription.fetch()` stores what it fetched, so fields added since the copy was saved (ie: `defaultRole`) no longer stay empty - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2011
+
+### v14.18.0 - 2026-12-18
+
+- :bug: ATAK no longer warns that CloudTAK users run "an older version of the TAK platform" when their role is changed - ATAK decides this from the `takv` platform string, so CloudTAK announces `ATAK-CloudTAK`, and the `t-x-m-r` message TAK Server sends when an owner changes your role refreshes the role of the Data Sync - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2006
+- :tada: Add CoreBlobs - files & pictures associated with a CoreEvent or CoreDevice, stored on S3 - via `/api/core/entity/:entity/blob`
+- :tada: Add Files tab to the CoreEvent & CoreDevice sidebars
+- :rocket: Add `blob` retention task to remove files left behind by deleted CoreEvents & CoreDevices
+- :tada: Prompt signed in users to renew an expiring, expired or revoked TAK certificate from a modal without leaving the map
+- :tada: Add `GET /api/login/certificate` & `POST /api/login/certificate` to check & renew the TAK certificate of the current login session
+- :rocket: Move the login form into a standalone `LoginBox` component shared by the login page & the certificate renewal modal
+- :rocket: Match the login box & startup loading screen to the surface of the map loading modal & menu sidebars
+- :bug: Reconnect every open client of a user after their certificate is regenerated
+- :rocket: Show the active streaming protocol, WebRTC or HLS, as a badge on the video player
+- :rocket: Redesign the radial menu to match the sidebar theme with labeled actions, keyboard navigation & a Transform submenu (previously Geometry) that opens as an outer arc, or replaces the ring on mobile
+- :rocket: Keep the radial menu on screen when opened near the edge of the map
+- :rocket: Match the width of the multiple feature select menu to the radial menu
+- :bug: Limit the height of the multiple feature select menu & scroll additional features to prevent it running off the screen
+- :bug: Fix scrolling changing the selected radial menu action
+- :bug: Fix radial menu closing when right-clicking a new location while it is already open
+
+### v14.17.4 - 2026-12-16
+
+- :bug: Ensure applied iconset is displayed in CoreEvent sidebar
+
+### v14.17.3 - 2026-12-15
+
+- :bug: Fix overlay re-ordering failing on databases where `profile_overlays.id` is a `bigint`
+
+### v14.17.2 - 2026-12-14
+
+- :bug: Fix package-lock sync issue
+
+### v14.17.1 - 2026-12-14
+
+- :rocket: Add Preliminary support for signed OSX binaries for submission to App Store Connect
+
+### v14.17.0 - 2026-12-12
+ 
+- :rocket: Return the Profile `uuid` from the `/api/profile` & `/api/user` routes
+- :rocket: Right align the Certificate & Channels badges in the Admin User view
+- :white_check_mark: Assert the Profile `uuid` in the Profile & User API tests
+- :rocket: Allow editing layer permissions separately from a version bump - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2150
+- :tada: Add Agency provisioning to SCIM - the members of a Group named `<prefix><Agency ID>` become the members of that Agency, stored in the new `profile_agency` table. Agency Admin access is not changed. Off by default, the prefix defaults to `agency_`
+- :tada: Add TAK Server Group provisioning to SCIM - a Group named `<prefix><TAK Server Group>` is stored with its members in the new `scim_group` & `scim_group_member` tables and addressed by a stable ID, a `_READ` or `_WRITE` suffix limits it to that direction. Off by default, the prefix defaults to `tak_`
+- :tada: `UI` Add Agency & TAK Server Group provisioning to the SCIM Admin Config, a change that replaces the stored Groups has to be confirmed with a second save
+- :rocket: Replace the `channel` table with `scim_group` - every 5 minutes it mirrors the TAK Server Groups, or while TAK Server Group provisioning is enabled, sets the bitpos, type & description the TAK Server reports on the provisioned Groups of the same name
+- :rocket: Groups mirrored from the TAK Server and Groups of the Identity Provider are never mixed - enabling or disabling TAK Server Group provisioning, or changing its prefix, removes the Groups of the other and syncs immediately
+- :rocket: SCIM Group names, prefixes & the `_READ`/`_WRITE` suffix are case sensitive, matching the TAK Server - member usernames remain case insensitive
+- :rocket: Creating a SCIM Group that already exists returns the existing Group instead of a `409`, concurrent creates of the same Group return a single Group
+- :rocket: `scim::agency::prefix` & `scim::group::prefix` can no longer be saved empty
+
+### v14.16.0 - 2026-12-11
+
+> [!WARNING]
+> Usernames are case insensitive as of this release. The database migration lowercases every username and merges
+> accounts that differed only by case - this cannot be undone, back up your database before updating.
+>
+> After updating, run the one-off script in `migrations/v14.16.0/` to move user uploads in S3 to their lowercase
+> `profile/<username>/` prefix - until it has run, users whose username contained a capital letter cannot open their files.
+>
+> Users whose username contained a capital letter are given a new TAK UID (`ANDROID-CloudTAK-<username>`).
+
+- :rocket: Usernames are case insensitive - logins, the `/api/user/:username` routes & SCIM resolve any casing to a single lowercase account
+- :rocket: Profiles have a stable `uuid` and store the SCIM `externalId` of the Identity Provider that provisioned them, `externalId eq` filters match on it
+- :bug: Data Package ownership is compared case insensitively against the TAK Server submitter
+- :bug: Only run `patch-package` on install inside the CloudTAK repo - Plugins that depend on `@tak-ps/cloudtak` failed to `npm ci` with `patch-package: not found`
+- :bug: Fix CSV escaping issues when importing environment data into a layer
+- :rocket: Remove the legacy `std()` API handler and fully migrate to the strongly typed `server()` calls
+- :rocket: Return human readable network errors instead of parse errors when there is a network call failure that is displayed to the user
+
+### v14.15.1 - 2026-12-11
+
+- :tada: Each Form Response has its own shareable URL, `/forms/:form/responses/:response`, with a Copy Link button
+- :tada: Layer Environment inputs hinted with `'@widget': 'icon'` are edited with the Icon picker, including inside table rows
+
+### v14.15.0 - 2026-12-10
+
+- :tada: Installed Plugins are checked against the server on start & each time the app returns to the foreground - a Plugin the server has removed or disabled is unloaded and an updated bundle is downloaded to run on the next start
+- :tada: The Plugins settings menu shows a `Restart to update` button when a new version of a running Plugin has been downloaded, or `Update unavailable` when the new version requires a different CloudTAK version
+- :rocket: Installed Plugins are recorded in the local database with bundles stored by hash - existing installs are migrated automatically
+- :rocket: Loading installed Plugins no longer blocks app start
+- :rocket: Clearing local app data now also removes downloaded Plugin bundles
+- :rocket: Remove `api_version` from the Plugin manifest, the `plugin` table & the `/api/plugin` responses - compatibility is declared by the `cloudtak` semver range alone
+- :tada: The Forms page now has shareable URLs: `/forms`, `/forms/new`, `/forms/:form/responses` & `/forms/:form/edit`
+- :bug: Keep the main menu clear of the bottom map inset & the right safe area
+- :bug: Read the previous route from `window.history.state` for back button handling
+- :arrow_up: Update Core & Cloud dependencies
+
 ### v14.14.0 - 2026-12-09
 
 - :rocket: A CoT delivered to many connected users is parsed, converted to GeoJSON & serialized once by the stateful task instead of once per user

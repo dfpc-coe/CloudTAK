@@ -67,11 +67,12 @@
                 v-if='error'
                 :err='error'
             />
-            <TablerLoading v-else-if='loading || !chats' />
+            <TablerLoading v-if='!chats || (loading && !error)' />
             <TablerNone
-                v-else-if='!chats.length'
+                v-else-if='!chats.length && !error'
                 :create='false'
             />
+            <template v-else-if='!chats.length' />
             <template v-else>
                 <GenericSelect
                     ref='select'

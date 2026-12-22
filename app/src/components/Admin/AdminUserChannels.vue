@@ -10,7 +10,7 @@
 
         <span
             v-if='loaded'
-            class='badge bg-blue-lt'
+            class='badge bg-blue-lt ms-auto'
             v-text='`${activeCount} / ${channels.length} Active`'
         />
     </div>

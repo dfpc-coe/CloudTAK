@@ -5,17 +5,30 @@ import * as MapLibre from 'maplibre-gl';
 import satisfies from 'semver/functions/satisfies';
 import { version } from '../package.json';
 import type { PluginAPI, PluginStatic, PluginInstance, PluginIdentity } from '../plugin.ts';
-import { stdurl, getRuntimeToken } from './std.ts';
+import { server, getRuntimeToken } from './std.ts';
 import type { Plugin } from './types.ts';
-import { pluginUrl, listStoredPlugins, removeStoredPlugin } from './utils/plugin-store.ts';
+import { pluginUrl, listInstalledPlugins, storePlugin, removePlugin } from './utils/plugin-store.ts';
+import { addBackgroundStateListener } from './utils/capacitor.ts';
+
+const CHECK_TIMEOUT_MS = 30 * 1000;
 
 let host: { app: Vue.App, api: PluginAPI } | undefined;
 let enabled = false;
 
 const instances = new Map<string, PluginInstance>();
 
-/** Ids of the runtime plugins loaded in this session */
-export const loadedPlugins = Vue.reactive(new Set<string>());
+/** Runtime plugins loaded in this session, by id, as the version each was loaded at */
+export const runningPlugins = Vue.reactive(new Map<string, Plugin>());
+
+export interface PluginUpdate {
+    /** The version the server has */
+    plugin: Plugin;
+    /** Why this app cannot run it. Without one, the next start of the app runs it */
+    blocked?: string;
+}
+
+/** Running plugins the server has a different bundle of, by id */
+export const pluginUpdates = Vue.reactive(new Map<string, PluginUpdate>());
 
 export function initPluginLoader(app: Vue.App, api: PluginAPI): void {
     host = { app, api };
@@ -49,13 +62,15 @@ export async function installPlugin(id: string, plugin: PluginStatic, identity?:
     instances.set(id, instance);
 }
 
+/** Install the plugin on this device and run it - installing one is the user's consent to run it */
 export async function loadPlugin(plugin: Plugin): Promise<void> {
     if (instances.has(plugin.id)) return;
     if (!plugin.sha256) throw new Error(`${plugin.name} has no bundle`);
 
-    if (plugin.cloudtak && !satisfies(version, plugin.cloudtak, { includePrerelease: true })) {
-        throw new Error(`${plugin.name} requires CloudTAK ${plugin.cloudtak}, this is ${version}`);
-    }
+    const reason = unsupported(plugin);
+    if (reason) throw new Error(reason);
+
+    await storePlugin(plugin);
 
     const mod = await import(/* @vite-ignore */ await pluginUrl(plugin)) as { default?: PluginStatic };
     if (typeof mod.default?.install !== 'function') {
@@ -63,52 +78,127 @@ export async function loadPlugin(plugin: Plugin): Promise<void> {
     }
 
     await installPlugin(plugin.id, mod.default, plugin);
-    loadedPlugins.add(plugin.id);
+    runningPlugins.set(plugin.id, plugin);
+}
+
+function unsupported(plugin: Plugin): string | undefined {
+    if (plugin.cloudtak && !satisfies(version, plugin.cloudtak, { includePrerelease: true })) {
+        return `${plugin.name} requires CloudTAK ${plugin.cloudtak}, this is ${version}`;
+    }
+
+    return undefined;
 }
 
 export async function unloadPlugin(id: string): Promise<void> {
-    await removeStoredPlugin(id);
+    await removePlugin(id);
+
+    runningPlugins.delete(id);
+    pluginUpdates.delete(id);
 
     const instance = instances.get(id);
     if (!instance) return;
 
     instances.delete(id);
-    loadedPlugins.delete(id);
 
     await instance.disable();
 }
 
+let checking: Promise<void> | undefined;
+
 /**
- * Unload and delete stored plugins the server has removed or disabled.
- * A plugin is kept whenever the server cannot be asked
+ * Ask the server about the installed plugins: unload those it has removed
+ * or disabled and store the new bundle of those it has replaced, which the
+ * next start of the app runs. Never rejects, and a plugin is kept as it is
+ * whenever the server cannot be asked
  */
-export async function reconcilePlugins(): Promise<void> {
-    const token = await getRuntimeToken();
-    if (!token) return;
+export function checkPlugins(): Promise<void> {
+    checking ??= check()
+        .catch((err: unknown) => { console.warn('Failed to check plugins', err); })
+        .finally(() => { checking = undefined; });
 
-    for (const plugin of await listStoredPlugins()) {
+    return checking;
+}
+
+async function check(): Promise<void> {
+    const installed = await listInstalledPlugins();
+    if (!installed.length || !await getRuntimeToken()) return;
+
+    const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS);
+
+    const res = await server.GET('/api/plugin', {
+        params: {
+            query: { enabled: true, filter: '', limit: 100, page: 0, sort: 'name', order: 'asc' }
+        },
+        signal
+    });
+
+    if (res.error) throw new Error(res.error.message || 'Failed to list plugins');
+
+    const listed = new Map(res.data.items.map((plugin) => [plugin.id, plugin]));
+
+    for (const stored of installed) {
         try {
-            const res = await fetch(stdurl(`/api/plugin/${plugin.id}`), {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            const latest = listed.get(stored.id) ?? await fetchPlugin(stored.id, signal);
 
-            const gone = res.status === 404
-                || (res.ok && (await res.json() as Plugin).enabled === false);
-
-            if (gone) await unloadPlugin(plugin.id);
+            if (!latest?.enabled) await unloadPlugin(stored.id);
+            else await update(latest);
         } catch (err) {
-            console.warn(`Failed to check plugin '${plugin.name}'`, err);
+            console.warn(`Failed to check plugin '${stored.name}'`, err);
         }
     }
 }
 
-/** Load every plugin stored on the device - storing one is the user's consent to run it */
-export async function autoloadPlugins(): Promise<void> {
-    for (const plugin of await listStoredPlugins()) {
-        try {
-            await loadPlugin(plugin);
-        } catch (err) {
-            console.error(`Failed to load plugin '${plugin.name}'`, err);
+/** The server's record of a plugin, or undefined once it has none */
+async function fetchPlugin(id: string, signal: AbortSignal): Promise<Plugin | undefined> {
+    const res = await server.GET('/api/plugin/{:plugin}', {
+        params: { path: { ':plugin': id } },
+        signal
+    });
+
+    if (res.response.status === 404) return undefined;
+    if (res.error) throw new Error(res.error.message || 'Failed to get plugin');
+
+    return res.data;
+}
+
+async function update(latest: Plugin): Promise<void> {
+    if (!latest.sha256) return;
+
+    const blocked = unsupported(latest);
+
+    if (!blocked) {
+        if (instances.has(latest.id)) await storePlugin(latest);
+        else await loadPlugin(latest);
+    }
+
+    if (runningPlugins.get(latest.id)?.sha256 === latest.sha256) {
+        pluginUpdates.delete(latest.id);
+    } else if (runningPlugins.has(latest.id)) {
+        pluginUpdates.set(latest.id, { plugin: latest, blocked });
+    }
+}
+
+/**
+ * Load every installed plugin from the device, then check them against the
+ * server now and each time the app returns to the foreground. Never
+ * rejects, so that the app can start without waiting on it
+ */
+export async function startPlugins(): Promise<void> {
+    try {
+        for (const plugin of await listInstalledPlugins()) {
+            try {
+                await loadPlugin(plugin);
+            } catch (err) {
+                console.error(`Failed to load plugin '${plugin.name}'`, err);
+            }
         }
+
+        await checkPlugins();
+
+        await addBackgroundStateListener((isBackgrounded) => {
+            if (!isBackgrounded) void checkPlugins();
+        });
+    } catch (err) {
+        console.error('Failed to start plugins', err);
     }
 }

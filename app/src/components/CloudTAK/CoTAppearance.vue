@@ -293,7 +293,7 @@ async function persist(properties: Feature['properties']): Promise<void> {
 }
 
 async function back(): Promise<void> {
-    const previous = router.options.history.state.back;
+    const previous = window.history.state?.back;
 
     if (previous && String(previous).startsWith('/cot/')) {
         router.back();

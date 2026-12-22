@@ -17,6 +17,8 @@ test('GET: api/profile', async () => {
             },
         }, true);
 
+        assert.match(res.body.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        delete res.body.uuid;
         assert.ok(res.body.last_login);
         delete res.body.last_login;
         assert.ok(res.body.created);
@@ -80,6 +82,8 @@ test('PATCH: api/profile', async () => {
             },
         }, true);
 
+        assert.match(res.body.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        delete res.body.uuid;
         assert.ok(res.body.last_login);
         delete res.body.last_login;
         assert.ok(res.body.created);
@@ -221,6 +225,8 @@ test('GET: api/profile - New User / New Defaults', async () => {
             },
         }, true);
 
+        assert.match(res.body.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        delete res.body.uuid;
         assert.ok(res.body.last_login);
         delete res.body.last_login;
         assert.ok(res.body.created);

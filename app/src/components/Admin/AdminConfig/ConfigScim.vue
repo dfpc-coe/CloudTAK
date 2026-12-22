@@ -6,6 +6,14 @@
         @save='save'
         @cancel='fetch'
     >
+        <div
+            v-if='confirm'
+            class='alert alert-warning'
+            role='alert'
+        >
+            {{ confirm }} Save again to confirm.
+        </div>
+
         <ConfigGroup>
             <ConfigRow
                 :icon='IconUserCog'
@@ -56,6 +64,56 @@
                 </template>
             </ConfigField>
         </ConfigGroup>
+
+        <ConfigGroup
+            label='Agency Provisioning'
+            :dimmed='!config["scim::enabled"]'
+        >
+            <ConfigRow
+                :icon='IconBuilding'
+                title='Enable Agency Provisioning via SCIM Groups'
+                description='A SCIM Group named with the prefix followed by an Agency ID makes its members the members of that Agency. It does not make them Agency Admins. Groups that do not match are accepted but not stored.'
+            >
+                <TablerToggle
+                    v-model='config["scim::agency::enabled"]'
+                    :disabled='!edit'
+                />
+            </ConfigRow>
+            <ConfigField
+                v-if='config["scim::agency::enabled"]'
+                v-model='config["scim::agency::prefix"]'
+                :edit='edit'
+                :icon='IconTag'
+                title='Agency Group Prefix'
+                :description='`Example Group name: ${exampleGroup}`'
+                mono
+            />
+        </ConfigGroup>
+
+        <ConfigGroup
+            label='TAK Server Group Provisioning'
+            :dimmed='!config["scim::enabled"]'
+        >
+            <ConfigRow
+                :icon='IconUsersGroup'
+                title='Store TAK Server Groups from SCIM Groups'
+                description='A SCIM Group named with the prefix followed by a TAK Server Group name is stored along with its members. A _READ or _WRITE suffix limits the Group to that direction. Groups that do not match are accepted but not stored.'
+            >
+                <TablerToggle
+                    v-model='config["scim::group::enabled"]'
+                    :disabled='!edit'
+                />
+            </ConfigRow>
+            <ConfigField
+                v-if='config["scim::group::enabled"]'
+                v-model='config["scim::group::prefix"]'
+                :edit='edit'
+                :icon='IconTag'
+                title='TAK Server Group Prefix'
+                :description='`Example Group name: ${config["scim::group::prefix"]}Blue Team_READ`'
+                mono
+            />
+        </ConfigGroup>
     </ConfigPage>
 </template>
 
@@ -72,6 +130,9 @@ import {
     IconLink,
     IconKey,
     IconRefresh,
+    IconBuilding,
+    IconTag,
+    IconUsersGroup,
 } from '@tabler/icons-vue';
 import ConfigPage from './util/ConfigPage.vue';
 import ConfigGroup from './util/ConfigGroup.vue';
@@ -81,18 +142,31 @@ import ConfigField from './util/ConfigField.vue';
 interface ScimConfig {
     'scim::enabled': boolean;
     'scim::token': string;
+    'scim::agency::enabled': boolean;
+    'scim::agency::prefix': string;
+    'scim::group::enabled': boolean;
+    'scim::group::prefix': string;
 }
 
 const loading = ref<boolean>(false);
 const edit = ref<boolean>(false);
 const err = ref<Error | null>(null);
+const confirm = ref<string>('');
+const provisioned = ref<boolean>(false);
+const prefix = ref<string>('');
 
 const config = ref<ScimConfig>({
     'scim::enabled': false,
     'scim::token': '',
+    'scim::agency::enabled': false,
+    'scim::agency::prefix': '',
+    'scim::group::enabled': false,
+    'scim::group::prefix': '',
 });
 
 const scimUrl = computed(() => String(stdurl('/api/scim/v2')));
+const provisioning = computed(() => config.value['scim::enabled'] && config.value['scim::group::enabled']);
+const exampleGroup = computed(() => `${config.value['scim::agency::prefix']}12`);
 
 onMounted(() => {
     void fetch();
@@ -107,6 +181,7 @@ function generate(): void {
 async function fetch(): Promise<void> {
     loading.value = true;
     err.value = null;
+    confirm.value = '';
     try {
         const { data, error } = await server.GET('/api/config', {
             params: {
@@ -119,11 +194,31 @@ async function fetch(): Promise<void> {
         config.value = {
             'scim::enabled': data['scim::enabled'] ?? false,
             'scim::token': data['scim::token'] ?? '',
+            'scim::agency::enabled': data['scim::agency::enabled'] ?? false,
+            'scim::agency::prefix': data['scim::agency::prefix'] ?? '',
+            'scim::group::enabled': data['scim::group::enabled'] ?? false,
+            'scim::group::prefix': data['scim::group::prefix'] ?? '',
         };
+        provisioned.value = provisioning.value;
+        prefix.value = config.value['scim::group::prefix'];
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));
     }
     loading.value = false;
+}
+
+function groupWarning(): string {
+    if (provisioning.value !== provisioned.value) {
+        return provisioning.value
+            ? 'Enabling TAK Server Group provisioning removes the Groups synced from the TAK Server until the Identity Provider provisions them.'
+            : 'Disabling TAK Server Group provisioning removes every Group and membership the Identity Provider provisioned and replaces them with the Groups of the TAK Server.';
+    }
+
+    if (provisioning.value && config.value['scim::group::prefix'] !== prefix.value) {
+        return 'Changing the TAK Server Group Prefix removes every Group and membership the Identity Provider provisioned under the previous prefix.';
+    }
+
+    return '';
 }
 
 async function save(): Promise<void> {
@@ -132,14 +227,37 @@ async function save(): Promise<void> {
         return;
     }
 
+    if (config.value['scim::enabled'] && config.value['scim::agency::enabled'] && !config.value['scim::agency::prefix']) {
+        err.value = new Error('An Agency Group Prefix is required when Agency provisioning is enabled');
+        return;
+    }
+
+    if (config.value['scim::enabled'] && config.value['scim::group::enabled'] && !config.value['scim::group::prefix']) {
+        err.value = new Error('A TAK Server Group Prefix is required when TAK Server Group provisioning is enabled');
+        return;
+    }
+
+    const warning = groupWarning();
+
+    if (warning && !confirm.value) {
+        err.value = null;
+        confirm.value = warning;
+        return;
+    }
+
     loading.value = true;
     err.value = null;
     try {
-        const { error } = await server.PUT('/api/config', {
-            body: config.value
-        });
+        const body: Partial<ScimConfig> = { ...config.value };
+        if (!body['scim::agency::prefix']) delete body['scim::agency::prefix'];
+        if (!body['scim::group::prefix']) delete body['scim::group::prefix'];
+
+        const { error } = await server.PUT('/api/config', { body });
         if (error) throw new Error(error.message);
         edit.value = false;
+        confirm.value = '';
+        provisioned.value = provisioning.value;
+        prefix.value = config.value['scim::group::prefix'];
     } catch (error) {
         err.value = error instanceof Error ? error : new Error(String(error));
         console.error('Failed to save SCIM config:', error);

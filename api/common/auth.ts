@@ -5,6 +5,7 @@ import Config from './config.js';
 import { InferSelectModel } from 'drizzle-orm';
 import type { Profile, Connection, ConnectionToken, Layer } from './schema.js';
 import { authenticatedProfile, type AuthenticatedProfile } from './control/profile.js';
+import { canonicalUsername } from './models/Profile.js';
 
 export type AnyRequest = Pick<Request, 'headers' | 'header' | 'socket'> & { query?: unknown };
 
@@ -471,7 +472,7 @@ export default class Auth {
 
         const imp = await config.models.Profile.from(impersonate);
 
-        const resolved = new AuthUser(accessFor(imp), impersonate, adminUser.token);
+        const resolved = new AuthUser(accessFor(imp), imp.username, adminUser.token);
         resolved.impersonate = adminUser.email;
         return resolved;
     }
@@ -609,6 +610,8 @@ export async function tokenParser(
         let access = castUserAccessEnum(decoded.access);
         if (!access) throw new Err(400, null, 'Invalid User Access Value');
 
+        const email = canonicalUsername(decoded.email);
+
         const session = typeof decoded.s === 'string' ? decoded.s : undefined;
 
         // Tokens without an `s` claim are server minted and have no session to check
@@ -620,14 +623,14 @@ export async function tokenParser(
                 throw new Err(401, err instanceof Error && err.name === 'PublicError' ? err : new Error(String(err)), 'Session does not exist');
             }
 
-            if (profileSession.username !== decoded.email) throw new Err(401, null, 'Session does not exist');
+            if (profileSession.username !== email) throw new Err(401, null, 'Session does not exist');
 
             // Session tokens live long enough that the profile, not the claim, decides access
-            const profile = await config.models.Profile.from(decoded.email);
+            const profile = await config.models.Profile.from(email);
             if (profile.disabled) throw new Err(401, null, 'User is disabled');
             access = accessFor(profile);
         }
 
-        return new AuthUser(access, decoded.email, token, session);
+        return new AuthUser(access, email, token, session);
     }
 }

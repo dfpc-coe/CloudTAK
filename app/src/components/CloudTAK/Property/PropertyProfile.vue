@@ -113,7 +113,6 @@
 
 <script setup lang='ts'>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { Preferences } from '@capacitor/preferences';
 import type { PropType } from 'vue';
 import type { LineString } from 'geojson';
 import { length } from '@turf/length';
@@ -122,7 +121,7 @@ import Chart from 'chart.js/auto';
 import { IconChartLine, IconArrowUp, IconArrowDown } from '@tabler/icons-vue';
 import { TablerBadge, TablerInlineAlert, TablerLoading, TablerRefreshButton } from '@tak-ps/vue-tabler';
 import SlideDownHeader from '../util/SlideDownHeader.vue';
-import { server, std, stdurl } from '../../../std.ts';
+import { getRuntimeToken, getTiles } from '../../../std.ts';
 
 type ElevationSample = {
     distance: number;
@@ -159,7 +158,7 @@ const error = ref<Error | null>(null);
 const profile = ref<ElevationProfile | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const shellRef = ref<HTMLDivElement | null>(null);
-const tilesURL = ref<string | null>(null);
+let tiles: Awaited<ReturnType<typeof getTiles>> | undefined;
 const loadedSignature = ref<string | null>(null);
 
 let chart: Chart<'line'> | null = null;
@@ -224,17 +223,6 @@ onBeforeUnmount(() => {
     destroyChart();
 });
 
-async function getTilesURL(): Promise<string> {
-    if (tilesURL.value) return tilesURL.value;
-
-    const { data, error: configError } = await server.GET('/api/config/tiles');
-    if (configError) throw new Error(configError.message || 'Failed to load tile configuration');
-    if (!data?.url) throw new Error('Tile configuration did not include a PMTiles URL');
-
-    tilesURL.value = data.url;
-    return tilesURL.value;
-}
-
 async function loadProfile(): Promise<void> {
     const signature = `${props.terrainBasemapId}:${geometryKey.value}`;
     if (loadedSignature.value === signature && profile.value) {
@@ -247,18 +235,21 @@ async function loadProfile(): Promise<void> {
     error.value = null;
 
     try {
-        const baseURL = await getTilesURL();
-        const url = stdurl(new URL(baseURL + `/tiles/basemap/${props.terrainBasemapId}/elevation`));
-        const { value: token } = await Preferences.get({ key: 'token' });
-        if (token) url.searchParams.set('token', token);
+        tiles ??= await getTiles();
 
-        profile.value = await std(url, {
-            method: 'POST',
+        const res = await tiles.POST('/tiles/basemap/{:basemapid}/elevation', {
+            params: {
+                path: { ':basemapid': props.terrainBasemapId },
+                query: { token: await getRuntimeToken() }
+            },
             body: {
                 geometry: props.geometry,
                 samples: 100,
             }
-        }) as ElevationProfile;
+        });
+        if (res.error) throw new Error(res.error.message);
+
+        profile.value = res.data;
 
         loadedSignature.value = signature;
         loading.value = false;

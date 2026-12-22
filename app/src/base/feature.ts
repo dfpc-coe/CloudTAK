@@ -7,8 +7,7 @@
  * alongside cot.ts or atlas-database.ts to ensure re-rendering happens.
  */
 
-import type { Observable } from 'dexie';
-import { db, type DBFeature, liveQuery } from '../database.ts';
+import { db, type DBFeature } from '../database.ts';
 import type { paths } from '@cloudtak/api-types';
 import { server, downloadUrl } from '../std.ts';
 import BaseInterface from './interface.ts';
@@ -50,18 +49,6 @@ export default class FeatureManager extends BaseInterface {
         return await db.feature.filter(isLive).count();
     }
 
-    static liveCount(): Observable<number> {
-        return liveQuery(async () => {
-            return await db.feature.filter(isLive).count();
-        });
-    }
-
-    static liveList(): Observable<DBFeature[]> {
-        return liveQuery(async () => {
-            return await db.feature.filter(isLive).toArray();
-        });
-    }
-
     static async list(opts: Feature_ListOptions = {}): Promise<DBFeature[]> {
         let collection = db.feature.filter(isLive);
 
@@ -80,18 +67,8 @@ export default class FeatureManager extends BaseInterface {
         return await collection.toArray();
     }
 
-    static async from(
-        id: string,
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        opts?: Feature_FromOptions
-    ): Promise<DBFeature | undefined> {
+    static async from(id: string): Promise<DBFeature | undefined> {
         return await db.feature.get(id);
-    }
-
-    static liveFrom(id: string): Observable<DBFeature | undefined> {
-        return liveQuery(async () => {
-            return await db.feature.get(id);
-        });
     }
 
     /**

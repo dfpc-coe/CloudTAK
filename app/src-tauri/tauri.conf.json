@@ -7,7 +7,8 @@
         "beforeDevCommand": "npm run serve",
         "devUrl": "http://localhost:8080",
         "beforeBuildCommand": "npm run build",
-        "frontendDist": "../dist"
+        "frontendDist": "../dist",
+        "features": ["devtools"]
     },
     "app": {
         "windows": [],
@@ -34,7 +35,8 @@
             }
         },
         "macOS": {
-            "infoPlist": "Info.plist"
+            "infoPlist": "Info.plist",
+            "entitlements": "Entitlements.developer-id.plist"
         }
     }
 }

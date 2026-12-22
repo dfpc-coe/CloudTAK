@@ -224,6 +224,7 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         if (!encoded) {
             encoded = CoTParser.to_geojson(cot, {
                 normalize2525: true,
+                extensions: true,
             }).then(feat => new EncodedCoT(feat));
 
             this.encoded.set(cot, encoded);

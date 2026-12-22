@@ -1,5 +1,4 @@
-import type { Observable } from 'dexie';
-import { db, type DBProfileFile, liveQuery } from '../database.ts';
+import { db, type DBProfileFile } from '../database.ts';
 import BaseInterface from './interface.ts';
 import type { BaseInterface_ListOptions } from './interface.ts';
 import type { ProfileFile } from '../types.ts';
@@ -19,12 +18,6 @@ export default class ProfileFileManager extends BaseInterface {
         return await db.profile_file.count();
     }
 
-    static liveCount(): Observable<number> {
-        return liveQuery(async () => {
-            return await db.profile_file.count();
-        });
-    }
-
     static async list(opts: ProfileFile_ListOptions = {}): Promise<DBProfileFile[]> {
         let collection = db.profile_file.orderBy('name');
         const filter = opts.filter?.trim().toLowerCase();
@@ -36,20 +29,8 @@ export default class ProfileFileManager extends BaseInterface {
         return await collection.toArray();
     }
 
-    static liveList(opts: ProfileFile_ListOptions = {}): Observable<DBProfileFile[]> {
-        return liveQuery(async () => {
-            return await this.list(opts);
-        });
-    }
-
     static async from(id: string): Promise<DBProfileFile | undefined> {
         return await db.profile_file.get(id);
-    }
-
-    static liveFrom(id: string): Observable<DBProfileFile | undefined> {
-        return liveQuery(async () => {
-            return await db.profile_file.get(id);
-        });
     }
 
     static async generate(file: DBProfileFile): Promise<DBProfileFile> {

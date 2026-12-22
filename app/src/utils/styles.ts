@@ -18,6 +18,44 @@ const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     ],
 ]
 
+export const HORIZON_PITCH = 30;
+export const HORIZON_DISTANCE = 2;
+export const TERRAIN_EXAGGERATION = 1.5;
+export const GROUND_MARKER_IMAGE = 'elevated-ground';
+
+function horizonFilter(distance: number): mapgl.ExpressionSpecification {
+    return ['any',
+        ['<=', ['pitch'], HORIZON_PITCH],
+        ['<=', ['distance-from-camera'], distance]
+    ];
+}
+
+/**
+ * Symbols carrying an `elevation` (CoT HAE in meters) are rendered by a clone of the
+ * layer anchored at absolute height while terrain is on; everything else snaps to the ground.
+ */
+function withElevation(layer: SymbolLayerSpecification): Array<SymbolLayerSpecification> {
+    const ground: SymbolLayerSpecification = structuredClone(layer);
+    (ground.filter as Array<unknown>).push(['!', ['has', 'elevation']]);
+
+    const elevated: SymbolLayerSpecification = structuredClone(layer);
+    elevated.id = `${layer.id}-elevated`;
+    (elevated.filter as Array<unknown>).push(['has', 'elevation']);
+    elevated.layout = {
+        ...elevated.layout,
+        'symbol-height-offset': [
+            'case',
+            ['boolean', ['global-state', '3d'], false],
+            // MapLibre scales terrain by its exaggeration but not an absolute height offset
+            ['*', ['number', ['get', 'elevation'], 0], ['number', ['global-state', 'terrainExaggeration'], 1]],
+            0
+        ],
+        'symbol-height-anchor': 'absolute'
+    };
+
+    return [ground, elevated];
+}
+
 export default function styles(id: string, opts: {
     sourceLayer?: string;
     group?: boolean;
@@ -27,8 +65,13 @@ export default function styles(id: string, opts: {
     };
     icons?: boolean;
     rotateIcons?: boolean;
+    // Relative camera distance beyond which symbols are hidden on a pitched map, false to always show
+    horizon?: number | false;
 } = {}): Array<LayerSpecification> {
     const styles: Array<LayerSpecification> = [];
+
+    const horizon = opts.horizon ?? HORIZON_DISTANCE;
+    const HorizonFilter: Array<mapgl.ExpressionSpecification> = horizon === false ? [] : [horizonFilter(horizon)];
 
     // Sensor cones sit beneath everything else so markers & labels stay legible
     const sensor: FillLayerSpecification = {
@@ -205,6 +248,40 @@ export default function styles(id: string, opts: {
     styles.push(circle);
 
     if (opts.icons) {
+        // Marks where an elevated symbol sits on the ground, only shown while 3D is on.
+        // A symbol layer so it can take the same horizon filter as the icon above it.
+        const elevatedGround: SymbolLayerSpecification = {
+            id: `${id}-elevated-ground`,
+            type: 'symbol',
+            source: id,
+            filter: [
+                'all',
+                ['==', ['geometry-type'], 'Point'],
+                ['has', 'icon'],
+                ['has', 'elevation'],
+                ...MinMaxFilter,
+                ...HorizonFilter
+            ],
+            layout: {
+                'icon-image': GROUND_MARKER_IMAGE,
+                'icon-pitch-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true
+            },
+            paint: {
+                'icon-opacity': [
+                    'case',
+                    ['boolean', ['global-state', '3d'], false],
+                    ['number', ['get', 'marker-opacity'], 1],
+                    0
+                ]
+            }
+        }
+        if (opts.sourceLayer) {
+            elevatedGround['source-layer'] = opts.sourceLayer;
+        }
+        styles.push(elevatedGround);
+
         const icon: SymbolLayerSpecification = {
             id: `${id}-icon`,
             type: 'symbol',
@@ -213,7 +290,8 @@ export default function styles(id: string, opts: {
                 'all',
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'icon'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ],
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1],
@@ -247,7 +325,7 @@ export default function styles(id: string, opts: {
             icon['source-layer'] = opts.sourceLayer;
         }
 
-        styles.push(icon);
+        styles.push(...withElevation(icon));
     }
 
     if (opts.course) {
@@ -260,12 +338,14 @@ export default function styles(id: string, opts: {
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'course'],
                 ['has', 'group'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ] : [
                 'all',
                 ['==', ["geometry-type"], 'Point'],
                 ['has', 'course'],
-                ...MinMaxFilter
+                ...MinMaxFilter,
+                ...HorizonFilter
             ],
             paint: {
                 'icon-opacity': ["number", ["get", "marker-opacity"], 1]
@@ -306,7 +386,7 @@ export default function styles(id: string, opts: {
             course['source-layer'] = opts.sourceLayer;
         }
 
-        styles.push(course);
+        styles.push(...withElevation(course));
     }
 
     if (opts.group) {
@@ -360,7 +440,8 @@ export default function styles(id: string, opts: {
             filter:
                 [ 'all',
                     ['==', ["geometry-type"], 'Point'],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ],
             minzoom: MIN_LABEL_ZOOM,
             paint: {
@@ -391,7 +472,7 @@ export default function styles(id: string, opts: {
             labels['source-layer'] = opts.sourceLayer;
         }
 
-        styles.push(labels);
+        styles.push(...withElevation(labels));
 
         const labelsLine: SymbolLayerSpecification = {
             id: `${id}-text-line`,
@@ -400,12 +481,14 @@ export default function styles(id: string, opts: {
             filter: [ 'any',
                 ['all',
                     ['==', ["geometry-type"], 'LineString'],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ],
                 ['all',
                     ['==', ["geometry-type"], 'Polygon'],
                     ['==', ['get', 'fill-opacity'], 0],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
                 ]
             ],
             minzoom: MIN_LABEL_ZOOM,
@@ -447,7 +530,8 @@ export default function styles(id: string, opts: {
                 'all',
                     ['==', ["geometry-type"], 'Polygon'],
                     ['!=', ['get', 'fill-opacity'], 0],
-                    ...MinMaxFilter
+                    ...MinMaxFilter,
+                    ...HorizonFilter
             ],
             minzoom: MIN_LABEL_ZOOM,
             paint: {
