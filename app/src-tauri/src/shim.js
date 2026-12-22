@@ -8,6 +8,12 @@
 
     const invoke = (command, args) => window.__TAURI_INTERNALS__.invoke(command, args);
 
+    // The login the system browser returned to the app with by its URL scheme;
+    // a 'cloudtak:sso' event on window announces each one
+    Object.defineProperty(window, '__cloudtakSSO', {
+        value: { take: () => invoke('sso_take') }
+    });
+
     const held = new Set();
 
     class WakeLockSentinel extends EventTarget {
