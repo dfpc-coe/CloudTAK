@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+### v14.20.0 - 2026-12-22
+
 - :tada: Sign in with an OIDC Identity Provider (SSO) - the Authorization Code flow is implemented behind the existing `oidc::*` settings, where the `Sign in with SSO` button previously returned a 404 - https://github.com/dfpc-coe/CloudTAK/issues/661
 - :tada: An SSO login enrolls the user's TAK certificate with their Identity Provider access token, so SSO users need no TAK Server password - the TAK Server must be configured to trust the Identity Provider
 - :tada: SSO in the mobile app through the system browser, returning to the app by the `io.cloudtak.app://` URL scheme - requires the v14.20.0 native build, older builds continue to offer password login only
