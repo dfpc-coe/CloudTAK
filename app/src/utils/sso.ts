@@ -2,17 +2,17 @@
  * SSO login. The session never travels in a URL: the Identity Provider login
  * returns a one-time code, and only the verifier kept on the device that began
  * the login can exchange it. The web app is returned to on its login page; the
- * Capacitor app, a different origin from the server, signs in through the
- * system browser and is returned to by its URL scheme.
+ * Capacitor and desktop apps, a different origin from the server, sign in
+ * through the system browser and are returned to by their URL scheme.
  */
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Preferences } from '@capacitor/preferences';
 import { server, stdurl } from '../std.ts';
 import type { Login_CreateRes } from '../types.ts';
-import { isNativePlatform } from './capacitor.ts';
+import { isNativePlatform, isTauriPlatform } from './capacitor.ts';
 
-/** The scheme matches the Android `custom_url_scheme` string and the iOS CFBundleURLSchemes */
+/** The scheme matches the Android `custom_url_scheme` string, the iOS CFBundleURLSchemes and the desktop deep-link schemes */
 const APP_CALLBACK = 'io.cloudtak.app://login?';
 
 /** First native build that registers the URL scheme - web bundles also reach older builds over the air */
@@ -23,6 +23,15 @@ const PENDING_KEY = 'ssoPending';
 export type SSOCallback = { code: string } | { error: string };
 
 type Pending = { verifier: string; redirect?: string };
+
+/** Set by the desktop shell: resolves the callback URL the app was last opened with, once */
+type DesktopSSO = { take: () => Promise<string | null> };
+
+const DESKTOP_EVENT = 'cloudtak:sso';
+
+function desktopSSO(): DesktopSSO | undefined {
+    return (globalThis as { __cloudtakSSO?: DesktopSSO }).__cloudtakSSO;
+}
 
 export function versionAtLeast(version: string, minimum: string): boolean {
     const a = version.split('.').map((part) => parseInt(part) || 0);
@@ -36,6 +45,7 @@ export function versionAtLeast(version: string, minimum: string): boolean {
 }
 
 export async function supportsNativeSSO(): Promise<boolean> {
+    if (desktopSSO()) return true;
     if (!isNativePlatform()) return false;
 
     try {
@@ -84,6 +94,8 @@ export async function startSSO(redirect?: string): Promise<void> {
         url.searchParams.set('app', 'true');
         await Browser.open({ url: url.toString() });
     } else {
+        // The desktop shell sends a navigation off the app to the system browser
+        if (isTauriPlatform()) url.searchParams.set('app', 'true');
         window.location.assign(url);
     }
 }
@@ -104,15 +116,35 @@ export async function completeSSO(code: string): Promise<{ login: Login_CreateRe
     return { login: res.data, redirect };
 }
 
+export function appCallback(url: string): SSOCallback | null {
+    if (!url.startsWith(APP_CALLBACK)) return null;
+
+    return ssoCallback(Object.fromEntries(new URLSearchParams(url.slice(APP_CALLBACK.length))));
+}
+
 /**
- * Capacitor holds a URL that launched the app until a listener is added, so
- * this also receives the login that Android recreated the app to deliver
+ * Capacitor and the desktop shell hold a URL that launched the app until it is
+ * listened for, so this also receives the login that the app was started to deliver
  */
 export async function onAppSSOCallback(handler: (callback: SSOCallback) => void): Promise<() => void> {
-    const listener = await App.addListener('appUrlOpen', ({ url }) => {
-        if (!url.startsWith(APP_CALLBACK)) return;
+    const desktop = desktopSSO();
 
-        const callback = ssoCallback(Object.fromEntries(new URLSearchParams(url.slice(APP_CALLBACK.length))));
+    if (desktop) {
+        const take = (): void => {
+            void desktop.take().then((url) => {
+                const callback = url ? appCallback(url) : null;
+                if (callback) handler(callback);
+            }).catch((err) => console.error('Failed to read the SSO login', err));
+        };
+
+        window.addEventListener(DESKTOP_EVENT, take);
+        take();
+
+        return () => { window.removeEventListener(DESKTOP_EVENT, take); };
+    }
+
+    const listener = await App.addListener('appUrlOpen', ({ url }) => {
+        const callback = appCallback(url);
         if (!callback) return;
 
         // Android Custom Tabs cannot be closed programmatically

@@ -23,16 +23,13 @@ pub struct Parser {
     heading: Option<f64>,
 }
 
-fn checksum_ok(line: &str) -> Option<&str> {
-    let (body, sum) = line.strip_prefix('$')?.split_once('*')?;
+// The body of a line that is an NMEA sentence with a valid checksum
+pub fn sentence(line: &str) -> Option<&str> {
+    let (body, sum) = line.trim().strip_prefix('$')?.split_once('*')?;
     let expected = u8::from_str_radix(sum.get(..2)?, 16).ok()?;
     let actual = body.bytes().fold(0u8, |acc, byte| acc ^ byte);
 
     (expected == actual).then_some(body)
-}
-
-pub fn is_sentence(line: &str) -> bool {
-    checksum_ok(line.trim()).is_some()
 }
 
 fn coordinate(value: &str, hemisphere: &str) -> Option<f64> {
@@ -52,8 +49,7 @@ fn number(value: &str) -> Option<f64> {
 }
 
 impl Parser {
-    pub fn feed(&mut self, line: &str) -> Option<Fix> {
-        let body = checksum_ok(line.trim())?;
+    pub fn feed(&mut self, body: &str) -> Option<Fix> {
         let fields: Vec<&str> = body.split(',').collect();
 
         let (latitude, longitude) = match fields.first()?.get(2..)? {
@@ -98,9 +94,13 @@ mod tests {
     const GGA: &str = "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47";
     const RMC: &str = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A";
 
+    fn feed(parser: &mut Parser, line: &str) -> Option<Fix> {
+        parser.feed(sentence(line)?)
+    }
+
     #[test]
     fn parses_gga() {
-        let fix = Parser::default().feed(GGA).unwrap();
+        let fix = feed(&mut Parser::default(), GGA).unwrap();
 
         assert!((fix.latitude - 48.1173).abs() < 1e-4);
         assert!((fix.longitude - 11.516_666).abs() < 1e-4);
@@ -112,8 +112,8 @@ mod tests {
     #[test]
     fn rmc_keeps_gga_fields() {
         let mut parser = Parser::default();
-        parser.feed(GGA).unwrap();
-        let fix = parser.feed(&format!("{RMC}\r\n")).unwrap();
+        feed(&mut parser, GGA).unwrap();
+        let fix = feed(&mut parser, &format!("{RMC}\r\n")).unwrap();
 
         assert_eq!(fix.altitude, Some(545.4));
         assert_eq!(fix.heading, Some(84.4));
@@ -122,9 +122,11 @@ mod tests {
 
     #[test]
     fn southern_and_western_hemispheres_are_negative() {
-        let fix = Parser::default()
-            .feed("$GNRMC,001031.00,A,4404.13993,S,12118.86023,W,0.146,,100117,,,A*66")
-            .unwrap();
+        let fix = feed(
+            &mut Parser::default(),
+            "$GNRMC,001031.00,A,4404.13993,S,12118.86023,W,0.146,,100117,,,A*66",
+        )
+        .unwrap();
 
         assert!(fix.latitude < -44.0 && fix.longitude < -121.0);
         assert_eq!(fix.heading, None);
@@ -134,10 +136,10 @@ mod tests {
     fn rejects_bad_checksum_and_void_fixes() {
         let mut parser = Parser::default();
 
-        assert!(parser.feed(&GGA.replace("*47", "*48")).is_none());
-        assert!(parser.feed("$GPRMC,123519,V,,,,,,,230394,,*33").is_none());
-        assert!(parser.feed("$GPGGA,123519,,,,,0,00,,,M,,M,,*6B").is_none());
-        assert!(parser.feed("garbage").is_none());
-        assert!(!is_sentence("$GPGGA,123519*00"));
+        assert!(feed(&mut parser, &GGA.replace("*47", "*48")).is_none());
+        assert!(feed(&mut parser, "$GPRMC,123519,V,,,,,,,230394,,*33").is_none());
+        assert!(feed(&mut parser, "$GPGGA,123519,,,,,0,00,,,M,,M,,*6B").is_none());
+        assert!(feed(&mut parser, "garbage").is_none());
+        assert!(sentence("$GPGGA,123519*00").is_none());
     }
 }
