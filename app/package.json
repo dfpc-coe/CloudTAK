@@ -1,7 +1,7 @@
 {
     "name": "@tak-ps/cloudtak",
     "type": "module",
-    "version": "14.20.3",
+    "version": "14.20.4",
     "types": "dist/types/plugin.d.ts",
     "files": [
         "dist/types"
