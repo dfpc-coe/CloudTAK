@@ -17,7 +17,7 @@ import ProfileOverlayControl from '../../common/control/profile-overlay.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
 import { apiChannels, ensureWriteChannelNames } from '../../common/control/tak-channels.js';
 import type { Channel } from '../../common/control/tak-channels.js';
-import { ChannelAccess } from '../../common/enums.js';
+import { ChannelDirection } from '../../common/enums.js';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import { Content } from '@tak-ps/node-tak/lib/api/files';
 import { Package } from '@tak-ps/node-tak/lib/api/package';
@@ -32,7 +32,7 @@ import { canonicalUsername } from '../../common/models/Profile.js';
 /** Names of the active channels a list of channels can send to */
 function activeChannelNames(channels: Channel[]): Set<string> {
     return new Set(channels
-        .filter(channel => channel.active && channel.access !== ChannelAccess.READ)
+        .filter(channel => channel.active && channel.direction !== ChannelDirection.OUT)
         .map(channel => channel.name));
 }
 

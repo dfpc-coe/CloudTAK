@@ -7,7 +7,7 @@ import type { InferSelectModel } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import type Config from '../../../common/config.js';
 import { Profile, ScimGroup } from '../../../common/schema.js';
-import { ScimGroupDirection } from '../../../common/enums.js';
+import { ChannelDirection } from '../../../common/enums.js';
 import UserControl from './user.js';
 import { stringify } from '../../../common/stringify.js';
 
@@ -128,7 +128,7 @@ export type ScimGroupSettings = {
 
 export type ScimTakGroup = {
     name: string;
-    direction: ScimGroupDirection;
+    direction: ChannelDirection;
 };
 
 export type ScimGroupRef = {
@@ -538,14 +538,14 @@ export default class ScimControl {
         if (!settings || !displayName.startsWith(settings.prefix)) return undefined;
 
         let name = displayName.slice(settings.prefix.length);
-        let direction = ScimGroupDirection.BOTH;
+        let direction = ChannelDirection.BOTH;
 
         if (name.endsWith('_READ')) {
             name = name.slice(0, -'_READ'.length);
-            direction = ScimGroupDirection.OUT;
+            direction = ChannelDirection.OUT;
         } else if (name.endsWith('_WRITE')) {
             name = name.slice(0, -'_WRITE'.length);
-            direction = ScimGroupDirection.IN;
+            direction = ChannelDirection.IN;
         }
 
         name = name.trim();

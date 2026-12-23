@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { toChannels, readable, writable, readableNames, writableNames, ensureWriteChannelNames } from '../common/control/tak-channels.js';
-import { ChannelAccess } from '../common/enums.js';
+import { ChannelDirection } from '../common/enums.js';
 
 const channels = toChannels([
     { bitpos: 1, name: 'Channel 1', direction: 'IN', active: true },
@@ -15,10 +15,10 @@ const channels = toChannels([
 
 test('toChannels - one Channel per bitpos with its access', () => {
     assert.deepEqual(channels, [
-        { bitpos: 1, name: 'Channel 1', active: true, access: ChannelAccess.BOTH },
-        { bitpos: 2, name: 'Channel 2', active: true, access: ChannelAccess.READ },
-        { bitpos: 3, name: 'Channel 3', active: true, access: ChannelAccess.WRITE },
-        { bitpos: 4, name: 'Channel 4', active: false, access: ChannelAccess.BOTH },
+        { bitpos: 1, name: 'Channel 1', active: true, direction: ChannelDirection.BOTH },
+        { bitpos: 2, name: 'Channel 2', active: true, direction: ChannelDirection.OUT },
+        { bitpos: 3, name: 'Channel 3', active: true, direction: ChannelDirection.IN },
+        { bitpos: 4, name: 'Channel 4', active: false, direction: ChannelDirection.BOTH },
     ]);
 });
 

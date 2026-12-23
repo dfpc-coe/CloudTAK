@@ -2,7 +2,7 @@ import { Type } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import Schema from '@openaddresses/batch-schema';
 import { ConnStatusSchema, PoolSummarySchema } from '../../common/hub/index.js';
-import { ChannelAccess } from '../../common/enums.js';
+import { ChannelDirection } from '../../common/enums.js';
 import type ConfigStateful from '../config.js';
 
 export default async function router(schema: Schema, config: ConfigStateful) {
@@ -80,7 +80,7 @@ export default async function router(schema: Schema, config: ConfigStateful) {
                 bitpos: Type.Integer(),
                 name: Type.String(),
                 active: Type.Boolean(),
-                access: Type.Enum(ChannelAccess),
+                direction: Type.Enum(ChannelDirection),
             })), Type.Null()]),
         }),
     }, async (req, res) => {

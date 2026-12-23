@@ -270,7 +270,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     sort: req.query.sort,
                     where: sql`
                         name ~* ${req.query.filter}
-                        AND (username = ${user.email} OR channel IN ${groups})
+                        AND (username = ${user.email} OR ${groups.length ? sql`channel IN ${groups}` : sql`FALSE`})
                         AND (${ephemeral}::BOOLEAN IS NULL OR ephemeral = ${ephemeral})
                         AND (
                             ${expired}::BOOLEAN IS NULL

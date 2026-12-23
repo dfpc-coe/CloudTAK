@@ -2,7 +2,7 @@ import Err from '@openaddresses/batch-error';
 import { TAKAPI } from '@tak-ps/node-tak';
 import type Config from '../config.js';
 import type { HubClient } from '../hub/index.js';
-import { ChannelAccess } from '../enums.js';
+import { ChannelDirection } from '../enums.js';
 import TAKServerControl from './takserver.js';
 
 // Resolvable from either config class; the base Config carries no hub
@@ -13,7 +13,7 @@ export type Channel = {
     bitpos: number;
     name: string;
     active: boolean;
-    access: ChannelAccess;
+    direction: ChannelDirection;
 };
 
 /**
@@ -27,8 +27,8 @@ export function toChannels(groups: Array<{ bitpos: number; name: string; directi
     for (const group of groups) {
         const channel = merged.get(group.bitpos) || { name: group.name, active: false, read: false, write: false };
 
-        if (group.direction === 'OUT') channel.read = true;
-        else if (group.direction === 'IN') channel.write = true;
+        if (group.direction === ChannelDirection.OUT) channel.read = true;
+        else if (group.direction === ChannelDirection.IN) channel.write = true;
         else continue;
 
         if (group.active) channel.active = true;
@@ -40,16 +40,16 @@ export function toChannels(groups: Array<{ bitpos: number; name: string; directi
         bitpos,
         name: channel.name,
         active: channel.active,
-        access: channel.read && channel.write
-            ? ChannelAccess.BOTH
-            : channel.read ? ChannelAccess.READ : ChannelAccess.WRITE,
+        direction: channel.read && channel.write
+            ? ChannelDirection.BOTH
+            : channel.read ? ChannelDirection.OUT : ChannelDirection.IN,
     }));
 }
 
 /** Bitpos set of the active channels the member receives from */
 export function readable(channels: Channel[]): Set<number> {
     return new Set(channels
-        .filter(channel => channel.active && channel.access !== ChannelAccess.WRITE)
+        .filter(channel => channel.active && channel.direction !== ChannelDirection.IN)
         .map(channel => channel.bitpos));
 }
 
@@ -59,7 +59,7 @@ export function readable(channels: Channel[]): Set<number> {
  */
 export function writable(channels: Channel[], opts: { active?: boolean } = {}): Set<number> {
     return new Set(channels
-        .filter(channel => channel.access !== ChannelAccess.READ && (!opts.active || channel.active))
+        .filter(channel => channel.direction !== ChannelDirection.OUT && (!opts.active || channel.active))
         .map(channel => channel.bitpos));
 }
 
@@ -162,13 +162,13 @@ export function ensureWriteChannelNames(channels: Channel[], names: string[], wh
 /** Names of the channels the member receives from, active or not */
 export function readableNames(channels: Channel[]): Set<string> {
     return new Set(channels
-        .filter(channel => channel.access !== ChannelAccess.WRITE)
+        .filter(channel => channel.direction !== ChannelDirection.IN)
         .map(channel => channel.name));
 }
 
 /** Names of the channels the member can send to, active or not */
 export function writableNames(channels: Channel[]): Set<string> {
     return new Set(channels
-        .filter(channel => channel.access !== ChannelAccess.READ)
+        .filter(channel => channel.direction !== ChannelDirection.OUT)
         .map(channel => channel.name));
 }

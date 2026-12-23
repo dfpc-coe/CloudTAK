@@ -79,7 +79,7 @@ export class ConnectionClient {
             this.channels = new Map(channels.map(channel => [channel.bitpos, channel]));
             this.channelsLoaded = true;
 
-            const summary = channels.map(channel => `${channel.bitpos}:${channel.access}${channel.active ? '' : ':inactive'}`);
+            const summary = channels.map(channel => `${channel.bitpos}:${channel.direction}${channel.active ? '' : ':inactive'}`);
             console.log(`ok - ${this.config.id} - ${this.config.name} - refreshed channels: [${summary.join(', ')}]`);
         } catch (err) {
             this.channelsLoaded = false;

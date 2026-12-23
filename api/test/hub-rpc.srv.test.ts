@@ -98,7 +98,7 @@ test('Hub RPC: connectionChannels round trip', async () => {
             assert.ok(Number.isInteger(channel.bitpos));
             assert.equal(typeof channel.name, 'string');
             assert.equal(typeof channel.active, 'boolean');
-            assert.ok(['READ', 'WRITE', 'BOTH'].includes(channel.access));
+            assert.ok(['IN', 'OUT', 'BOTH'].includes(channel.direction));
         }
     }
 });
