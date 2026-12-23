@@ -1,6 +1,43 @@
 import cp from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
+import { randomUUID } from 'node:crypto';
+
+/** GDAL drivers that dereference other files, URLs or databases named by their input */
+const GDAL_SKIP = [
+    'VRT', 'OGR_VRT', 'DERIVED', 'GTI', 'GDALG',
+    'HTTP', 'WCS', 'WMS', 'WMTS', 'WFS', 'OAPIF', 'OGCAPI', 'CSW',
+    'STACTA', 'STACIT', 'PLMOSAIC', 'PLSCENES', 'EEDA', 'EEDAI', 'DAAS',
+    'NGW', 'Carto', 'AmigoCloud', 'Elasticsearch',
+    'PostgreSQL', 'PostGISRaster', 'MySQL', 'MSSQLSpatial', 'ODBC', 'PGeo', 'ADBC',
+];
+
+const SAFE_ENV: Record<string, string> = {
+    GDAL_SKIP: GDAL_SKIP.join(','),
+    CPL_VSIL_CURL_ALLOWED_EXTENSIONS: `.${randomUUID()}`,
+};
+
+const GDAL_FORMATS: Record<string, string> = {
+    '.shp': 'ESRI Shapefile',
+    '.gdb': 'OpenFileGDB',
+    '.pdf': 'PDF',
+    '.tif': 'GTiff',
+    '.tiff': 'GTiff',
+};
+
+/**
+ * Resolve the GDAL driver an uploaded file must be opened with, so GDAL
+ * never picks a driver from the file's content
+ *
+ * @param file Path or name of the file
+ * @returns GDAL driver short name
+ */
+export function gdalFormat(file: string): string {
+    const format = GDAL_FORMATS[path.extname(file).toLowerCase()];
+    if (!format) throw new Error(`Unsupported GDAL input: '${path.basename(file)}'`);
+    return format;
+}
 
 /**
  * Run a command synchronously, surfacing the child's stderr, exit code and
@@ -18,7 +55,11 @@ export function run(
     opts: cp.ExecFileSyncOptions = {},
 ): string {
     try {
-        return cp.execFileSync(command, args, { maxBuffer: 100 * 1024 * 1024, ...opts }).toString();
+        return cp.execFileSync(command, args, {
+            maxBuffer: 100 * 1024 * 1024,
+            ...opts,
+            env: { ...process.env, ...opts.env, ...SAFE_ENV },
+        }).toString();
     } catch (err) {
         const e = err as Error & cp.SpawnSyncReturns<Buffer>;
         const stderr = e.stderr ? String(e.stderr).trim().slice(-2000) : '';

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Message, LocalMessage, Transform, ConvertResponse } from '../types.ts';
-import { run } from '../utils.ts';
+import { run, gdalFormat } from '../utils.ts';
 
 const MAX_ZOOM = 22;
 const MAX_RESOLUTION_DEGREES = 360 / (Math.pow(2, MAX_ZOOM) * 256);
@@ -82,7 +82,8 @@ export default class GDALTranslate implements Transform {
         const input = path.resolve(this.local.tmpdir, this.local.raw);
         const output = path.resolve(this.local.tmpdir, path.parse(this.local.raw).name + '.mbtiles');
 
-        const isPDF = path.parse(this.local.raw).ext === '.pdf';
+        const format = gdalFormat(input);
+        const isPDF = format === 'PDF';
 
         const env: Record<string, string> = {
             ...process.env as Record<string, string>,
@@ -105,7 +106,7 @@ export default class GDALTranslate implements Transform {
             // Run gdal raster info WITHOUT SRC_METHOD=NO_GEOTRANSFORM to detect
             // whether the file actually contains geospatial information
             const info = run('gdal', [
-                'raster', 'info', '--format=json', input,
+                'raster', 'info', '--input-format', format, '--format=json', input,
             ], { env });
             gdalinfo = JSON.parse(info);
 
@@ -139,6 +140,7 @@ export default class GDALTranslate implements Transform {
             run('gdal', [
                 'raster', 'convert',
                 '--overwrite',
+                '--input-format', format,
                 input, rendered,
             ], {
                 env: {
@@ -181,6 +183,7 @@ export default class GDALTranslate implements Transform {
                                 '--resolution', `${maxRes},${maxRes}`,
                                 '--resampling', 'cubic',
                                 '--overwrite',
+                                '--input-format', format,
                                 input, warped,
                             ], { env });
 
@@ -198,6 +201,7 @@ export default class GDALTranslate implements Transform {
             'raster', 'convert',
             '--overwrite',
             ...(isPDF ? ['--co', 'TILE_FORMAT=WEBP'] : []),
+            '--input-format', convertInput === input ? format : 'GTiff',
             convertInput, output,
         ], { env });
 

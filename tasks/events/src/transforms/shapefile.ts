@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Message, LocalMessage, Transform, ConvertResponse } from '../types.ts';
-import { run } from '../utils.ts';
+import { run, gdalFormat } from '../utils.ts';
 
 export function validateShapefilePackage(input: string): void {
     const base = path.join(path.dirname(input), path.parse(input).name);
@@ -43,6 +43,7 @@ export default class Shapefile implements Transform {
         run('gdal', [
             'vector', 'convert',
             '--overwrite',
+            '--input-format', gdalFormat(input),
             '--output-format', 'GeoJSONSeq',
             input,
             output,

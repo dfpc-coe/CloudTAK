@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Message, LocalMessage, Transform, ConvertResponse } from '../types.ts';
-import { run } from '../utils.ts';
+import { run, gdalFormat } from '../utils.ts';
 import GDALTranslate from './translate.ts';
 import { validateShapefilePackage } from './shapefile.ts';
 
@@ -37,8 +37,8 @@ export default class Geodatabase implements Transform {
         for (const shapefile of shapefiles) validateShapefilePackage(shapefile);
 
         const vectorInput = shapefiles[0] || input;
-        const vectorInfo = this.probe<VectorInfo>(['vector', 'info', '--format=json', vectorInput]);
-        const rasterInfo = this.probe<RasterInfo>(['raster', 'info', '--format=json', input]);
+        const vectorInfo = this.probe<VectorInfo>(['vector', 'info', '--input-format', gdalFormat(vectorInput), '--format=json', vectorInput]);
+        const rasterInfo = this.probe<RasterInfo>(['raster', 'info', '--input-format', gdalFormat(input), '--format=json', input]);
         const hasVector = Array.isArray(vectorInfo?.layers) && vectorInfo.layers.length > 0;
         const hasRaster = Array.isArray(rasterInfo?.bands) && rasterInfo.bands.length > 0;
 
@@ -54,6 +54,7 @@ export default class Geodatabase implements Transform {
             run('gdal', [
                 'vector', 'convert',
                 '--overwrite',
+                '--input-format', gdalFormat(vectorInput),
                 '--output-format', 'GeoJSONSeq',
                 vectorInput,
                 output,
