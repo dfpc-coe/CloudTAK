@@ -1,6 +1,7 @@
 import { Busboy } from '@fastify/busboy';
 import Err from '@openaddresses/batch-error';
 import type { IncomingMessage } from 'node:http';
+import { PassThrough } from 'node:stream';
 import type { Readable } from 'node:stream';
 
 export type MultipartFile = {
@@ -48,8 +49,18 @@ export default async function readMultipart<T>(
                 reject(new Err(400, err instanceof Error ? err : new Error(String(err)), 'Malformed multipart upload'));
             };
 
-            bb.on('file', (field, body, name, _encoding, mime) => {
-                body.on('error', malformed);
+            bb.on('file', (field, file, name, _encoding, mime) => {
+                // busboy ends a cut-off file normally after its error, so the
+                // error is forwarded to stop a partial file being read as complete
+                const body = new PassThrough();
+                body.on('error', () => undefined);
+
+                file.on('error', (err) => {
+                    body.destroy(err);
+                    malformed(err);
+                });
+                file.on('limit', () => body.emit('limit'));
+                file.pipe(body);
 
                 const part = Promise.resolve().then(() => onFile({ field, name, mime, body }));
                 part.catch(reject);
