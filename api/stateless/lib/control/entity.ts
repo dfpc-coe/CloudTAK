@@ -4,7 +4,8 @@ import { AuthUser, AuthResourceAccess } from '../../../common/auth.js';
 import type { AuthResource } from '../../../common/auth.js';
 import type ConfigStateless from '../../config.js';
 import { scopedWhere, END_NOW } from '../../../common/models/CoreEntity.js';
-import { userChannels, connectionChannels, userMemberChannels, connectionMemberChannels, ensureMemberChannels } from '../../../common/control/tak-channels.js';
+import { userChannels, userChannelList, connectionChannelList, userWriteChannels, connectionWriteChannels, ensureWriteChannels, readable, writable } from '../../../common/control/tak-channels.js';
+import type { Channel } from '../../../common/control/tak-channels.js';
 
 export type EntityKind = 'Event' | 'Device';
 
@@ -100,55 +101,74 @@ export default class EntityControl {
     async ensureAccess(auth: AuthUser | AuthResource, entity: SharedEntity, connection: number | null): Promise<void> {
         if (this.isCreator(auth, entity, connection)) return;
 
+        await this.sharedChannels(auth, entity, connection);
+    }
+
+    /**
+     * The requester's channels once one of the active channels they receive
+     * from is found to be shared with the Entity
+     */
+    async sharedChannels(auth: AuthUser | AuthResource, entity: SharedEntity, connection: number | null): Promise<{ shared: number[]; channels: Channel[] }> {
         const shared = (entity.channels || []).map(c => Number(c));
         if (shared.length) {
-            let active: Set<number> | null = null;
+            let channels: Channel[] | null = null;
 
             if (auth instanceof AuthUser) {
-                active = await userChannels(this.config, auth.email);
+                channels = await userChannelList(this.config, auth.email);
             } else if (connection !== null) {
-                active = await connectionChannels(this.config, await this.config.models.Connection.from(connection));
+                channels = await connectionChannelList(this.config, await this.config.models.Connection.from(connection));
             }
 
-            if (active && shared.some(c => active.has(c))) return;
+            if (channels) {
+                const active = readable(channels);
+                if (shared.some(c => active.has(c))) return { shared, channels };
+            }
         }
 
         throw new Err(403, null, `You do not have permission to access this ${this.kind}`);
     }
 
     /**
-     * An Entity can be edited by anyone that can access it unless its creator
+     * An Entity can be edited by its creator and by anyone that can access it
+     * through an active channel they can also send to - unless its creator
      * has disabled editing, in which case only the creator can edit it
      */
     async ensureEditable(auth: AuthUser | AuthResource, entity: SharedEntity, connection: number | null): Promise<void> {
-        await this.ensureAccess(auth, entity, connection);
+        if (this.isCreator(auth, entity, connection)) return;
 
-        if (!entity.editable && !this.isCreator(auth, entity, connection)) {
+        const { shared, channels } = await this.sharedChannels(auth, entity, connection);
+
+        if (!entity.editable) {
             throw new Err(403, null, `The ${this.kind} creator has disabled editing of this ${this.kind}`);
+        }
+
+        const send = writable(channels, { active: true });
+        if (!shared.some(c => send.has(c))) {
+            throw new Err(403, null, `You have read-only access to the Channels this ${this.kind} is shared with`);
         }
     }
 
     /**
-     * The active Channels of a Connection - what an Entity of the Connection
-     * is shared with when no Channels are chosen for it
+     * The active Channels a Connection can send to - what an Entity of the
+     * Connection is shared with when no Channels are chosen for it
      */
     async inheritedChannels(connection: number): Promise<number[]> {
-        return Array.from(await connectionChannels(this.config, await this.config.models.Connection.from(connection)));
+        return Array.from(await connectionWriteChannels(this.config, await this.config.models.Connection.from(connection), { active: true }));
     }
 
     /**
-     * Reject Channels the requester is not a member of on the TAK Server -
-     * a Channel that does not exist is one nobody is a member of
+     * Reject Channels the requester cannot send to on the TAK Server - a
+     * Channel that does not exist is one nobody can send to
      */
-    async ensureMember(auth: AuthUser | AuthResource, connection: number | null, channels: number[]): Promise<void> {
+    async ensureWrite(auth: AuthUser | AuthResource, connection: number | null, channels: number[]): Promise<void> {
         if (!channels.length) return;
 
         if (auth instanceof AuthUser) {
-            ensureMemberChannels(await userMemberChannels(this.config, auth.email, channels), channels, 'you are');
+            ensureWriteChannels(await userWriteChannels(this.config, auth.email), channels, 'you are');
         } else {
             if (connection === null) throw new Err(400, null, 'channels cannot be validated without a Connection');
-            const member = await connectionMemberChannels(this.config, await this.config.models.Connection.from(connection), channels);
-            ensureMemberChannels(member, channels, 'the Connection is');
+            const allowed = await connectionWriteChannels(this.config, await this.config.models.Connection.from(connection));
+            ensureWriteChannels(allowed, channels, 'the Connection is');
         }
     }
 
@@ -156,11 +176,11 @@ export default class EntityControl {
      * Channels a new Entity is shared with - a user must choose them, a
      * Connection or Layer token that omits them shares the Entity with the
      * Channels of its Connection. Chosen Channels must be ones the requester
-     * is a member of
+     * can send to
      */
     async createChannels(auth: AuthUser | AuthResource, connection: number | null, requested: number[] | undefined): Promise<number[]> {
         if (requested) {
-            await this.ensureMember(auth, connection, requested);
+            await this.ensureWrite(auth, connection, requested);
             return requested;
         }
 
@@ -176,13 +196,13 @@ export default class EntityControl {
      * Channels to set on an updated Entity - the requested Channels replace
      * the current ones, and an Entity of a Connection that has none is filled
      * in with the Channels of its Connection so it is never left unshared.
-     * Channels added to the Entity must be ones the requester is a member of.
+     * Channels added to the Entity must be ones the requester can send to.
      * Undefined leaves the Entity's Channels as they are
      */
     async fillChannels(auth: AuthUser | AuthResource, connection: number | null, entity: SharedEntity, requested: number[] | undefined): Promise<number[] | undefined> {
         if (requested) {
             const current = new Set((entity.channels || []).map(c => Number(c)));
-            await this.ensureMember(auth, connection, requested.filter(channel => !current.has(channel)));
+            await this.ensureWrite(auth, connection, requested.filter(channel => !current.has(channel)));
             return requested;
         }
 

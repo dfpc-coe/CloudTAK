@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const flight = new Flight();
 
@@ -634,6 +635,153 @@ test('GET: api/core/event/:event - no Boards for an unshared Channel', async () 
         assert.deepEqual(res.body.boards, []);
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+/** Report channel 7 to every certificate, active, with the given directions */
+function memberOf(directions: string[]) {
+    return async (request: IncomingMessage, response: ServerResponse): Promise<boolean> => {
+        if (request.method !== 'GET' || request.url !== '/Marti/api/groups/all?useCache=true') return false;
+
+        response.setHeader('Content-Type', 'application/json');
+        response.write(JSON.stringify({
+            version: '3',
+            type: 'com.bbn.marti.remote.groups.Group',
+            data: directions.map(direction => ({ name: 'SAR', direction, created: '2026-01-01', type: 'SYSTEM', bitpos: 7, active: true })),
+        }));
+        response.end();
+        return true;
+    };
+}
+
+test('Boards of a read-only Channel can be read but not changed', async () => {
+    const readOnly = memberOf(['OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(readOnly);
+        await flight.refreshChannels('user@example.com');
+
+        const boards = await flight.fetch('/api/board?channel=7', {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.equal(boards.body.items[0].id, boardId);
+
+        const columns = await flight.fetch(`/api/board/column?board=${boardId}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.ok(columns.body.total >= 1);
+
+        const refused: Array<[string, string, Record<string, unknown> | undefined]> = [
+            ['POST', '/api/board', { channel: 7, name: 'Read-only member' }],
+            ['PATCH', `/api/board/${boardId}`, { name: 'Renamed' }],
+            ['DELETE', `/api/board/${boardId}`, undefined],
+            ['POST', '/api/board/column', { board: boardId, name: 'Added by a read-only member' }],
+            ['PATCH', `/api/board/column/${nominatedId}`, { name: 'Renamed' }],
+            ['DELETE', `/api/board/column/${nominatedId}`, undefined],
+            ['PUT', '/api/board/event', { column: nominatedId, event: eventId, position: 0 }],
+        ];
+
+        for (const [method, url, body] of refused) {
+            const res = await flight.fetch(url, {
+                method,
+                auth: { bearer: flight.token.user },
+                body,
+            }, false);
+
+            assert.equal(res.status, 403, `${method} ${url}`);
+            assert.equal(res.body.message, 'You have read-only access to this Channel and cannot change its Boards');
+        }
+
+        const event = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: {
+                name: 'Shared by a read-only member',
+                type: '10031000001213000000',
+                geometry: { type: 'Point', coordinates: [-105.2705, 40.015] },
+                channels: [7],
+            },
+        }, false);
+        assert.equal(event.status, 400);
+        assert.equal(event.body.message, 'channels contains Channels that do not exist or that you are not able to send to: 7');
+
+        const visible = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.equal(visible.body.id, eventId);
+
+        const edit = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { remarks: 'Edited by a read-only member' },
+        }, false);
+        assert.equal(edit.status, 403);
+        assert.equal(edit.body.message, 'You have read-only access to the Channels this Event is shared with');
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(readOnly), 1);
+    }
+});
+
+test('Boards of a write-only Channel cannot be read', async () => {
+    const writeOnly = memberOf(['IN']);
+
+    try {
+        flight.tak.mockMarti.unshift(writeOnly);
+        await flight.refreshChannels('user@example.com');
+
+        const res = await flight.fetch('/api/board?channel=7', {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, false);
+        assert.equal(res.status, 403);
+
+        const event = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, false);
+        assert.equal(event.status, 403);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(writeOnly), 1);
+    }
+});
+
+test('Boards of a Channel can be changed by a member that can send to it', async () => {
+    const both = memberOf(['IN', 'OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(both);
+        await flight.refreshChannels('user@example.com');
+
+        const column = await flight.fetch('/api/board/column', {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { board: boardId, name: 'Added by a member' },
+        }, true);
+        assert.equal(column.body.name, 'Added by a member');
+
+        await flight.fetch(`/api/board/column/${column.body.id}`, {
+            method: 'DELETE',
+            auth: { bearer: flight.token.user },
+        }, true);
+
+        const edit = await flight.fetch(`/api/core/event/${eventId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { remarks: 'Edited by a member' },
+        }, true);
+        assert.equal(edit.body.remarks, 'Edited by a member');
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(both), 1);
+        await flight.refreshChannels('user@example.com');
     }
 });
 

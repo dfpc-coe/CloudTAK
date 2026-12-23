@@ -15,7 +15,9 @@ import Auth, { AuthUserAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import ProfileOverlayControl from '../../common/control/profile-overlay.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
-import activeChannels from '../../common/control/tak-channels.js';
+import { apiChannels, ensureWriteChannelNames } from '../../common/control/tak-channels.js';
+import type { Channel } from '../../common/control/tak-channels.js';
+import { ChannelDirection } from '../../common/enums.js';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import { Content } from '@tak-ps/node-tak/lib/api/files';
 import { Package } from '@tak-ps/node-tak/lib/api/package';
@@ -27,15 +29,11 @@ import TAKServerControl, { profileUid } from '../../common/control/takserver.js'
 import MissionControl from '../lib/control/mission.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
 
-async function activeChannelNames(api: TAKAPI): Promise<Set<string>> {
-    const groups = await api.Group.list({ useCache: true });
-    const activeBitpos = await activeChannels(api);
-
-    return new Set(
-        groups.data
-            .filter(group => activeBitpos.has(group.bitpos))
-            .map(group => group.name),
-    );
+/** Names of the active channels a list of channels can send to */
+function activeChannelNames(channels: Channel[]): Set<string> {
+    return new Set(channels
+        .filter(channel => channel.active && channel.direction !== ChannelDirection.OUT)
+        .map(channel => channel.name));
 }
 
 function packageMetadataTime(entry: Record<string, string>): number {
@@ -619,10 +617,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const profile = await authenticatedProfile(config, user.email);
                 const userApi = await takserver.withAuth(profile.auth);
 
-                const [userChannels, packageChannels] = await Promise.all([
-                    activeChannelNames(userApi),
+                const [channels, packageChannels] = await Promise.all([
+                    apiChannels(userApi),
                     packageChannelNames(userApi, latest),
                 ]);
+
+                const userChannels = activeChannelNames(channels);
 
                 const hasChannelAccess = Array.from(packageChannels).some((channel) => {
                     return userChannels.has(channel);
@@ -630,6 +630,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 if (!hasChannelAccess) {
                     throw new Err(403, null, 'Insufficient Access to update Package');
+                }
+
+                const added = (req.body.channels || []).filter(channel => !packageChannels.has(channel));
+
+                if (added.length) {
+                    ensureWriteChannelNames(channels, added, 'you are');
                 }
             }
 

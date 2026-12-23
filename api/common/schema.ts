@@ -19,7 +19,7 @@ import {
     Basemap_Type, Basemap_Format, Basemap_Scheme, VideoLease_SourceType, BasicGeometryType, Basemap_Protocol,
     ChatMessageStatus, ChatroomType, ChatMemberRole, CoreEvent_Priority, CoreEventBoardColumn_Type, CoreEventEffect_Status,
     CoreEntityTimeline_Type, LayerMapping_Destination,
-    ScimGroupDirection,
+    ChannelDirection,
 } from './enums.js';
 import { bigint, boolean, uuid, numeric, integer, doublePrecision, timestamp, pgTable, serial, varchar, text, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
@@ -369,7 +369,7 @@ export const ScimGroup = pgTable('scim_group', {
     external_id: text().unique(),
     // TAK Server Group the SCIM Group maps to
     name: text().notNull(),
-    direction: text().$type<ScimGroupDirection>().notNull().default(ScimGroupDirection.BOTH),
+    direction: text().$type<ChannelDirection>().notNull().default(ChannelDirection.BOTH),
     // Provisioned by an Identity Provider rather than mirrored from the TAK Server
     provisioned: boolean().notNull().default(false),
     // Synced from the TAK Server - a null bitpos is a Group the TAK Server does not have

@@ -262,6 +262,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 connection: req.params.connectionid,
                 layer: layer?.id,
                 proxy: req.body.proxy,
+                admin: isAdmin,
             });
 
             res.json({

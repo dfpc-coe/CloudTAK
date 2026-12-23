@@ -247,8 +247,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(403, null, 'Only the Event creator can modify the editable flag');
             }
 
-            if (changed && !event.editable && !creator) {
-                throw new Err(403, null, 'The Event creator has disabled editing of this Event');
+            if (changed && !creator) {
+                await eventControl.ensureEditable(auth, event, connection);
             }
 
             const shared = await eventControl.fillChannels(auth, connection, event, channels);

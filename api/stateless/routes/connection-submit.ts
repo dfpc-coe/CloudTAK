@@ -12,7 +12,8 @@ import { LayerMapping } from '../../common/schema.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
 import SubmitControl from '../lib/control/submit.js';
 import ConnectionControl from '../../common/control/connection.js';
-import { connectionChannels, connectionMemberChannels } from '../../common/control/tak-channels.js';
+import { connectionChannelList, writable } from '../../common/control/tak-channels.js';
+import type { Channel } from '../../common/control/tak-channels.js';
 import { archiveCots } from '../lib/control/feature.js';
 import type ConfigStateless from '../config.js';
 
@@ -127,20 +128,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const cots = [];
 
             // Resolved at most once per submission & only when a Mapping defines no channels
-            let inherited: Promise<number[]> | undefined;
-            const inherit = () => inherited ??= connectionChannels(config, connection)
-                .then(channels => Array.from(channels))
+            let list: Promise<Channel[] | null> | undefined;
+            const channels = () => list ??= connectionChannelList(config, connection)
                 .catch((err) => {
                     console.error(`not ok - failed to resolve the Channels of Connection ${connection.id}:`, err);
-                    return [];
-                });
-
-            let membership: Promise<Set<number> | null> | undefined;
-            const member = () => membership ??= connectionMemberChannels(config, connection)
-                .catch((err) => {
-                    console.error(`not ok - failed to resolve the Channel membership of Connection ${connection.id}:`, err);
                     return null;
                 });
+
+            const inherit = async () => Array.from(writable(await channels() ?? [], { active: true }));
+            const allowed = async () => {
+                const resolved = await channels();
+                return resolved ? writable(resolved) : null;
+            };
 
             const features = req.body.features.map(feature => ({ ...feature, properties: feature.properties ?? {} }));
 
@@ -155,7 +154,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     if (!row || row.destination !== destination) continue;
 
                     try {
-                        await control[kind](connection.id, feature, mapping.render(row, feature), { createOnly: Mapping.createOnly(row), inherit, member });
+                        await control[kind](connection.id, feature, mapping.render(row, feature), { createOnly: Mapping.createOnly(row), inherit, writable: allowed });
                         counts[kind]++;
                     } catch (err) {
                         errors.push({ error: err instanceof Error ? err.message : String(err), feature });

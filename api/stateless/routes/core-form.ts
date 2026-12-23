@@ -104,6 +104,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const { channels, ...body } = req.body;
 
             formControl.ensureValidSchema(body.schema);
+            await formControl.ensureWrite(user, channels);
 
             const form = await config.models.CoreForm.generate({
                 ...body,
@@ -153,6 +154,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (body.schema !== undefined) {
                 formControl.ensureValidSchema(body.schema);
+            }
+
+            if (channels !== undefined) {
+                await formControl.ensureWrite(user, channels, (form.channels || []).map(Number));
             }
 
             if (Object.keys(body).length > 0) {

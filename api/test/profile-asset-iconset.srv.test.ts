@@ -232,7 +232,7 @@ test('PROFILE: iconset of a channel shared asset is readable by channel members'
                     type: 'com.bbn.marti.remote.groups.Group',
                     data: [{
                         name: 'Shared Ops',
-                        direction: 'IN',
+                        direction: 'OUT',
                         active: true,
                         bitpos: 42,
                     }],

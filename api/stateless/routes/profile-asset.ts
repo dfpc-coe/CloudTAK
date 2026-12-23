@@ -9,7 +9,7 @@ import IconsetControl from '../../common/control/iconset.js';
 import ProfileFileControl from '../../common/control/profile-file.js';
 import { ProfileFile } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
-import { userChannels } from '../../common/control/tak-channels.js';
+import { userChannels, userWriteChannels, ensureWriteChannels } from '../../common/control/tak-channels.js';
 import { profileAssetTileJSON } from '../lib/tilejson.js';
 import * as Default from '../lib/constants.js';
 
@@ -224,6 +224,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             });
 
             if (req.body.channels !== undefined) {
+                const current = new Set(((await config.models.ProfileFile.augmented_from(file.id)).channels || []).map(Number));
+                const added = req.body.channels.filter(channel => !current.has(channel));
+
+                if (added.length) {
+                    ensureWriteChannels(await userWriteChannels(config, user.email), added, 'you are');
+                }
+
                 await config.models.ProfileFile.setChannels(req.params.asset, req.body.channels);
             }
 

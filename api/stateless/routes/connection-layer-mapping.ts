@@ -10,7 +10,7 @@ import { LayerMapping } from '../../common/schema.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
 import { StandardResponse, LayerMappingResponse } from '../../common/types.js';
 import Mapping from '../../common/mapping.js';
-import { connectionMemberChannels, ensureMemberChannels } from '../../common/control/tak-channels.js';
+import { connectionWriteChannels, ensureWriteChannels } from '../../common/control/tak-channels.js';
 import { uniqueViolation } from '../lib/pg-error.js';
 import LayerControl from '../lib/control/layer.js';
 import * as Default from '../lib/constants.js';
@@ -68,8 +68,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         const channels = Array.isArray(field) ? field : (field as { value?: unknown } | undefined)?.value;
         if (!Array.isArray(channels) || !channels.length) return;
 
-        const member = await connectionMemberChannels(config, await config.models.Connection.from(connectionid), channels.map(Number));
-        ensureMemberChannels(member, channels.map(Number), 'the Connection is');
+        const allowed = await connectionWriteChannels(config, await config.models.Connection.from(connectionid));
+        ensureWriteChannels(allowed, channels.map(Number), 'the Connection is');
     }
 
     async function mappingFrom(layerid: number, mappingid: number) {

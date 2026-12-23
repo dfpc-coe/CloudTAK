@@ -765,7 +765,7 @@ test('POST: api/core/event - 400 for channels the user is not a member of', asyn
         }, false);
 
         assert.equal(res.status, 400);
-        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99, 100');
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not able to send to: 99, 100');
     } catch (err) {
         assert.ifError(err);
     }
@@ -803,7 +803,7 @@ test('PATCH: api/core/event/:event - 400 for added channels the user is not a me
         }, false);
 
         assert.equal(res.status, 400);
-        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99');
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not able to send to: 99');
 
         // Channels already on the Event are kept even once the requester has left them
         await setChannels(flight.config!.pg, created.body.id, [99]);
@@ -1058,7 +1058,7 @@ const channelSeven = async (request: IncomingMessage, response: ServerResponse):
     response.write(JSON.stringify({
         version: '3',
         type: 'com.bbn.marti.remote.groups.Group',
-        data: [{ name: 'SAR', direction: 'IN', created: '2026-01-01', type: 'SYSTEM', bitpos: 7, active: true, description: '' }],
+        data: ['IN', 'OUT'].map(direction => ({ name: 'SAR', direction, created: '2026-01-01', type: 'SYSTEM', bitpos: 7, active: true, description: '' })),
     }));
     response.end();
     return true;
@@ -1142,8 +1142,8 @@ test('POST: api/core/event - active channels are validated without asking the TA
         }, false);
 
         assert.equal(res.status, 400);
-        assert.equal(res.body.message, 'channels contains Channels that do not exist or that the Connection is not a member of: 99');
-        assert.equal(lookups, 1);
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that the Connection is not able to send to: 99');
+        assert.equal(lookups, 0);
     } catch (err) {
         assert.ifError(err);
     } finally {

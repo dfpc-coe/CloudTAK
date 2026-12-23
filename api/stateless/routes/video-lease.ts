@@ -13,11 +13,9 @@ import { VideoLease } from '../../common/schema.js';
 import { eq } from 'drizzle-orm';
 import ECSVideoControl, { Action, Protocols, PathListItem, ProtocolPopulation } from '../lib/control/video-service.js';
 import * as Default from '../lib/constants.js';
-import { authenticatedProfile } from '../../common/control/profile.js';
-import TAKServerControl from '../../common/control/takserver.js';
+import { userChannelList, readableNames } from '../../common/control/tak-channels.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
-    const takserver = new TAKServerControl(config);
     const videoControl = new ECSVideoControl(config);
 
     await schema.post('/video/auth', {
@@ -263,11 +261,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             } else {
                 const user = await Auth.as_user(config, req);
 
-                const profile = await authenticatedProfile(config, user.email);
-                const api = await takserver.withAuth(profile.auth);
-
-                const groups = (await api.Group.list({ useCache: true }))
-                    .data.map(group => group.name);
+                const groups = [...readableNames(await userChannelList(config, user.email))];
 
                 res.json(await withActive(await config.models.VideoLease.list({
                     limit: req.query.limit,
@@ -276,7 +270,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     sort: req.query.sort,
                     where: sql`
                         name ~* ${req.query.filter}
-                        AND (username = ${user.email} OR channel IN ${groups})
+                        AND (username = ${user.email} OR ${groups.length ? sql`channel IN ${groups}` : sql`FALSE`})
                         AND (${ephemeral}::BOOLEAN IS NULL OR ephemeral = ${ephemeral})
                         AND (
                             ${expired}::BOOLEAN IS NULL
@@ -471,6 +465,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 secure: req.body.secure,
                 username: user.email,
                 proxy: req.body.proxy,
+                admin: user.access === AuthUserAccess.ADMIN,
             });
 
             res.json(lease);

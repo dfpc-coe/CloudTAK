@@ -1,6 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import type CoT from '@tak-ps/node-cot';
 import type { WebSocket_Event } from '../enums.js';
+import type { Channel } from '../control/tak-channels.js';
 import type { GeofenceStatus } from '../../stateful/lib/connection-geofence.js';
 
 export type ConnStatus = 'live' | 'dead' | 'unknown';
@@ -77,10 +78,10 @@ export interface HubClient {
     connectionStatus(ids: Array<number | string>): Promise<Record<string, ConnStatus>>;
 
     /**
-     * Active channel bitpos set cached on a pooled connection, or null when
+     * Every channel cached on a pooled connection, active or not, or null when
      * the connection is not pooled or its channel list has not loaded yet
      */
-    connectionChannels(id: number | string): Promise<number[] | null>;
+    connectionChannels(id: number | string): Promise<Channel[] | null>;
 
     connectionSummary(): Promise<PoolSummary>;
 
