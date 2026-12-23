@@ -6,6 +6,8 @@ ENV APP_ROOT=/workspace
 
 WORKDIR $APP_ROOT/tasks/pmtiles
 
+RUN apk add --no-cache gcompat
+
 COPY tasks/pmtiles/package*.json ./
 COPY api/derived-types.d.ts $APP_ROOT/api/derived-types.d.ts
 
