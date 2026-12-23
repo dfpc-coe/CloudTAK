@@ -24,6 +24,11 @@
 
 ### Pending Release
 
+### v14.20.3 - 2026-12-23
+
+- :bug: A file upload that is cut off before its closing boundary could stop the API - every multipart upload route now reads the request through a shared handler that returns a `400` to the sender - Credit @beartester34
+- :bug: Uploading an Attachment with a file name over 255 bytes could stop the API - the temporary file no longer uses the name provided by the client and is removed after every upload - Credit @beartester34
+
 ### v14.20.2 - 2026-12-22
 
 - :bug: The image proxy endpoint could be used to craft an HTML response that would be executed by the browser - `POST /api/proxy` now refuses any request with a `Content-Type` not strictly of a supported image type - Credit @beartester34
