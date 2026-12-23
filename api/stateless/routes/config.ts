@@ -49,8 +49,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const updatedKeys = Object.keys(req.body) as (keyof Static<typeof FullConfig>)[];
             const refreshGeofence = updatedKeys.some(key => GeofenceConfigKeys.has(key));
 
@@ -139,10 +137,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Config',
         description: 'Return Default Display Config',
         res: DefaultUnits,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             res.json(await profileControl.defaultUnits());
         } catch (err) {
             Err.respond(err, res);
@@ -254,10 +251,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 addresses: Type.Array(Type.String(), { description: 'Static egress addresses used by VPC attached Layers' }),
             }),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             res.json({
                 webhooks: { url: config.WEBHOOKS_URL },
                 email: { domain: config.MAIL_DOMAIN },

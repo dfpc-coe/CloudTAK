@@ -53,12 +53,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             const list = await config.models.ConnectionFeature.list({
                 limit: req.query.limit,
@@ -147,12 +142,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             if (req.query.path) {
                 await config.models.ConnectionFeature.delete(sql`
@@ -186,12 +176,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             coordEach(req.body.geometry, (coords) => {
                 if (coords.length === 2) coords.push(0);
@@ -235,12 +220,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             await config.models.ConnectionFeature.delete(sql`
                 id = ${req.params.id}
@@ -270,12 +250,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             const feat = await config.models.ConnectionFeature.from(sql`
                 id = ${req.params.id}

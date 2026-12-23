@@ -1,9 +1,8 @@
 import Err from '@openaddresses/batch-error';
 import Type2525 from '@tak-ps/node-cot/2525';
 import { ms2525e } from 'milstandard-e';
-import Auth from '../../common/auth.js';
-import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
+import Auth from '../../common/auth.js';
 import { Type } from '@sinclair/typebox';
 import { CoTTypes } from '@tak-ps/node-cot';
 import { MilSymType } from '@tak-ps/node-cot';
@@ -163,7 +162,7 @@ export const PackageResponse = Type.Object({
     items: Type.Array(Package),
 });
 
-export default async function router(schema: Schema, config: ConfigStateless) {
+export default async function router(schema: Schema) {
     const types = await CoTTypes.default.load();
 
     await schema.get('/type/cot', {
@@ -182,10 +181,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(CoTTypes.TypeFormat_COT),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const items = Array.from(types.types(req.query.identity, {
                 domain: req.query.domain,
             })).filter((type) => {
@@ -245,10 +243,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 children: Type.Integer(),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (req.query.parent && !req.query.symbolset) {
                 throw new Err(400, null, 'parent requires symbolset to be set');
             }
@@ -301,10 +298,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             remarks: Type.String(),
             symbolset: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (!Type2525.isNumericSIDCConvertable(req.params.sidc)) {
                 throw new Err(400, null, 'Invalid 2525D/2525E Numeric SIDC');
             }
@@ -344,10 +340,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             type: Type.String(),
         }),
         res: CoTTypes.TypeFormat_COT,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const split = req.params.type.split('-');
 
             if (split[0] === 'a' && split[1]) {

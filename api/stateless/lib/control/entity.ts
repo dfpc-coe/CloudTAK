@@ -6,6 +6,7 @@ import type ConfigStateless from '../../config.js';
 import { scopedWhere, END_NOW } from '../../../common/models/CoreEntity.js';
 import { userChannels, userChannelList, connectionChannelList, userWriteChannels, connectionWriteChannels, ensureWriteChannels, readable, writable } from '../../../common/control/tak-channels.js';
 import type { Channel } from '../../../common/control/tak-channels.js';
+import { isOwnerOrAdmin } from '../../../common/access.js';
 
 export type EntityKind = 'Event' | 'Device';
 
@@ -53,7 +54,7 @@ export default class EntityControl {
      */
     isCreator(auth: AuthUser | AuthResource, entity: SharedEntity, connection: number | null): boolean {
         if (auth instanceof AuthUser) {
-            return auth.is_admin() || entity.username === auth.email;
+            return isOwnerOrAdmin(auth, entity);
         } else {
             return connection !== null && entity.connection === connection;
         }

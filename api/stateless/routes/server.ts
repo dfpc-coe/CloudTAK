@@ -3,7 +3,7 @@ import { Static, Type } from '@sinclair/typebox';
 import { certificateMetadata } from '../lib/certificate.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
+import Auth from '../../common/auth.js';
 import { sql } from 'drizzle-orm';
 import type ConfigStateless from '../config.js';
 import { ServerResponse } from '../../common/types.js';
@@ -46,7 +46,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 const connectionStatus = (await config.hub.connectionStatus([0]))['0'];
 
-                if (user.access === AuthUserAccess.ADMIN) {
+                if (user.is_admin()) {
                     const response: Static<typeof ServerResponse> = {
                         status: 'configured',
                         connection_status: connectionStatus,

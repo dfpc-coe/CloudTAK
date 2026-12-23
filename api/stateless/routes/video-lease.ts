@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import moment from 'moment';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess, AuthUser, AuthResource, AuthResourceAccess } from '../../common/auth.js';
+import Auth, { AuthUser, AuthResource, AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -120,6 +120,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 protocols: Protocols,
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -147,7 +148,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 });
             } else {
                 const lease = await videoControl.from(uuid[0], {
-                    admin: user.access === AuthUserAccess.ADMIN,
+                    admin: user.is_admin(),
                 });
 
                 const path = await videoControl.path(lease.path);
@@ -336,7 +337,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 lease = await videoControl.from(req.params.lease, {
                     username: user.email,
-                    admin: user.access === AuthUserAccess.ADMIN,
+                    admin: user.is_admin(),
                 });
             } else {
                 throw new Err(401, null, 'Unauthorized');
@@ -374,7 +375,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 lease = await videoControl.from(req.params.lease, {
                     username: user.email,
-                    admin: user.access === AuthUserAccess.ADMIN,
+                    admin: user.is_admin(),
                 });
             } else {
                 throw new Err(401, null, 'Unauthorized');
@@ -440,13 +441,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             proxy: Type.Optional(Type.String()),
         }),
         res: VideoLeaseResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            if (user.access !== AuthUserAccess.ADMIN && req.body.duration > 60 * 60 * 24) {
+            if (!user.is_admin() && req.body.duration > 60 * 60 * 24) {
                 throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
-            } else if (user.access !== AuthUserAccess.ADMIN && req.body.permanent) {
+            } else if (!user.is_admin() && req.body.permanent) {
                 throw new Err(400, null, 'Only Administrators can request permanent leases');
             }
 
@@ -465,7 +467,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 secure: req.body.secure,
                 username: user.email,
                 proxy: req.body.proxy,
-                admin: user.access === AuthUserAccess.ADMIN,
+                admin: user.is_admin(),
             });
 
             res.json(lease);
@@ -508,13 +510,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             proxy: Type.Optional(Type.String()),
         }),
         res: VideoLeaseResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            if (user.access !== AuthUserAccess.ADMIN && req.body.duration && req.body.duration > 60 * 60 * 24) {
+            if (!user.is_admin() && req.body.duration && req.body.duration > 60 * 60 * 24) {
                 throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
-            } else if (user.access !== AuthUserAccess.ADMIN && req.body.permanent) {
+            } else if (!user.is_admin() && req.body.permanent) {
                 throw new Err(400, null, 'Only Administrators can request permanent leases');
             }
 
@@ -532,7 +535,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 proxy: req.body.proxy,
             }, {
                 username: user.email,
-                admin: user.access === AuthUserAccess.ADMIN,
+                admin: user.is_admin(),
             });
 
             res.json(lease);
@@ -549,13 +552,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             lease: Type.Integer(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
             await videoControl.delete(req.params.lease, {
                 username: user.email,
-                admin: user.access === AuthUserAccess.ADMIN,
+                admin: user.is_admin(),
             });
 
             res.json({

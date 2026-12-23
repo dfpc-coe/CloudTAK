@@ -34,9 +34,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
@@ -78,12 +76,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         let data: InferSelectModel<typeof Data>;
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
             const contentType = req.headers['content-type'];
 
             ConnectionControl.assertWritable(connection);
@@ -152,12 +145,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.DATA, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
             ConnectionControl.assertWritable(connection);
 
@@ -217,12 +205,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.DATA, AuthResourceAccess.CONNECTION], token: true }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
             ConnectionControl.assertWritable(connection);
 

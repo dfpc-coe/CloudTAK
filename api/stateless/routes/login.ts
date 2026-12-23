@@ -1,5 +1,5 @@
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
+import Auth, { AuthUserAccessType } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
 import { Type } from '@sinclair/typebox';
@@ -97,6 +97,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Login',
         description: 'Check whether the TAK certificate of the authenticated user must be renewed',
         res: CertificateStatusResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -121,6 +122,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             password: Type.String({ minLength: 1 }),
         }),
         res: CertificateStatusResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -145,8 +147,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Login',
         res: Type.Object({
             email: Type.String(),
-            access: Type.Enum(AuthUserAccess),
+            access: AuthUserAccessType,
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

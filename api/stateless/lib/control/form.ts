@@ -11,6 +11,7 @@ import type ConfigStateless from '../../config.js';
 import { userChannels, userWriteChannels, ensureWriteChannels } from '../../../common/control/tak-channels.js';
 import EntityControl from './entity.js';
 import type { SharedEntity } from './entity.js';
+import { isOwner, isOwnerOrAdmin } from '../../../common/access.js';
 
 const regExp = Object.assign((pattern: string) => {
     const re = RE2JS.compile(pattern);
@@ -52,7 +53,7 @@ export default class FormControl {
 
     /** Is the requester the author of the Form - the user that created it or a System Admin */
     isFormAuthor(user: AuthUser, form: Static<typeof CoreFormResponse>): boolean {
-        return user.is_admin() || form.username === user.email;
+        return isOwnerOrAdmin(user, form);
     }
 
     /** List the Forms visible to the requester - all for System Admins, otherwise their own and those shared with their active channels */
@@ -127,7 +128,7 @@ export default class FormControl {
 
     /** May the requester edit or delete a Response - the submitter, the Form author, or a System Admin */
     canEditResponse(user: AuthUser, form: Static<typeof CoreFormResponse>, response: Static<typeof CoreFormResponseResponse>): boolean {
-        return this.isFormAuthor(user, form) || response.username === user.email;
+        return this.isFormAuthor(user, form) || isOwner(user, response);
     }
 
     /**

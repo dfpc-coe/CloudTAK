@@ -38,9 +38,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ user: false, resources: [AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.as_resource(config, req, {
-                resources: [{ access: AuthResourceAccess.LAYER, id: req.params.layerid }],
-            });
+            await Auth.as_resource(config, req, { layer: req.params.layerid });
 
             if (!req.headers['content-type']) throw new Err(400, null, 'Content-Type not set');
 
@@ -288,12 +286,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
             ConnectionControl.assertWritable(connection);
             if (!connection.enabled) throw new Err(400, null, 'Connection is disabled');
@@ -330,12 +323,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
             ConnectionControl.assertWritable(connection);
             if (!connection.enabled) throw new Err(400, null, 'Connection is disabled');

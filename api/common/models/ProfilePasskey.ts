@@ -1,4 +1,4 @@
-import Modeler from '@openaddresses/batch-generic';
+import OwnedModeler from './Owned.js';
 import Err from '@openaddresses/batch-error';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { ProfilePasskey, ProfilePasskeyChallenge } from '../schema.js';
@@ -6,11 +6,11 @@ import { eq, lt } from 'drizzle-orm';
 
 const CHALLENGE_TTL_MS = 60_000;
 
-export default class ProfilePasskeyModel extends Modeler<typeof ProfilePasskey> {
+export default class ProfilePasskeyModel extends OwnedModeler<typeof ProfilePasskey> {
     constructor(
         pool: PostgresJsDatabase<Record<string, unknown>>,
     ) {
-        super(pool, ProfilePasskey);
+        super(pool, ProfilePasskey, { status: 403, message: 'Cannot delete another user\'s passkey' });
     }
 
     async forUser(username: string) {

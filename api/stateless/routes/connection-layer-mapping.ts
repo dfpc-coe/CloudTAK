@@ -46,12 +46,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     const layerControl = new LayerControl(config);
 
     async function layerAccess(req: Parameters<typeof Auth.is_connection>[1], connectionid: number, layerid: number) {
-        const { connection } = await Auth.is_connection(config, req, {
-            resources: [
-                { access: AuthResourceAccess.CONNECTION, id: connectionid },
-                { access: AuthResourceAccess.LAYER, id: layerid },
-            ],
-        }, connectionid);
+        const { connection } = await Auth.is_connection(config, req, connectionid, { layer: layerid });
 
         const layer = await layerControl.from(connection, layerid);
 

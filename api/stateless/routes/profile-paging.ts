@@ -28,6 +28,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ProfilePagingResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -55,6 +56,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             value: Type.Optional(Type.String()),
         }),
         res: ProfilePagingResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -91,15 +93,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             pagingid: Type.Integer(),
         }),
         res: ProfilePagingResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const paging = await config.models.ProfilePaging.from(req.params.pagingid);
-
-            if (paging.username !== user.email) {
-                throw new Err(403, null, 'You do not own this paging source');
-            }
+            const paging = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
 
             res.json(paging);
         } catch (err) {
@@ -119,15 +118,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             value: Type.Optional(Type.String({ minLength: 1 })),
         }),
         res: ProfilePagingResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const existing = await config.models.ProfilePaging.from(req.params.pagingid);
-
-            if (existing.username !== user.email) {
-                throw new Err(403, null, 'You do not own this paging source');
-            }
+            const existing = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
 
             let updates: Record<string, unknown> = {};
 
@@ -173,15 +169,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             code: Type.String({ minLength: 6, maxLength: 6 }),
         }),
         res: ProfilePagingResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const paging = await config.models.ProfilePaging.from(req.params.pagingid);
-
-            if (paging.username !== user.email) {
-                throw new Err(403, null, 'You do not own this paging source');
-            }
+            const paging = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
 
             if (paging.verified) {
                 throw new Err(400, null, 'Paging source is already verified');
@@ -209,15 +202,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             pagingid: Type.Integer(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const paging = await config.models.ProfilePaging.from(req.params.pagingid);
-
-            if (paging.username !== user.email) {
-                throw new Err(403, null, 'You do not own this paging source');
-            }
+            const paging = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
 
             if (paging.verified) {
                 throw new Err(400, null, 'Paging source is already verified');
@@ -240,15 +230,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             pagingid: Type.Integer(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const paging = await config.models.ProfilePaging.from(req.params.pagingid);
-
-            if (paging.username !== user.email) {
-                throw new Err(403, null, 'You do not own this paging source');
-            }
+            await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
 
             await config.models.ProfilePaging.delete(req.params.pagingid);
 

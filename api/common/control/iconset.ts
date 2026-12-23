@@ -1,7 +1,8 @@
 import path from 'node:path';
 import Err from '@openaddresses/batch-error';
 import type Config from '../config.js';
-import { AuthUserAccess } from '../auth.js';
+import type { AuthUser } from '../auth.js';
+import { canReadScoped, canWriteScoped } from '../access.js';
 import { userChannels } from './tak-channels.js';
 import ProfileOverlayControl from './profile-overlay.js';
 
@@ -24,9 +25,9 @@ export default class IconsetControl {
     /** Readable by the owner, Admins, or anyone holding a channel a file using the iconset is shared to */
     async ensureReadPermission(
         iconset: { uid: string; username: string | null },
-        user: { email: string; access: AuthUserAccess },
+        user: AuthUser,
     ): Promise<void> {
-        if (!iconset.username || iconset.username === user.email || user.access === AuthUserAccess.ADMIN) return;
+        if (canReadScoped(user, iconset)) return;
 
         const shared = await this.config.models.Iconset.sharedChannels(iconset.uid);
 
@@ -41,12 +42,14 @@ export default class IconsetControl {
     /** Writable by the owner or Admins; Server Iconsets only by Admins */
     ensureWritePermission(
         iconset: { username: string | null },
-        user: { email: string; access: AuthUserAccess },
+        user: AuthUser,
         serverMessage = 'Only System Admin can edit Server Resource',
     ): void {
-        if (iconset.username && iconset.username !== user.email && user.access !== AuthUserAccess.ADMIN) {
+        if (canWriteScoped(user, iconset)) return;
+
+        if (iconset.username) {
             throw new Err(400, null, 'You don\'t have permission to access this resource');
-        } else if (!iconset.username && user.access !== AuthUserAccess.ADMIN) {
+        } else {
             throw new Err(400, null, serverMessage);
         }
     }

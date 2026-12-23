@@ -102,7 +102,7 @@ async function augmentOverlay(
 ): Promise<Static<typeof AugmentedProfileOverlayResponse>> {
     if (overlay.mode === 'basemap' || overlay.mode === 'overlay') {
         if (!overlay.mode_id) throw new Err(500, null, 'Overlay missing mode_id');
-        if (!basemap) basemap = await config.models.Basemap.from(parseInt(overlay.mode_id));
+        if (!basemap) basemap = await new ProfileOverlayControl(config).basemap(user, overlay);
 
         return serializeOverlay(overlay, {
             actions: fromProtocol(basemap.protocol, basemap).actions(),
@@ -155,6 +155,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             items: Type.Array(AugmentedProfileOverlayResponse),
         }),
 
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -195,7 +196,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 snapping: snapping > 0,
             };
 
-            const pruned = await overlayControl.prune(user.email, overlays.items);
+            const pruned = await overlayControl.prune(user, overlays.items);
 
             const items = await Promise.all(pruned.kept.map(({ overlay, basemap }) => augmentOverlay(config, overlay, user, basemap)));
             const removed = pruned.removed.map(overlay => ({ ...overlay, opacity: Number(overlay.opacity) }));
@@ -222,6 +223,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             items: Type.Array(ProfileOverlayResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -247,6 +249,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             overlay: Type.Integer(),
         }),
         res: AugmentedProfileOverlayResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -284,6 +287,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             args: Type.Optional(BasemapArgs),
         }),
         res: AugmentedProfileOverlayResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -293,7 +297,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 BasemapProtocol.isValidStyle(type, req.body.styles);
             }
 
-            const overlay = await overlayControl.patch(user.email, req.params.overlay, req.body);
+            const overlay = await overlayControl.patch(user, req.params.overlay, req.body);
 
             const serialized = await augmentOverlay(config, overlay, user);
 
@@ -338,6 +342,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             url: Type.String(),
         }),
         res: AugmentedProfileOverlayResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -347,7 +352,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 BasemapProtocol.isValidStyle(req.body.type || existing?.type || 'raster', req.body.styles);
             }
 
-            const { overlay, created } = await overlayControl.upsert(user.email, req.body);
+            const { overlay, created } = await overlayControl.upsert(user, req.body);
 
             const serialized = await augmentOverlay(config, overlay, user);
 
@@ -381,6 +386,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

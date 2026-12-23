@@ -1,6 +1,7 @@
 import Err from '@openaddresses/batch-error';
 import { fromProtocol } from '../lib/factory-basemap.js';
-import Auth, { AuthUserAccess, AuthUser, ResourceCreationScope, AuthResourceAccess } from '../../common/auth.js';
+import Auth, { AuthUser, AuthResourceAccess, ResourceCreationScope } from '../../common/auth.js';
+import { canScope, scopeOwner } from '../../common/access.js';
 import readMultipart from '../lib/multipart.js';
 import type ConfigStateless from '../config.js';
 import { Response } from 'express';
@@ -46,9 +47,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             'multipart/form-data': true,
         },
         res: OptionalTileJSON,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
             const contentType = req.headers['content-type'];
 
             if (contentType && contentType.startsWith('multipart/form-data')) {
@@ -109,6 +110,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             collections: Type.Array(BasemapCollection),
             items: Type.Array(AugmentedBasemapResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const query = {
@@ -199,6 +201,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             args: Type.Optional(BasemapArgs),
         }),
         res: AugmentedBasemapResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = req.query.impersonate
@@ -225,12 +228,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const collection = req.body.collection === '' ? null : req.body.collection;
 
-            let username: string | null = null;
-            if (user.access !== AuthUserAccess.ADMIN && req.body.scope === ResourceCreationScope.SERVER) {
+            if (!canScope(user, req.body.scope)) {
                 throw new Err(400, null, 'Only Server Admins can create Server scoped basemaps');
-            } else if (user.access !== AuthUserAccess.ADMIN || req.body.scope === ResourceCreationScope.USER) {
-                username = user.email;
             }
+
+            const username = scopeOwner(user, req.body.scope);
 
             if (req.body.type !== Basemap_Type.VECTOR && req.body.snapping_enabled) {
                 throw new Err(400, null, 'Snapping can only be enabled on Vector basemaps');
@@ -329,6 +331,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             args: Type.Optional(BasemapArgs),
         }),
         res: AugmentedBasemapResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = req.query.impersonate
@@ -361,16 +364,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             basemapControl.assertWrite(user, existing);
 
             let username: string | null = existing.username;
-            if (
-                req.body.scope !== undefined
-                && req.body.scope === ResourceCreationScope.SERVER
-                && (!user.impersonate && user.access !== AuthUserAccess.ADMIN)
-            ) {
-                throw new Err(400, null, 'Only Server Admins can edit scoped basemaps');
-            } else if (req.body.scope !== undefined && user.access === AuthUserAccess.ADMIN && req.body.scope === ResourceCreationScope.SERVER) {
-                username = null;
-            } else if ((req.body.scope && user.access !== AuthUserAccess.ADMIN) || req.body.scope === ResourceCreationScope.USER) {
-                username = user.email;
+            if (req.body.scope !== undefined) {
+                if (!canScope(user, req.body.scope) && !user.impersonate) {
+                    throw new Err(400, null, 'Only Server Admins can edit scoped basemaps');
+                }
+
+                username = scopeOwner(user, req.body.scope);
             }
 
             const type = req.body.type || existing.type;
@@ -428,11 +427,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.BASEMAP], token: true }),
     }, async (req, res) => {
         try {
-            const auth = await Auth.is_auth(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.BASEMAP, id: req.params.basemapid },
-                ],
-            });
+            const auth = await Auth.is_auth(config, req, { basemap: req.params.basemapid });
 
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 
@@ -559,6 +554,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             basemapid: Type.Integer({ minimum: 1 }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res: Response) => {
         try {
             const user = await Auth.as_user(config, req);

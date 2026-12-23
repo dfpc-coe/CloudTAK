@@ -653,6 +653,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const { user, api, opts } = await missionControl.context(req, req.params.guid);
@@ -661,11 +662,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contents: string[] = [];
 
             for (const asset of req.body.assets) {
-                const file = await config.models.ProfileFile.from(asset.id);
-
-                if (file.username !== user.email) {
-                    throw new Err(400, null, 'You can only attach your own files');
-                }
+                const file = await config.models.ProfileFile.fromOwned(user, asset.id, {
+                    status: 400,
+                    message: 'You can only attach your own files',
+                });
 
                 const content = await api.Files.upload({
                     name: file.name,

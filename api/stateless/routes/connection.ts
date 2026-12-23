@@ -39,6 +39,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
             items: Type.Array(ConnectionResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const profile = await Auth.as_profile(config, req);
@@ -97,14 +98,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             auth: ConnectionAuth,
         }),
         res: ConnectionResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
             const profile = await config.models.Profile.from(user.email);
 
-            if (!req.body.agency && user.access !== 'admin') {
+            if (!req.body.agency && !user.is_admin()) {
                 throw new Err(400, null, 'Only System Admins can create a server without an Agency Configured');
-            } else if (req.body.agency && user.access !== 'admin') {
+            } else if (req.body.agency && !user.is_admin()) {
                 if (!profile.agency_admin || !profile.agency_admin.includes(req.body.agency)) {
                     throw new Err(400, null, 'Cannot create a connection for an Agency you are not an admin of');
                 }
@@ -162,11 +164,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Connection',
         description: 'Refresh all enabled connections',
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            if (user.access !== 'admin') {
+            if (!user.is_admin()) {
                 throw new Err(403, null, 'Only System Admins can refresh all connections');
             }
 
@@ -210,9 +213,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (req.body.agency !== undefined && req.body.agency !== connection.agency) {
                 await Auth.as_user(config, req, { admin: true });
@@ -261,8 +262,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             if (!config.server.auth.cert || !config.server.auth.key) {
                 throw new Err(400, null, 'Server certificate is not configured');
             }
@@ -296,9 +295,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             res.json({
                 status: (await config.hub.connectionStatus([connection.id]))[String(connection.id)],
@@ -327,9 +324,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             const profile = await Auth.as_profile(config, req);
 
@@ -390,9 +385,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             const profile = await Auth.as_profile(config, req);
 
@@ -446,9 +439,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION], token: true }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (connection.readonly === false) {
                 throw new Err(400, null, 'Connection is not ReadOnly and cannot return auth');
@@ -501,9 +492,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (!connection.enabled) throw new Err(400, null, 'Connection is not currently enabled');
 
@@ -527,9 +516,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             connectionid: Type.Integer({ minimum: 1 }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {}, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             if (await config.models.Layer.count({
                 where: sql`connection = ${req.params.connectionid}`,

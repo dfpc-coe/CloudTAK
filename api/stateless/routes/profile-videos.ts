@@ -4,7 +4,7 @@ import moment from 'moment';
 import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
+import Auth from '../../common/auth.js';
 import { StandardResponse, ProfileVideoResponse, ProfileVideoPosition } from '../../common/types.js';
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -66,10 +66,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             position: Type.Optional(ProfileVideoPosition),
         }),
         res: ProfileVideoResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const admin = user.access === AuthUserAccess.ADMIN;
+            const admin = user.is_admin();
 
             let lease: number | undefined = undefined;
 
@@ -178,6 +179,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             position: Type.Optional(ProfileVideoPosition),
         }),
         res: ProfileVideoResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -207,6 +209,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -234,6 +237,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.String(),
         }),
         res: ProfileVideoResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

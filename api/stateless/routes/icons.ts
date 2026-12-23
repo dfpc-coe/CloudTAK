@@ -1,7 +1,8 @@
 import sharp from 'sharp';
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
-import Auth, { AuthUserAccess, ResourceCreationScope } from '../../common/auth.js';
+import Auth, { ResourceCreationScope } from '../../common/auth.js';
+import { canScope, scopeOwner } from '../../common/access.js';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import Err from '@openaddresses/batch-error';
@@ -55,6 +56,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(IconsetResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -96,16 +98,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             skip_resize: Type.Optional(Type.Boolean()),
         }),
         res: IconsetResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            let username: string | null = null;
-            if (user.access !== AuthUserAccess.ADMIN && req.body.scope === ResourceCreationScope.SERVER) {
+            if (!canScope(user, req.body.scope)) {
                 throw new Err(400, null, 'Only Server Admins can create Server scoped iconsets');
-            } else if (user.access !== AuthUserAccess.ADMIN || req.body.scope === ResourceCreationScope.USER) {
-                username = user.email;
             }
+
+            const username = scopeOwner(user, req.body.scope);
 
             const iconset = await config.models.Iconset.generate({
                 ...req.body,
@@ -136,6 +138,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             skip_resize: Type.Optional(Type.Boolean()),
         }),
         res: IconsetResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -146,7 +149,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const { public: isPublic, ...body } = req.body;
 
-            if (isPublic !== undefined && user.access !== AuthUserAccess.ADMIN) {
+            if (isPublic !== undefined && !user.is_admin()) {
                 throw new Err(400, null, 'Only System Admins can change Iconset visibility');
             }
 
@@ -266,6 +269,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             iconset: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -293,6 +297,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             iconset: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -331,6 +336,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             type2525b: Type.Optional(Type.Union([Type.Null(), Type.String()])),
         }),
         res: IconResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -388,6 +394,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(IconResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -425,6 +432,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Icon Metadata',
         res: IconResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -452,6 +460,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             type2525b: Type.Optional(Type.Union([Type.Null(), Type.String()])),
         }),
         res: IconResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -507,6 +516,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Remove Icon from Iconset',
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

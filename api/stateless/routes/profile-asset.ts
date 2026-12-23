@@ -44,6 +44,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
             items: Type.Array(ProfileFileResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -80,15 +81,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const file = await config.models.ProfileFile.from(req.params.asset);
-
-            if (file.username !== user.email) {
-                throw new Err(403, null, 'You do not have permission to delete this asset');
-            }
+            const file = await config.models.ProfileFile.fromOwned(user, req.params.asset, {
+                status: 403,
+                message: 'You do not have permission to delete this asset',
+            });
 
             await profileFileControl.delete(file, user.email);
 
@@ -185,11 +186,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            let file = await config.models.ProfileFile.from(req.params.asset);
-
-            if (file.username !== user.email) {
-                throw new Err(403, null, 'You do not have permission to modify this asset');
-            }
+            let file = await config.models.ProfileFile.fromOwned(user, req.params.asset);
 
             if (req.body.parent) {
                 await profileFileControl.ensureParentPermission(req.body.parent, user.email, file.id);

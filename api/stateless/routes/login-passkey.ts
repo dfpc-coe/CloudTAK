@@ -91,6 +91,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 last_used: Type.Union([Type.String(), Type.Null()]),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
@@ -146,6 +147,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             attestation: Type.Optional(Type.String()),
             extensions: Type.Optional(Type.Unknown()),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
@@ -191,6 +193,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             credential_id: Type.String(),
             created: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
@@ -374,15 +377,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             status: Type.Integer(),
             message: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             await assertPasskeysEnabled();
             const user = await Auth.as_user(config, req);
 
-            const passkey = await config.models.ProfilePasskey.from(req.params.id);
-            if (passkey.username !== user.email) {
-                throw new Err(403, null, 'Cannot delete another user\'s passkey');
-            }
+            await config.models.ProfilePasskey.fromOwned(user, req.params.id);
 
             await config.models.ProfilePasskey.delete(req.params.id);
 

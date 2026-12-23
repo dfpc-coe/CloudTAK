@@ -54,6 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         `,
         body: ProfileLocationBody,
         res: StandardResponse,
+        security: Auth.security(),
     }, submit);
 
     await schema.post('/profile/location', {
@@ -66,5 +67,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         `,
         body: ProfileLocationBody,
         res: StandardResponse,
+        security: Auth.security(),
     }, submit);
 }

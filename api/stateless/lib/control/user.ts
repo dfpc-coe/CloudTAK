@@ -10,6 +10,9 @@ import VideoServiceControl from './video-service.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
 import { revokeSessions } from '../user/session.js';
 import { canonicalUsername } from '../../../common/models/Profile.js';
+import Err from '@openaddresses/batch-error';
+import type { AuthUser } from '../../../common/auth.js';
+import { isOwnerOrAdmin } from '../../../common/access.js';
 
 export default class UserControl {
     config: Config;
@@ -85,6 +88,13 @@ export default class UserControl {
         if (disabled) await this.revokeSessions(username);
 
         return profile;
+    }
+
+    /** Login sessions are open to the user they belong to and System Admins */
+    ensureSessionAccess(user: AuthUser, username: string, action: string): void {
+        if (!isOwnerOrAdmin(user, { username })) {
+            throw new Err(403, null, `Only a System Administrator can ${action} login sessions for another user`);
+        }
     }
 
     async revokeSessions(username: string): Promise<void> {

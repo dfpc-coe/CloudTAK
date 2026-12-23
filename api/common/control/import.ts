@@ -15,6 +15,9 @@ import type { Json } from '@openaddresses/batch-generic';
 import { Import_Status } from '../enums.js';
 import { sendPush, PagingPriority } from '../paging.js';
 import TAKServerControl from './takserver.js';
+import { AuthUser } from '../auth.js';
+import type { AuthResource } from '../auth.js';
+import { isOwner, isOwnerOrAdmin } from '../access.js';
 
 export enum ImportSourceEnum {
     UPLOAD = 'Upload',
@@ -34,6 +37,24 @@ export default class ImportControl {
 
     constructor(config: HubConfig) {
         this.config = config;
+    }
+
+    /** An Import is open to the user that created it and System Admins - an Import token only ever reaches its own Import */
+    canAccess(auth: AuthUser | AuthResource, imported: { username: string }): boolean {
+        return !(auth instanceof AuthUser) || isOwnerOrAdmin(auth, imported);
+    }
+
+    ensureAccess(auth: AuthUser | AuthResource, imported: { username: string }): void {
+        if (!this.canAccess(auth, imported)) {
+            throw new Err(400, null, 'You did not create this import');
+        }
+    }
+
+    /** Only the user that created an Import may upload to it or change its status */
+    ensureOwner(auth: AuthUser | AuthResource, imported: { username: string }): void {
+        if (auth instanceof AuthUser && !isOwner(auth, imported)) {
+            throw new Err(400, null, 'You did not create this import');
+        }
     }
 
     async fail(id: string, error: unknown): Promise<void> {

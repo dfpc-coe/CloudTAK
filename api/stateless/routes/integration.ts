@@ -52,10 +52,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(IntegrationResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.Integration.list({
                 limit: req.query.limit,
                 page: req.query.page,
@@ -92,8 +91,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const integration = await config.models.Integration.generate(req.body);
 
             res.json(integration);
@@ -113,8 +110,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const layers = await config.models.Layer.count({
                 where: eq(LayerSchema.task, req.params.integrationid),
             });
@@ -143,10 +138,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 Type.Array(Type.String()),
             ),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { total, tasks } = await ECR.versions();
 
             res.json({
@@ -172,10 +166,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 deployed: Type.Boolean(),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { tasks } = await ECR.versions();
 
             const list = tasks.get(req.params.prefix) || [];
@@ -214,10 +207,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             deployed: Type.Boolean(),
             capabilities: Type.Union([StaticCapabilitiesSchema, Type.Null()]),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { tasks } = await ECR.versions();
 
             const versions = tasks.get(req.params.prefix);
@@ -248,8 +240,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { tasks } = await ECR.versions();
 
             const versions = tasks.get(req.params.prefix);
@@ -279,10 +269,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             integrationid: Type.Integer(),
         }),
         res: IntegrationResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const integration = await config.models.Integration.from(req.params.integrationid);
 
             res.json(integration);
@@ -311,8 +300,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const integration = await config.models.Integration.commit(req.params.integrationid, req.body);
 
             res.json(integration);
@@ -331,10 +318,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             body: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const integration = await config.models.Integration.from(req.params.integrationid);
 
             if (integration.readme) {

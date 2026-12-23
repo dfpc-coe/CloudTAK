@@ -28,6 +28,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ProfileTokenResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -57,6 +58,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             name: Type.String(),
         }),
         res: CreateProfileTokenResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -84,12 +86,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             name: Type.Optional(Type.String()),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const token = await config.models.ProfileToken.from(sql`id = ${Number(req.params.id)}::INT`);
-            if (token.username !== user.email) throw new Err(403, null, 'You can only modify your own tokens');
+            const token = await config.models.ProfileToken.fromOwned(user, sql`id = ${Number(req.params.id)}::INT`);
 
             await config.models.ProfileToken.commit(sql`id = ${token.id}::INT`, {
                 updated: sql`Now()`,
@@ -110,11 +112,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.Integer(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const token = await config.models.ProfileToken.from(sql`id = ${Number(req.params.id)}::INT`);
-            if (token.username !== user.email) throw new Err(403, null, 'You can only modify your own tokens');
+            const token = await config.models.ProfileToken.fromOwned(user, sql`id = ${Number(req.params.id)}::INT`);
 
             await config.models.ProfileToken.delete(sql`id = ${token.id}::INT`);
 

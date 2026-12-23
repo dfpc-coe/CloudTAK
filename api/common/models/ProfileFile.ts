@@ -1,5 +1,6 @@
 import Err from '@openaddresses/batch-error';
-import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-generic';
+import type { GenericList, GenericListInput } from '@openaddresses/batch-generic';
+import OwnedModeler from './Owned.js';
 import { Static } from '@sinclair/typebox';
 import { ProfileFileResponse } from '../types.js';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -7,11 +8,11 @@ import { ProfileFile, ProfileFileChannel } from '../schema.js';
 import { SQL, is, sql, eq, asc, desc } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 
-export default class ProfileFileModel extends Modeler<typeof ProfileFile> {
+export default class ProfileFileModel extends OwnedModeler<typeof ProfileFile> {
     constructor(
         pool: PostgresJsDatabase<Record<string, unknown>>,
     ) {
-        super(pool, ProfileFile);
+        super(pool, ProfileFile, { status: 403, message: 'You do not have permission to modify this asset' });
     }
 
     async augmented_from(id: unknown): Promise<Static<typeof ProfileFileResponse>> {

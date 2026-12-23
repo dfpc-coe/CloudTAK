@@ -18,6 +18,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Profile',
         description: 'Get User\'s Profile',
         res: ProfileResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -35,6 +36,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Update User\'s Profile',
         body: ProfilePatchBody,
         res: ProfileResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

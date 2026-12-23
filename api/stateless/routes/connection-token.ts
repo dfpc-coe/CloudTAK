@@ -33,9 +33,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ConnectionTokenResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
@@ -70,9 +71,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: CreateConnectionTokenResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { auth, connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { auth, connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
@@ -107,9 +109,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
@@ -138,9 +141,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.Integer({ minimum: 1 }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 

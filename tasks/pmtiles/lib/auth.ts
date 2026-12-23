@@ -36,6 +36,7 @@ export type AuthUser = {
     token: string;
     email: string;
     access: typeof USER_ACCESS[number];
+    is_admin(): boolean;
 };
 
 export type AuthResource = {
@@ -88,6 +89,7 @@ export function tokenParser(raw: string): Auth {
         token: raw,
         email: decoded.email,
         access,
+        is_admin: () => access === 'admin',
     };
 }
 

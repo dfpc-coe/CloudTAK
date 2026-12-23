@@ -74,8 +74,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.Profile.listUsers({
                 filter: req.query.filter,
                 disabled: req.query.disabled,
@@ -184,8 +182,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
-            await Auth.as_user(config, req);
-
             const profile = await profileControl.from(username);
 
             const { auth, oidc_sub } = await config.models.Profile.from(username);
@@ -291,14 +287,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 push: Type.Boolean({ description: 'The device of this session receives push notifications' }),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
             const user = await Auth.as_user(config, req);
 
-            if (!user.is_admin() && username !== user.email) {
-                throw new Err(403, null, 'Only a System Administrator can list login sessions for another user');
-            }
+            userControl.ensureSessionAccess(user, username, 'list');
 
             const list = await config.models.ProfileSession.listFor(username, {
                 limit: req.query.limit,
@@ -345,6 +340,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             ], { description: 'Firebase Cloud Messaging registration token of the device, which receives push notifications until the session ends' }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
@@ -378,14 +374,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             session: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
             const user = await Auth.as_user(config, req);
 
-            if (!user.is_admin() && username !== user.email) {
-                throw new Err(403, null, 'Only a System Administrator can terminate login sessions for another user');
-            }
+            userControl.ensureSessionAccess(user, username, 'terminate');
 
             const session = await config.models.ProfileSession.from(req.params.session);
             if (session.username !== username) throw new Err(404, null, 'Session not found');
