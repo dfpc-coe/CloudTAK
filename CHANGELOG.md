@@ -24,7 +24,8 @@
 
 ### Pending Release
 
-- :bug: Core Form schemas can no longer crash or stall the API - `$async` schemas are refused and `pattern` keywords are evaluated in linear time with RE2, which does not support lookaround or backreferences - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-rw85-962x-wqc2
+- :bug: Sharing a Data Package uses only the file name of each Asset & attachment, so a name containing a path can no longer place the file outside the package - reported by @beartester34
+- :bug: Core Form schemas can no longer crash or stall the API - `$async` schemas are refused and `pattern` keywords are evaluated in linear time with RE2, which does not support lookaround or backreferences - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-rw85-962x-wqc2 - reported by @adam-palmer1 & @beartester34
 - :arrow_up: Generate the Plugin API docs with `typedoc-ts7`
 
 ### v14.20.0 - 2026-12-22

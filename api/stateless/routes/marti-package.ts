@@ -364,7 +364,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             for (const attachment of resolved.attachments) {
                 await pkg.addFile(attachment.body, {
-                    name: attachment.name,
+                    name: path.basename(attachment.name),
                     attachment: attachment.uid,
                 });
             }
@@ -406,7 +406,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 for (const p of pkgs) {
                     await p.addFile(body, {
-                        name: file.name,
+                        name: path.basename(file.name),
                     });
                 }
             }
