@@ -42,6 +42,18 @@ test('start upstream proxy test server', async () => {
             return;
         }
 
+        if (req.url === '/list.html' && req.method === 'GET') {
+            res.writeHead(200, { 'content-type': 'image/png, text/html' });
+            res.end('<!doctype html><script src="/x.js"></script>');
+            return;
+        }
+
+        if (req.url === '/unknown.img' && req.method === 'GET') {
+            res.writeHead(200, { 'content-type': 'image/x-unknown' });
+            res.end('<!doctype html><script src="/x.js"></script>');
+            return;
+        }
+
         if (req.url === '/large.png' && req.method === 'GET') {
             res.writeHead(200, { 'content-type': 'image/png' });
             res.end(Buffer.alloc((10 * 1024 * 1024) + 1));
@@ -468,6 +480,8 @@ test('GET api/proxy/image streams an allowed image', async () => {
         assert.equal(res.headers.get('content-type'), 'image/png');
         assert.equal(res.headers.get('content-length'), String(PNG.byteLength));
         assert.equal(res.headers.get('cache-control'), 'private, max-age=3600');
+        assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(res.headers.get('content-security-policy'), "default-src 'none'; sandbox");
         assert.ok(Buffer.from(res.body).equals(PNG));
     } catch (err) {
         assert.ifError(err);
@@ -516,6 +530,24 @@ test('GET api/proxy/image rejects SVG', async () => {
 
         assert.equal(res.status, 400);
         assert.equal(res.body.message, 'Proxy image URL did not return an image');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET api/proxy/image rejects a Content-Type list or unlisted image type', async () => {
+    try {
+        for (const path of ['/list.html', '/unknown.img']) {
+            const res = await flight.fetch(`/api/proxy/image?url=${encodeURIComponent(`${upstreamOrigin}${path}`)}`, {
+                method: 'GET',
+                auth: {
+                    bearer: flight.token.user,
+                },
+            }, false);
+
+            assert.equal(res.status, 400);
+            assert.equal(res.body.message, 'Proxy image URL did not return an image');
+        }
     } catch (err) {
         assert.ifError(err);
     }
