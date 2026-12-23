@@ -1,7 +1,7 @@
 import path from 'path';
-import { Busboy } from '@fastify/busboy';
 import { Static, Type } from '@sinclair/typebox';
 import AttachmentControl from '../lib/control/attachment.js';
+import readMultipart from '../lib/multipart.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth, { AuthUser, AuthResourceAccess } from '../../common/auth.js';
@@ -93,61 +93,43 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(401, null, 'Only an authenticated user can upload an attachment to a mission');
             }
 
-            const bb = new Busboy({
-                headers: {
-                    'content-type': contentType,
-                },
-                limits: { files: 1 },
+            const files = await readMultipart(req, { files: 1 }, (file) => {
+                return attachmentControl.upload(file.name, file.body);
             });
 
-            const uploads: Promise<{
-                hash: string;
-            }>[] = [];
+            const result = files[0];
 
-            bb.on('file', async (fieldname, file, filename) => {
-                uploads.push(attachmentControl.upload(filename, file));
-            }).on('finish', async () => {
-                try {
-                    const files = await Promise.all(uploads);
-                    const result = files[0];
+            if (!result) throw new Err(400, null, 'No file uploaded');
 
-                    if (!result) throw new Err(400, null, 'No file uploaded');
+            if (req.query.mission && auth instanceof AuthUser) {
+                const profile = await authenticatedProfile(config, auth.email);
+                const api = await takserver.withAuth(profile.auth);
 
-                    if (req.query.mission && auth instanceof AuthUser) {
-                        const profile = await authenticatedProfile(config, auth.email);
-                        const api = await takserver.withAuth(profile.auth);
+                const attachment = await S3.list(`attachment/${result.hash}/`);
+                if (attachment.length < 1 || !attachment[0].Key) throw new Err(400, null, 'Could not find uploaded attachment');
 
-                        const attachment = await S3.list(`attachment/${result.hash}/`);
-                        if (attachment.length < 1 || !attachment[0].Key) throw new Err(400, null, 'Could not find uploaded attachment');
+                const parsed = path.parse(attachment[0].Key);
+                const stream = await S3.get(attachment[0].Key);
 
-                        const parsed = path.parse(attachment[0].Key);
-                        const stream = await S3.get(attachment[0].Key);
+                const content = await api.Files.upload({
+                    name: parsed.base,
+                    contentLength: attachment[0].Size || 0,
+                    keywords: [],
+                    creatorUid: profile.username,
+                }, stream);
 
-                        const content = await api.Files.upload({
-                            name: parsed.base,
-                            contentLength: attachment[0].Size || 0,
-                            keywords: [],
-                            creatorUid: profile.username,
-                        }, stream);
+                const opts: Static<typeof MissionOptions> = await profileControl.subscription(auth.email, req.query.mission);
 
-                        const opts: Static<typeof MissionOptions> = await profileControl.subscription(auth.email, req.query.mission);
+                await api.Mission.attachContents(
+                    req.query.mission,
+                    { hashes: [content.Hash] },
+                    opts,
+                );
+            }
 
-                        await api.Mission.attachContents(
-                            req.query.mission,
-                            { hashes: [content.Hash] },
-                            opts,
-                        );
-                    }
-
-                    res.json({
-                        ...result,
-                    });
-                } catch (err) {
-                    Err.respond(err, res);
-                }
+            res.json({
+                ...result,
             });
-
-            req.pipe(bb);
         } catch (err) {
             Err.respond(err, res);
         }

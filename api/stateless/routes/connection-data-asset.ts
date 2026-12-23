@@ -1,10 +1,9 @@
 import { Static, Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import S3 from '../../common/aws/s3.js';
-import Stream from 'node:stream';
 import { includesWithGlob } from 'array-includes-with-glob';
 import assetList from '../lib/asset.js';
 import type ConfigStateless from '../config.js';
@@ -94,73 +93,46 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (!contentType) throw new Err(400, null, 'Missing Content-Type Header');
 
-            const bb = new Busboy({
-                headers: {
-                    'content-type': contentType,
-                },
-                limits: {
-                    files: 1,
-                },
+            const names = await readMultipart(req, { files: 1 }, async (file) => {
+                await S3.put(`data/${data.id}/${file.name}`, file.body);
+                return file.name;
             });
 
-            let name = '';
-            const assets: Promise<void>[] = [];
-            bb.on('file', async (fieldname, file, filename) => {
-                try {
-                    const passThrough = new Stream.PassThrough();
-                    file.pipe(passThrough);
+            if (!names.length) throw new Err(400, null, 'No Asset Provided');
 
-                    name = filename;
-                    assets.push(S3.put(`data/${data.id}/${filename}`, passThrough));
-                } catch (err) {
-                    Err.respond(err, res);
-                }
-            }).on('finish', async () => {
-                try {
-                    if (!assets.length) throw new Err(400, null, 'No Asset Provided');
+            const name = names[0];
 
-                    await assets[0];
+            const api = await takserver.asConnection(connection);
 
-                    const api = await takserver.asConnection(connection);
+            const content = await api.Files.upload({
+                name: name,
+                contentLength: Number(req.headers['content-length']),
+                keywords: [],
+                creatorUid: `CloudTAK-Conn-${req.params.connectionid}`,
+            }, req);
 
-                    const data = await config.models.Data.from(req.params.dataid);
-                    if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            // @ts-expect-error Morgan will throw an error after not getting req.ip and there not being req.connection.remoteAddress
+            req.connection = {
+                // @ts-expect-error Not in spec
+                remoteAddress: req._remoteAddress || '127.0.0.1',
+            };
 
-                    const content = await api.Files.upload({
-                        name: name,
-                        contentLength: Number(req.headers['content-length']),
-                        keywords: [],
-                        creatorUid: `CloudTAK-Conn-${req.params.connectionid}`,
-                    }, req);
+            try {
+                await DataMission.sync(config, data);
+            } catch (err) {
+                console.error(err);
+            }
 
-                    // @ts-expect-error Morgan will throw an error after not getting req.ip and there not being req.connection.remoteAddress
-                    req.connection = {
-                        // @ts-expect-error Not in spec
-                        remoteAddress: req._remoteAddress || '127.0.0.1',
-                    };
-
-                    try {
-                        await DataMission.sync(config, data);
-                    } catch (err) {
-                        console.error(err);
-                    }
-
-                    await api.Mission.attachContents(data.mission_guid || data.name, {
-                        hashes: [content.Hash],
-                    }, {
-                        token: data.mission_token || undefined,
-                    });
-
-                    res.json({
-                        status: 200,
-                        message: 'Asset Uploaded',
-                    });
-                } catch (err) {
-                    Err.respond(err, res);
-                }
+            await api.Mission.attachContents(data.mission_guid || data.name, {
+                hashes: [content.Hash],
+            }, {
+                token: data.mission_token || undefined,
             });
 
-            req.pipe(bb);
+            res.json({
+                status: 200,
+                message: 'Asset Uploaded',
+            });
         } catch (err) {
             Err.respond(err, res);
         }

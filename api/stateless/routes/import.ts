@@ -7,7 +7,7 @@ import path from 'node:path';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import { Param } from '@openaddresses/batch-generic';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import type ConfigStateless from '../config.js';
 import S3 from '../../common/aws/s3.js';
 import crypto from 'node:crypto';
@@ -155,50 +155,23 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (imported.status !== Import_Status.EMPTY) throw new Err(400, null, 'An asset is already associated with this import');
             if (imported.username !== user.email) throw new Err(400, null, 'You did not create this import');
 
-            const bb = new Busboy({
-                headers: {
-                    'content-type': contentType,
-                },
-                limits: { files: 1 },
-            });
+            await readMultipart(req, { files: 1 }, async (file) => {
+                const ext = path.parse(file.name).ext;
 
-            const uploads: Promise<unknown>[] = [];
-            bb.on('file', async (fieldname, file, filename) => {
-                uploads.push((async function () {
-                    const res = {
-                        file: filename,
-                        ext: path.parse(filename).ext,
-                    };
-
-                    try {
-                        await S3.put(`import/${imported.id}${res.ext}`, file);
-
-                        await config.models.Import.commit(imported.id, {
-                            status: Import_Status.PENDING,
-                            error: null,
-                        });
-                    } catch (err) {
-                        file.resume();
-                        await importControl.fail(imported.id, err);
-                        throw err;
-                    }
-
-                    return res;
-                })());
-            }).on('finish', async () => {
                 try {
-                    await Promise.all(uploads);
-                    // Refetch to get updated status after commit
-                    const refetchedImport = await config.models.Import.augmented_from(req.params.import);
-                    res.json(refetchedImport);
+                    await S3.put(`import/${imported.id}${ext}`, file.body);
+
+                    await config.models.Import.commit(imported.id, {
+                        status: Import_Status.PENDING,
+                        error: null,
+                    });
                 } catch (err) {
-                    Err.respond(err, res);
+                    await importControl.fail(imported.id, err);
+                    throw err;
                 }
-            }).on('error', (err: Error) => {
-                Err.respond(err, res);
             });
 
-            req.pipe(bb);
+            res.json(await config.models.Import.augmented_from(req.params.import));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -227,65 +200,40 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'Unsupported Content-Type');
             }
 
-            const bb = new Busboy({
-                headers: {
-                    'content-type': contentType,
-                },
-                limits: { files: 5 },
-            });
+            const imports = await readMultipart(req, { files: 5 }, async (file) => {
+                const res = {
+                    file: file.name,
+                    ext: path.parse(file.name).ext,
+                    uid: crypto.randomUUID(),
+                };
 
-            const uploads: Promise<{
-                file: string;
-                uid: string;
-                ext: string;
-            }>[] = [];
-            bb.on('file', async (fieldname, file, filename) => {
-                uploads.push((async function () {
-                    const res = {
-                        file: filename,
-                        ext: path.parse(filename).ext,
-                        uid: crypto.randomUUID(),
-                    };
+                // Generate the row in the Empty state so the events worker
+                // (which polls for Pending imports) cannot pick it up before
+                // the S3 object has been fully written. Once the upload is
+                // finished we transition the row to Pending.
+                await config.models.Import.generate({
+                    name: res.file,
+                    username: user.email,
+                    id: res.uid,
+                    status: Import_Status.EMPTY,
+                });
 
-                    // Generate the row in the Empty state so the events worker
-                    // (which polls for Pending imports) cannot pick it up before
-                    // the S3 object has been fully written. Once the upload is
-                    // finished we transition the row to Pending.
-                    await config.models.Import.generate({
-                        name: res.file,
-                        username: user.email,
-                        id: res.uid,
-                        status: Import_Status.EMPTY,
-                    });
-
-                    try {
-                        await S3.put(`import/${res.uid}${res.ext}`, file);
-
-                        await config.models.Import.commit(res.uid, {
-                            status: Import_Status.PENDING,
-                            error: null,
-                        });
-                    } catch (err) {
-                        file.resume();
-                        await importControl.fail(res.uid, err);
-                        throw err;
-                    }
-
-                    return res;
-                })());
-            }).on('finish', async () => {
                 try {
-                    res.json({
-                        imports: await Promise.all(uploads),
+                    await S3.put(`import/${res.uid}${res.ext}`, file.body);
+
+                    await config.models.Import.commit(res.uid, {
+                        status: Import_Status.PENDING,
+                        error: null,
                     });
                 } catch (err) {
-                    Err.respond(err, res);
+                    await importControl.fail(res.uid, err);
+                    throw err;
                 }
-            }).on('error', (err: Error) => {
-                Err.respond(err, res);
+
+                return res;
             });
 
-            req.pipe(bb);
+            res.json({ imports });
         } catch (err) {
             Err.respond(err, res);
         }

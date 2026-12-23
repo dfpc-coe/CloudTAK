@@ -1,7 +1,7 @@
 import Err from '@openaddresses/batch-error';
 import { fromProtocol } from '../lib/factory-basemap.js';
 import Auth, { AuthUserAccess, AuthUser, ResourceCreationScope, AuthResourceAccess } from '../../common/auth.js';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import type ConfigStateless from '../config.js';
 import { Response } from 'express';
 import stream2buffer from '../lib/stream.js';
@@ -52,34 +52,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contentType = req.headers['content-type'];
 
             if (contentType && contentType.startsWith('multipart/form-data')) {
-                const bb = new Busboy({
-                    headers: {
-                        'content-type': contentType,
-                    },
-                    limits: {
-                        files: 1,
-                    },
-                });
+                const files = await readMultipart(req, { files: 1 }, file => stream2buffer(file.body));
 
-                let filePromise: Promise<Buffer> | undefined;
+                if (!files.length) throw new Err(400, null, 'No XML file received');
 
-                bb.on('file', (_fieldname, file) => {
-                    filePromise = stream2buffer(file);
-                }).on('finish', async () => {
-                    try {
-                        if (!filePromise) {
-                            throw new Err(400, null, 'No XML file received');
-                        }
-
-                        const buffer = await filePromise;
-
-                        res.json(basemapControl.importXML(buffer.toString('utf8')));
-                    } catch (err) {
-                        Err.respond(err, res);
-                    }
-                });
-
-                req.pipe(bb);
+                res.json(basemapControl.importXML(files[0].toString('utf8')));
             } else if (contentType && contentType.startsWith('text/plain')) {
                 const imported = await basemapControl.import(String(req.body));
                 res.json(imported);

@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import path from 'node:path';
 import fs from 'node:fs';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import qr from 'qr-image';
 import tokml from 'tokml';
 import Schema from '@openaddresses/batch-schema';
@@ -721,66 +721,35 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const { username: creatorUid, api, opts } = await missionControl.scoped(req, req.params.guid);
 
-            const bb = new Busboy({
-                headers: {
-                    'content-type': contentType,
-                },
-                limits: {
-                    files: 1,
-                },
+            const staged = await readMultipart(req, { files: 1 }, async (file) => {
+                return {
+                    name: path.basename(req.query.name || file.name),
+                    ...await attachmentControl.stage(file.body),
+                };
             });
 
-            let staged: Promise<{ path: string; size: number; cleanup: () => Promise<void>; name: string }> | undefined;
+            try {
+                if (!staged.length) throw new Err(400, null, 'No file uploaded');
 
-            bb.on('file', (fieldname, file, filename) => {
-                const name = path.basename(req.query.name || filename);
+                const content = await api.Files.upload({
+                    name: staged[0].name,
+                    contentLength: staged[0].size,
+                    keywords: [],
+                    creatorUid,
+                }, fs.createReadStream(staged[0].path));
 
-                staged = attachmentControl.stage(name, file).then((result) => {
-                    return { ...result, name };
-                });
+                const missionContent = await api.Mission.attachContents(
+                    req.params.guid,
+                    {
+                        hashes: [content.Hash],
+                    },
+                    opts,
+                );
 
-                // Drain the part so busboy still reaches 'finish' and reports the failure
-                staged.catch(() => file.resume());
-            }).on('error', (err) => {
-                req.unpipe(bb);
-                req.resume();
-
-                if (staged) staged.then(file => file.cleanup()).catch(() => {});
-
-                Err.respond(err, res);
-            }).on('finish', async () => {
-                let cleanup: (() => Promise<void>) | undefined;
-
-                try {
-                    if (!staged) throw new Err(400, null, 'No file uploaded');
-
-                    const file = await staged;
-                    cleanup = file.cleanup;
-
-                    const content = await api.Files.upload({
-                        name: file.name,
-                        contentLength: file.size,
-                        keywords: [],
-                        creatorUid,
-                    }, fs.createReadStream(file.path));
-
-                    const missionContent = await api.Mission.attachContents(
-                        req.params.guid,
-                        {
-                            hashes: [content.Hash],
-                        },
-                        opts,
-                    );
-
-                    res.json(missionContent);
-                } catch (err) {
-                    Err.respond(err, res);
-                } finally {
-                    if (cleanup) await cleanup();
-                }
-            });
-
-            req.pipe(bb);
+                res.json(missionContent);
+            } finally {
+                await Promise.all(staged.map(file => file.cleanup()));
+            }
         } catch (err) {
             Err.respond(err, res);
         }
