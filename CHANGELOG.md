@@ -24,6 +24,10 @@
 
 ### Pending Release
 
+### v14.20.2 - 2026-12-22
+
+- :bug: The image proxy endpoint could be used to craft an HTML response that would be executed by the browser - `POST /api/proxy` now refuses any request with a `Content-Type` not strictly of a supported image type - Credit @beartester34
+
 ### v14.20.1 - 2026-12-22
 
 - :bug: A malformed WebSocket frame closes only the socket that sent it and no longer stops the API - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-4hvp-f69q-5w75
