@@ -106,6 +106,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             res.setHeader('Content-Length', body.byteLength);
             res.setHeader('Content-Disposition', 'inline');
             res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
             res.setHeader('Cache-Control', `private, max-age=${Default.ProxyImageCacheSeconds}`);
             res.end(body);
         } catch (err) {
