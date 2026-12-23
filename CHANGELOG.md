@@ -24,6 +24,9 @@
 
 ### Pending Release
 
+- :bug: Core Form schemas can no longer crash or stall the API - `$async` schemas are refused and `pattern` keywords are evaluated in linear time with RE2, which does not support lookaround or backreferences - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-rw85-962x-wqc2
+- :arrow_up: Generate the Plugin API docs with `typedoc-ts7`
+
 ### v14.20.0 - 2026-12-22
 
 - :tada: Sign in with an OIDC Identity Provider (SSO) - the Authorization Code flow is implemented behind the existing `oidc::*` settings, where the `Sign in with SSO` button previously returned a 404 - https://github.com/dfpc-coe/CloudTAK/issues/661
