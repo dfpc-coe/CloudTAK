@@ -14,7 +14,7 @@
             style='
                 z-index: 4;
                 right: calc(8px + env(safe-area-inset-right, 0px));
-                top: calc(76px + var(--status-bar-height, 0px));
+                top: calc(var(--cloudtak-top-bar-height) + 16px + var(--status-bar-height, 0px));
                 bottom: calc(8px + var(--map-bottom-inset, 0px));
             '
             :style='`
