@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import type { Readable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import Sinon from 'sinon';
 import Flight from './flight.js';
 import S3 from '../common/aws/s3.js';
@@ -37,7 +38,7 @@ function stubS3(): string[] {
 
     Sinon.stub(S3, 'put').callsFake(async (key: string, body: Readable | string) => {
         if (typeof body !== 'string') {
-            for await (const chunk of body) void chunk;
+            await finished(body.resume());
         }
 
         keys.push(key);
