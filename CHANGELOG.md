@@ -23,6 +23,9 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :rocket: The app pings the server over its WebSocket every 25s while in the foreground and reconnects if nothing arrives within 15s, so a connection that silently stops passing traffic is noticed
+- :white_check_mark: Tests for the WebSocket heartbeat
+- Closes: https://github.com/dfpc-coe/CloudTAK/issues/2182
 
 ### v14.21.0 - 2026-12-23
 
