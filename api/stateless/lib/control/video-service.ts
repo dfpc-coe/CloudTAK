@@ -9,6 +9,7 @@ import { VideoLeaseResponse } from '../../../common/types.js';
 import { VideoLease_SourceType } from '../../../common/enums.js';
 import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
 import TAKServerControl from '../../../common/control/takserver.js';
+import { userChannelList, connectionChannelList, ensureWriteChannelNames, readableNames, writableNames } from '../../../common/control/tak-channels.js';
 
 export enum ProtocolPopulation {
     TEMPLATE,
@@ -505,6 +506,7 @@ export default class VideoServiceControl {
         share: boolean;
         channel?: string | null;
         proxy?: string | null;
+        admin?: boolean;
     }): Promise<Static<typeof VideoLeaseResponse>> {
         const video = await this.settings();
         if (!video.configured) throw new Err(400, null, 'Media Integration is not configured');
@@ -518,6 +520,8 @@ export default class VideoServiceControl {
         } else if (opts.publish && !opts.channel) {
             throw new Err(400, null, 'Channel must be set when publish is true');
         }
+
+        if (opts.channel) await this.ensureWrite(opts.channel, opts);
 
         let lease = await this.config.models.VideoLease.generate({
             name: opts.name,
@@ -644,6 +648,21 @@ export default class VideoServiceControl {
     }
 
     /**
+     * The channel of a lease must be one its requester can send to - System
+     * Admins may assign any channel
+     */
+    async ensureWrite(channel: string, opts: { username?: string; connection?: number; admin?: boolean }): Promise<void> {
+        if (opts.admin) return;
+
+        if (opts.connection) {
+            const connection = await this.config.models.Connection.from(opts.connection);
+            ensureWriteChannelNames(await connectionChannelList(this.config, connection), [channel], 'the Connection is');
+        } else if (opts.username) {
+            ensureWriteChannelNames(await userChannelList(this.config, opts.username), [channel], 'you are');
+        }
+    }
+
+    /**
      * Fetches a lease and performs permission checks based on the provided options
      *
      * @param leaseid Integer Lease ID or String Lease Path
@@ -652,6 +671,7 @@ export default class VideoServiceControl {
      * @param opts.connection Connection ID if accessing via Connection
      * @param opts.username Username if accessing via CloudTAK Map
      * @param opts.admin Boolean indicating if the user is an admin
+     * @param opts.write The lease is being changed - a shared lease then takes being able to send to its channel
      */
     async from(
         id: number | string,
@@ -659,6 +679,7 @@ export default class VideoServiceControl {
             connection?: number;
             username?: string;
             admin: boolean;
+            write?: boolean;
         },
     ): Promise<Static<typeof VideoLeaseResponse>> {
         let lease;
@@ -681,12 +702,12 @@ export default class VideoServiceControl {
             if (opts.username === lease.username) {
                 return lease;
             } else {
-                const api = await new TAKServerControl(this.config).asUser(opts.username);
-                const groups = (await api.Group.list({ useCache: true }))
-                    .data.map(group => group.name);
+                const channels = await userChannelList(this.config, opts.username);
 
-                if (lease.username !== opts.username && (!lease.share || !lease.channel || !groups.includes(lease.channel))) {
+                if (!lease.share || !lease.channel || !readableNames(channels).has(lease.channel)) {
                     throw new Err(400, null, 'You can only access a lease you created or that is assigned to a channel you are in');
+                } else if (opts.write && !writableNames(channels).has(lease.channel)) {
+                    throw new Err(403, null, 'You have read-only access to the channel this lease is assigned to');
                 }
 
                 return lease;
@@ -721,7 +742,9 @@ export default class VideoServiceControl {
         const video = await this.settings();
         if (!video.configured) throw new Err(400, null, 'Media Integration is not configured');
 
-        let lease = await this.from(leaseid, opts);
+        let lease = await this.from(leaseid, { ...opts, write: true });
+
+        if (body.channel && body.channel !== lease.channel) await this.ensureWrite(body.channel, opts);
 
         if (lease.connection && !opts.connection) {
             throw new Err(400, null, 'Lease must be edited in the context of a Connection');

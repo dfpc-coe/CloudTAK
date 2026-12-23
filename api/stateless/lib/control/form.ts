@@ -8,7 +8,7 @@ import type { GenericList, GenericListInput } from '@openaddresses/batch-generic
 import type { AuthUser } from '../../../common/auth.js';
 import type { CoreFormResponse, CoreFormResponseResponse } from '../../../common/types.js';
 import type ConfigStateless from '../../config.js';
-import { userChannels } from '../../../common/control/tak-channels.js';
+import { userChannels, userWriteChannels, ensureWriteChannels } from '../../../common/control/tak-channels.js';
 import EntityControl from './entity.js';
 import type { SharedEntity } from './entity.js';
 
@@ -71,6 +71,14 @@ export default class FormControl {
                 channels: [...await userChannels(this.config, user.email)],
             },
         });
+    }
+
+    /** Channels a Form is newly shared with must be ones the user can send to */
+    async ensureWrite(user: AuthUser, channels: number[], current: number[] = []): Promise<void> {
+        const added = channels.filter(channel => !current.includes(channel));
+        if (!added.length) return;
+
+        ensureWriteChannels(await userWriteChannels(this.config, user.email), added, 'you are');
     }
 
     /**

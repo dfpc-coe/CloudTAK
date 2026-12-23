@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import Sinon from 'sinon';
 import { Readable } from 'node:stream';
 import { ProfileFileChannel } from '../common/schema.js';
@@ -297,7 +298,7 @@ test('GET: api/profile/asset includes channel shared files', async () => {
                     type: 'com.bbn.marti.remote.groups.Group',
                     data: [{
                         name: 'Shared Ops',
-                        direction: 'IN',
+                        direction: 'OUT',
                         active: true,
                         bitpos: 42,
                     }],
@@ -428,6 +429,68 @@ test('GET: api/profile/asset/:asset.:ext - unshared file from another user is fo
         assert.ifError(err);
     } finally {
         Sinon.restore();
+    }
+});
+
+/** Report one channel to every certificate, active, with the given directions */
+function memberOf(directions: string[], bitpos = 7, name = 'SAR') {
+    return async (request: IncomingMessage, response: ServerResponse): Promise<boolean> => {
+        if (request.method !== 'GET' || request.url !== '/Marti/api/groups/all?useCache=true') return false;
+
+        response.setHeader('Content-Type', 'application/json');
+        response.write(JSON.stringify({
+            version: '3',
+            type: 'com.bbn.marti.remote.groups.Group',
+            data: directions.map(direction => ({ name, direction, created: '2026-01-01', type: 'SYSTEM', bitpos, active: true })),
+        }));
+        response.end();
+        return true;
+    };
+}
+
+test('PATCH: api/profile/asset/:asset - sharing takes a Channel the user can send to', async () => {
+    const readOnly = memberOf(['OUT'], 9, 'Read Only');
+    const both = memberOf(['IN', 'OUT'], 9, 'Read Write');
+
+    try {
+        await flight.config?.models.ProfileFile.generate({
+            id: '5f0c2a52-6f0b-4d6d-9d0e-3a1b8b1f7c11',
+            username: 'admin@example.com',
+            path: '/',
+            name: 'channel-check.zip',
+            iconset: null,
+            size: 1,
+            artifacts: [],
+        });
+
+        flight.tak.mockMarti.unshift(readOnly);
+        await flight.refreshChannels('admin@example.com');
+
+        const refused = await flight.fetch('/api/profile/asset/5f0c2a52-6f0b-4d6d-9d0e-3a1b8b1f7c11', {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { channels: [9] },
+        }, false);
+        assert.equal(refused.status, 400);
+        assert.equal(refused.body.message, 'channels contains Channels that do not exist or that you are not able to send to: 9');
+
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(readOnly), 1, both);
+        await flight.refreshChannels('admin@example.com');
+
+        const shared = await flight.fetch('/api/profile/asset/5f0c2a52-6f0b-4d6d-9d0e-3a1b8b1f7c11', {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { channels: [9] },
+        }, true);
+        assert.deepEqual(shared.body.channels, [9]);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        for (const mock of [readOnly, both]) {
+            const index = flight.tak.mockMarti.indexOf(mock);
+            if (index !== -1) flight.tak.mockMarti.splice(index, 1);
+        }
+        await flight.refreshChannels('admin@example.com');
     }
 });
 

@@ -152,6 +152,12 @@ export enum ChatroomType {
     BROADCAST = 'broadcast',
 }
 
+export enum ChannelAccess {
+    READ = 'READ',
+    WRITE = 'WRITE',
+    BOTH = 'BOTH',
+}
+
 export enum ScimGroupDirection {
     IN = 'IN',
     OUT = 'OUT',

@@ -107,7 +107,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            await boardControl.ensureChannelAccess(user, req.body.channel);
+            await boardControl.ensureChannelAccess(user, req.body.channel, true);
 
             const board = await config.models.CoreEventBoard.generate({
                 channel: BigInt(req.body.channel),
@@ -189,7 +189,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const board = await boardControl.boardAccess(user, req.body.board);
+            const board = await boardControl.boardAccess(user, req.body.board, true);
 
             let position = req.body.position;
             if (position === undefined) {
@@ -247,7 +247,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const access = await boardControl.columnAccess(user, req.params.column);
+            const access = await boardControl.columnAccess(user, req.params.column, true);
             let { column } = access;
 
             if (Object.keys(req.body).length > 0) {
@@ -286,7 +286,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { column, board } = await boardControl.columnAccess(user, req.params.column);
+            const { column, board } = await boardControl.columnAccess(user, req.params.column, true);
 
             if (column.type === CoreEventBoardColumn_Type.NOMINATED) {
                 throw new Err(400, null, 'The Nominated Column cannot be deleted');
@@ -397,7 +397,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { column, board } = await boardControl.columnAccess(user, req.body.column);
+            const { column, board } = await boardControl.columnAccess(user, req.body.column, true);
 
             const event = await config.models.CoreEntity.augmented_from(req.body.event);
 
@@ -473,7 +473,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const access = await boardControl.placementAccess(user, req.params.placement);
+            const access = await boardControl.placementAccess(user, req.params.placement, true);
             let { placement } = access;
 
             const moved = req.body.column !== undefined && req.body.column !== placement.column;
@@ -531,7 +531,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { placement, board } = await boardControl.placementAccess(user, req.params.placement);
+            const { placement, board } = await boardControl.placementAccess(user, req.params.placement, true);
 
             const event = await config.models.CoreEntity.augmented_from(placement.event);
 
@@ -590,7 +590,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            let board = await boardControl.boardAccess(user, req.params.board);
+            let board = await boardControl.boardAccess(user, req.params.board, true);
 
             if (Object.keys(req.body).length > 0) {
                 board = await config.models.CoreEventBoard.commit(req.params.board, {
@@ -625,7 +625,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const board = await boardControl.boardAccess(user, req.params.board);
+            const board = await boardControl.boardAccess(user, req.params.board, true);
 
             const boards = await config.models.CoreEventBoard.list({
                 limit: 2,

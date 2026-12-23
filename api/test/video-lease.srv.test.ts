@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import { eq } from 'drizzle-orm';
 import { ProfileVideo } from '../common/schema.js';
 import Flight from './flight.js';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 
 const flight = new Flight();
@@ -10,6 +11,7 @@ const flight = new Flight();
 flight.init({ takserver: true });
 flight.takeoff();
 flight.user();
+flight.user({ username: 'user', admin: false });
 
 test('GET: api/video/lease - MediaServer Query', async () => {
     try {
@@ -383,6 +385,105 @@ test('DELETE: api/video/lease/:lease - lease saved as a Profile Video', async ()
         assert.ifError(err);
     }
 });
+
+/** Report one channel to every certificate, active, with the given directions */
+function memberOf(directions: string[], bitpos = 7, name = 'SAR') {
+    return async (request: IncomingMessage, response: ServerResponse): Promise<boolean> => {
+        if (request.method !== 'GET' || request.url !== '/Marti/api/groups/all?useCache=true') return false;
+
+        response.setHeader('Content-Type', 'application/json');
+        response.write(JSON.stringify({
+            version: '3',
+            type: 'com.bbn.marti.remote.groups.Group',
+            data: directions.map(direction => ({ name, direction, created: '2026-01-01', type: 'SYSTEM', bitpos, active: true })),
+        }));
+        response.end();
+        return true;
+    };
+}
+
+test('Video Lease channels take a channel the user can send to', async () => {
+    const readOnly = memberOf(['OUT']);
+    const both = memberOf(['IN', 'OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(readOnly);
+        await flight.refreshChannels('user@example.com');
+
+        for (const channel of ['SAR', 'Nope']) {
+            const res = await flight.fetch('/api/video/lease', {
+                method: 'POST',
+                auth: { bearer: flight.token.user },
+                body: { name: 'Not Shareable', duration: 3600, share: true, channel },
+            }, false);
+
+            assert.equal(res.status, 400);
+            assert.equal(res.body.message, `channels contains Channels that do not exist or that you are not able to send to: ${channel}`);
+        }
+
+        const mediaClient = agent.get('http://media-server:9997');
+        mediaClient.intercept({ path: '/path', method: 'POST' }).reply(200, {});
+
+        // A lease shared with the channel by another user
+        const shared = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Shared Lease', duration: 3600, share: true, channel: 'SAR' },
+        }, true);
+
+        const read = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.equal(read.body.id, shared.body.id);
+
+        const refused = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { name: 'Renamed by a read-only member', duration: 3600, channel: 'SAR' },
+        }, false);
+        assert.equal(refused.status, 403);
+        assert.equal(refused.body.message, 'You have read-only access to the channel this lease is assigned to');
+
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(readOnly), 1, both);
+        await flight.refreshChannels('user@example.com');
+
+        mediaClient.intercept({ path: `/path/${shared.body.path}`, method: 'GET' }).reply(200, {
+            name: shared.body.path,
+            confName: shared.body.path,
+            source: null,
+            ready: true,
+            readyTime: null,
+            tracks: [],
+            bytesReceived: 0,
+            bytesSent: 0,
+            readers: [],
+        });
+        mediaClient.intercept({ path: `/path/${shared.body.path}`, method: 'PATCH' }).reply(200, {});
+
+        const renamed = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { name: 'Renamed by a member', duration: 3600, channel: 'SAR' },
+        }, true);
+        assert.equal(renamed.body.name, 'Renamed by a member');
+
+        const moved = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { duration: 3600, channel: 'Nope' },
+        }, false);
+        assert.equal(moved.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        for (const mock of [readOnly, both]) {
+            const index = flight.tak.mockMarti.indexOf(mock);
+            if (index !== -1) flight.tak.mockMarti.splice(index, 1);
+        }
+    }
+});
+
 
 test('Mock Media Server Stop', async () => {
     setGlobalDispatcher(originalDispatcher);

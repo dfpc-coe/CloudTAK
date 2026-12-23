@@ -12,7 +12,7 @@ import type {
 } from '../../../common/types.js';
 import type ConfigStateless from '../../config.js';
 import { ETLEventAction } from '../../../common/etl-events.js';
-import { userChannels } from '../../../common/control/tak-channels.js';
+import { userChannelList, readable, writable } from '../../../common/control/tak-channels.js';
 
 export function boardResponse(
     board: typeof CoreEventBoard.$inferSelect,
@@ -77,24 +77,29 @@ export default class BoardControl {
     }
 
     /**
-     * Boards are visible to System Admins and any user with the Board's
-     * Channel currently active
+     * Boards are visible to System Admins and any user that receives from the
+     * Board's Channel and has it active - changing them (`write`) also takes
+     * being able to send to the Channel
      */
-    async ensureChannelAccess(user: AuthUser, channel: number): Promise<void> {
+    async ensureChannelAccess(user: AuthUser, channel: number, write = false): Promise<void> {
         if (user.is_admin()) return;
 
-        const channels = await userChannels(this.config, user.email);
+        const channels = await userChannelList(this.config, user.email);
 
-        if (!channels.has(channel)) {
+        if (!readable(channels).has(channel)) {
             throw new Err(403, null, 'You do not have permission to access Boards for this Channel');
+        }
+
+        if (write && !writable(channels).has(channel)) {
+            throw new Err(403, null, 'You have read-only access to this Channel and cannot change its Boards');
         }
     }
 
-    /** Resolve a Board and check the caller may see the Channel it belongs to */
-    async boardAccess(user: AuthUser, id: string): Promise<typeof CoreEventBoard.$inferSelect> {
+    /** Resolve a Board and check the caller may see - or with `write` change - the Channel it belongs to */
+    async boardAccess(user: AuthUser, id: string, write = false): Promise<typeof CoreEventBoard.$inferSelect> {
         const board = await this.config.models.CoreEventBoard.from(id);
 
-        await this.ensureChannelAccess(user, Number(board.channel));
+        await this.ensureChannelAccess(user, Number(board.channel), write);
 
         return board;
     }
@@ -104,23 +109,23 @@ export default class BoardControl {
      * returned as well so callers that need both don't pay for a second
      * access check
      */
-    async columnAccess(user: AuthUser, id: string): Promise<{
+    async columnAccess(user: AuthUser, id: string, write = false): Promise<{
         column: typeof CoreEventBoardColumn.$inferSelect;
         board: typeof CoreEventBoard.$inferSelect;
     }> {
         const column = await this.config.models.CoreEventBoardColumn.from(id);
 
-        return { column, board: await this.boardAccess(user, column.board) };
+        return { column, board: await this.boardAccess(user, column.board, write) };
     }
 
     /** Resolve a placed Event alongside the Board it sits on */
-    async placementAccess(user: AuthUser, id: string): Promise<{
+    async placementAccess(user: AuthUser, id: string, write = false): Promise<{
         placement: typeof CoreEventBoardEvent.$inferSelect;
         board: typeof CoreEventBoard.$inferSelect;
     }> {
         const placement = await this.config.models.CoreEventBoardEvent.from(id);
 
-        return { placement, board: await this.boardAccess(user, placement.board) };
+        return { placement, board: await this.boardAccess(user, placement.board, write) };
     }
 
     /**
