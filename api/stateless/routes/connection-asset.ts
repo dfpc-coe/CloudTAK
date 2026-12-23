@@ -1,10 +1,9 @@
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import S3 from '../../common/aws/s3.js';
-import Stream from 'node:stream';
 import assetList, { AssetOutput } from '../lib/asset.js';
 import type ConfigStateless from '../config.js';
 import ConnectionControl from '../../common/control/connection.js';
@@ -76,41 +75,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (!contentType) throw new Err(400, null, 'Missing Content-Type Header');
 
-            const bb = new Busboy({
-                headers: {
-                    'content-type': contentType,
-                },
-                limits: {
-                    files: 1,
-                },
+            const assets = await readMultipart(req, { files: 1 }, async (file) => {
+                await S3.put(`connection/${req.params.connectionid}/${file.name}`, file.body);
             });
 
-            const assets: Promise<void>[] = [];
-            bb.on('file', async (fieldname, file, filename) => {
-                try {
-                    const passThrough = new Stream.PassThrough();
-                    file.pipe(passThrough);
+            if (!assets.length) throw new Err(400, null, 'No Asset Provided');
 
-                    assets.push(S3.put(`connection/${req.params.connectionid}/${filename}`, passThrough));
-                } catch (err) {
-                    Err.respond(err, res);
-                }
-            }).on('finish', async () => {
-                try {
-                    if (!assets.length) throw new Err(400, null, 'No Asset Provided');
-
-                    await assets[0];
-
-                    res.json({
-                        status: 200,
-                        message: 'Asset Uploaded',
-                    });
-                } catch (err) {
-                    Err.respond(err, res);
-                }
+            res.json({
+                status: 200,
+                message: 'Asset Uploaded',
             });
-
-            req.pipe(bb);
         } catch (err) {
             Err.respond(err, res);
         }

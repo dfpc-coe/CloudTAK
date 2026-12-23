@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { version } from '../../common/version.js';
 import tar from 'tar-stream';
 import semver from 'semver';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from './multipart.js';
 import Err from '@openaddresses/batch-error';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
@@ -154,55 +154,28 @@ async function readBundle(input: Readable): Promise<PluginBundle> {
 /**
  * Read the Plugin bundle out of a multipart upload
  */
-export function readUpload(req: IncomingMessage): Promise<PluginBundle> {
-    const contentType = req.headers['content-type'];
+export async function readUpload(req: IncomingMessage): Promise<PluginBundle> {
+    const bundles = await readMultipart(req, { files: 1, fileSize: BUNDLE_MAX_BYTES }, async (file) => {
+        if (!/\.(tar\.gz|tgz)$/i.test(file.name || '')) {
+            throw new Err(400, null, 'Only .tar.gz bundles can be uploaded');
+        }
 
-    if (!contentType?.startsWith('multipart/form-data')) {
-        throw new Err(400, null, 'Unsupported Content-Type');
-    }
-
-    return new Promise((resolve, reject) => {
-        const bb = new Busboy({
-            headers: {
-                'content-type': contentType,
-            },
-            limits: {
-                files: 1,
-                fileSize: BUNDLE_MAX_BYTES,
-            },
+        let limited = false;
+        file.body.on('limit', () => {
+            limited = true;
         });
 
-        let bundle: Promise<PluginBundle | undefined> | undefined;
-        let error: unknown;
-
-        bb.on('file', (fieldname, file, filename) => {
-            if (!/\.(tar\.gz|tgz)$/i.test(filename || '')) {
-                error = new Err(400, null, 'Only .tar.gz bundles can be uploaded');
-                file.resume();
-                return;
-            }
-
-            file.on('limit', () => {
-                error = new Err(400, null, `Bundle exceeds ${BUNDLE_MAX_BYTES} bytes`);
-            });
-
-            bundle = readBundle(file).catch((err: unknown) => {
-                error ??= err;
-                return undefined;
-            });
-        }).on('error', (err) => {
-            req.unpipe(bb);
-            req.resume();
-
-            reject(new Err(400, err instanceof Error ? err : new Error(String(err)), 'Malformed multipart upload'));
-        }).on('finish', async () => {
-            const read = await bundle;
-
-            if (error) reject(error);
-            else if (!read) reject(new Err(400, null, 'No Bundle Provided'));
-            else resolve(read);
-        });
-
-        req.pipe(bb);
+        try {
+            const bundle = await readBundle(file.body);
+            if (limited) throw new Err(400, null, `Bundle exceeds ${BUNDLE_MAX_BYTES} bytes`);
+            return bundle;
+        } catch (err) {
+            if (limited) throw new Err(400, null, `Bundle exceeds ${BUNDLE_MAX_BYTES} bytes`);
+            throw err;
+        }
     });
+
+    if (!bundles.length) throw new Err(400, null, 'No Bundle Provided');
+
+    return bundles[0];
 }
