@@ -228,7 +228,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             let username: string | null = null;
             if (user.access !== AuthUserAccess.ADMIN && req.body.scope === ResourceCreationScope.SERVER) {
                 throw new Err(400, null, 'Only Server Admins can create Server scoped basemaps');
-            } else if (user.access === AuthUserAccess.USER || req.body.scope === ResourceCreationScope.USER) {
+            } else if (user.access !== AuthUserAccess.ADMIN || req.body.scope === ResourceCreationScope.USER) {
                 username = user.email;
             }
 
@@ -358,11 +358,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const collection = req.body.collection === '' ? null : req.body.collection;
 
-            if (existing.username && existing.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!existing.username && (user.access !== AuthUserAccess.ADMIN && !user.impersonate)) {
-                throw new Err(400, null, 'Only System Admin can edit Server Resources');
-            }
+            basemapControl.assertWrite(user, existing);
 
             let username: string | null = existing.username;
             if (
@@ -373,7 +369,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'Only Server Admins can edit scoped basemaps');
             } else if (req.body.scope !== undefined && user.access === AuthUserAccess.ADMIN && req.body.scope === ResourceCreationScope.SERVER) {
                 username = null;
-            } else if ((req.body.scope && user.access === AuthUserAccess.USER) || req.body.scope === ResourceCreationScope.USER) {
+            } else if ((req.body.scope && user.access !== AuthUserAccess.ADMIN) || req.body.scope === ResourceCreationScope.USER) {
                 username = user.email;
             }
 
@@ -491,9 +487,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 
-            if (basemap.username && basemap.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            }
+            basemapControl.assertAccess(user, basemap);
 
             const protocol = fromProtocol(basemap.protocol, basemap);
 
@@ -536,9 +530,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 
-            if (basemap.username && basemap.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            }
+            basemapControl.assertAccess(user, basemap);
 
             const protocol = fromProtocol(basemap.protocol, basemap);
 
@@ -573,11 +565,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const basemap = await config.models.Basemap.from(req.params.basemapid);
 
-            if (basemap.username && basemap.username !== user.email && user.access === AuthUserAccess.USER) {
-                throw new Err(400, null, 'You don\'t have permission to access this resource');
-            } else if (!basemap.username && user.access !== AuthUserAccess.ADMIN) {
-                throw new Err(400, null, 'Only System Admin can edit Server Resource');
-            }
+            basemapControl.assertWrite(user, basemap);
 
             const defaultBasemap = await config.models.Setting.typed('map::basemap', -1);
 

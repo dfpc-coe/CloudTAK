@@ -101,7 +101,7 @@ export default class BasemapControl {
             throw err;
         }
 
-        if (parent.username && parent.username !== user.email && user.access === AuthUserAccess.USER) {
+        if (parent.username && parent.username !== user.email && user.access !== AuthUserAccess.ADMIN) {
             throw new Err(400, null, 'You don\'t have permission to access the parent resource');
         }
 
@@ -119,7 +119,7 @@ export default class BasemapControl {
         basemap: { name: string; username: string | null; sharing_enabled: boolean; sharing_token: string | null },
     ): void {
         if (auth instanceof AuthUser) {
-            if (basemap.username && basemap.username !== auth.email && auth.access === AuthUserAccess.USER) {
+            if (basemap.username && basemap.username !== auth.email && !auth.is_admin()) {
                 throw new Err(400, null, 'You don\'t have permission to access this resource');
             }
         } else if (auth instanceof AuthResource) {
@@ -128,6 +128,18 @@ export default class BasemapControl {
             } else if (basemap.sharing_token !== auth.token) {
                 throw new Err(400, null, 'You don\'t have permission to access this resource');
             }
+        }
+    }
+
+    /** Users may change only their own basemaps; server basemaps and those of other users are limited to admins */
+    assertWrite(
+        user: AuthUser,
+        basemap: { username: string | null },
+    ): void {
+        if (basemap.username && basemap.username !== user.email && !user.is_admin()) {
+            throw new Err(400, null, 'You don\'t have permission to access this resource');
+        } else if (!basemap.username && !user.is_admin() && !user.impersonate) {
+            throw new Err(400, null, 'Only System Admin can edit Server Resources');
         }
     }
 

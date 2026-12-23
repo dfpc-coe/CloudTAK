@@ -27,6 +27,7 @@ import { PackageResponse } from './types.js';
 import { authenticatedProfile } from '../../common/control/profile.js';
 import TAKServerControl, { profileUid } from '../../common/control/takserver.js';
 import MissionControl from '../lib/control/mission.js';
+import BasemapControl from '../lib/control/basemap.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
 
 /** Names of the active channels a list of channels can send to */
@@ -124,6 +125,7 @@ function packageExpirationForUpdate(value: string | number | null | undefined): 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const takserver = new TAKServerControl(config);
     const missionControl = new MissionControl(config);
+    const basemapControl = new BasemapControl(config);
     const overlayControl = new ProfileOverlayControl(config);
 
     await schema.post('/marti/package', {
@@ -333,9 +335,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             for (const basemapid of req.body.basemaps) {
                 const basemap = await config.models.Basemap.from(basemapid);
 
-                if (basemap.username && basemap.username !== user.email && user.access === AuthUserAccess.USER) {
-                    throw new Err(400, null, 'You don\'t have permission to access this resource');
-                }
+                basemapControl.assertAccess(user, basemap);
 
                 const xml: string = (new BasemapParser({
                     customMapSource: {

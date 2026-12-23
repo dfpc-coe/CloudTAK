@@ -115,7 +115,7 @@ export default class Basemap {
      */
     authorize(auth: Auth): void {
         if (auth.kind === 'user') {
-            if (this.config.username && this.config.username !== auth.email && auth.access === 'user') {
+            if (this.config.username && this.config.username !== auth.email && auth.access !== 'admin') {
                 throw new Err(400, null, 'You don\'t have permission to access this resource');
             }
         } else {

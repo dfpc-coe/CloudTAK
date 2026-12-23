@@ -484,6 +484,53 @@ test('Video Lease channels take a channel the user can send to', async () => {
     }
 });
 
+test('GET: api/video/lease - lists the leases of other users only when shared', async () => {
+    const both = memberOf(['IN', 'OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(both);
+        await flight.refreshChannels('user@example.com');
+
+        const mediaClient = agent.get('http://media-server:9997');
+        mediaClient.intercept({ path: '/path', method: 'POST' }).reply(200, {}).times(2);
+        mediaClient.intercept({ path: '/paths/list?page=0&itemsPerPage=1000', method: 'GET' }).reply(200, {
+            pageCount: 1,
+            itemCount: 0,
+            items: [],
+        });
+
+        const unshared = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'List Unshared', duration: 3600, secure: true, share: false, channel: 'SAR' },
+        }, true);
+        assert.ok(unshared.body.stream_pass);
+
+        const shared = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'List Shared', duration: 3600, secure: true, share: true, channel: 'SAR' },
+        }, true);
+
+        const refused = await flight.fetch(`/api/video/lease/${unshared.body.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, false);
+        assert.equal(refused.status, 400);
+
+        const list = await flight.fetch('/api/video/lease?expired=all&ephemeral=all&filter=List', {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+
+        assert.deepEqual(list.body.items.map((lease: { id: number }) => lease.id), [shared.body.id]);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        const index = flight.tak.mockMarti.indexOf(both);
+        if (index !== -1) flight.tak.mockMarti.splice(index, 1);
+    }
+});
 
 test('Mock Media Server Stop', async () => {
     setGlobalDispatcher(originalDispatcher);
