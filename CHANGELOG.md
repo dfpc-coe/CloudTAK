@@ -24,6 +24,7 @@
 
 ### Pending Release
 
+- :bug: A malformed WebSocket frame closes only the socket that sent it and no longer stops the API - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-4hvp-f69q-5w75 - reported by @beartester34
 - :arrow_up: Update `@tak-ps/node-cot@14.66.2` in the API, web app & Events task - Data Packages whose ZIP entries, Manifest or file names point outside of the package are refused, so an uploaded or imported package can no longer read or write files elsewhere on the server - reported by @beartester34
 - :arrow_up: Update the Events, PMTiles & Retention tasks to `oxlint@1.99` & `oxlint-tsgolint@7.1`, adding `gcompat` to the Alpine task images for the type-aware linter
 - :bug: Sharing a Data Package uses only the file name of each Asset & attachment, so a name containing a path can no longer place the file outside the package - reported by @beartester34
