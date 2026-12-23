@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :bug: Sign in with SSO & Renew with SSO show a "Redirecting to SSO..." spinner while the browser waits for the Identity Provider - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2199
+
 ### v14.21.0 - 2026-12-23
 
 - :bug: A read-only member of a Channel could change its Event Boards, share Events & Devices with it and edit Events shared with it - changing these now requires being able to send to the Channel - Credit @beartester34

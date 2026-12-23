@@ -31,7 +31,7 @@
         />
         <TablerLoading
             v-if='loading'
-            :desc='renewing ? "Renewing Certificate" : "Logging in"'
+            :desc='redirecting ? "Redirecting to SSO..." : renewing ? "Renewing Certificate" : "Logging in"'
         />
         <template v-else-if='renewing'>
             <TablerInlineAlert
@@ -250,7 +250,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { IconLock, IconFingerprint, IconUser } from '@tabler/icons-vue';
 import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser';
 import type { PublicKeyCredentialRequestOptionsJSON, AuthenticationResponseJSON } from '@simplewebauthn/browser';
-import { isBundledPlatform } from '../../utils/capacitor.ts';
+import { isBundledPlatform, isNativePlatform } from '../../utils/capacitor.ts';
 import { loginConfig, loadLoginConfig } from '../../utils/login-config.ts';
 import { supportsNativeSSO, startSSO, completeSSO, ssoCallback, onAppSSOCallback } from '../../utils/sso.ts';
 import type { SSOCallback } from '../../utils/sso.ts';
@@ -277,6 +277,8 @@ const router = useRouter();
 const appStore = useAppStore();
 
 const loading = ref(false);
+// Waiting for the Identity Provider's sign in page after Sign in with SSO was clicked
+const redirecting = ref(false);
 const storedUsername = ref<string | null>(null);
 const body = ref<Login_Create>({
     username: '',
@@ -322,6 +324,7 @@ watch(() => loginConfig.loaded && loginConfig.passkey.enabled, (enabled) => {
 }, { immediate: true });
 
 onMounted(async () => {
+    window.addEventListener('pageshow', onPageShow);
     void loadLoginConfig();
 
     ssoSession.value = await appStore.getSSO();
@@ -358,21 +361,39 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    window.removeEventListener('pageshow', onPageShow);
     stopAppSSO?.();
     if (!props.renew) WebAuthnAbortService.cancelCeremony();
 });
 
 async function signInWithSSO(): Promise<void> {
     ssoError.value = null;
+    // The browser waits for /api/login/oidc, which can take seconds, with nothing else changing on the page
+    loading.value = true;
+    redirecting.value = true;
 
     try {
         // A renewal returns to where the user was, a login to where they were headed
         const redirect = props.renew ? route.fullPath : route.query.redirect;
 
         await startSSO(typeof redirect === 'string' ? redirect : undefined);
+
+        // The web page is navigated away from, the app stays on screen behind the system browser
+        if (isNativePlatform()) stopRedirecting();
     } catch (err) {
         ssoError.value = err instanceof Error ? err.message : String(err);
+        stopRedirecting();
     }
+}
+
+function stopRedirecting(): void {
+    loading.value = false;
+    redirecting.value = false;
+}
+
+// Going back from the Identity Provider restores this page as it was left, with the spinner on
+function onPageShow(event: PageTransitionEvent): void {
+    if (event.persisted && redirecting.value) stopRedirecting();
 }
 
 async function finishSSO(callback: SSOCallback): Promise<void> {
