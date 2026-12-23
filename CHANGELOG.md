@@ -24,6 +24,8 @@
 
 ### Pending Release
 
+- :bug: Notifications denied by the browser, such as in a private window, are explained in the Permissions dialog & Settings instead of offering a retry that cannot work - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2201
+
 ### v14.21.0 - 2026-12-23
 
 - :bug: A read-only member of a Channel could change its Event Boards, share Events & Devices with it and edit Events shared with it - changing these now requires being able to send to the Channel - Credit @beartester34
