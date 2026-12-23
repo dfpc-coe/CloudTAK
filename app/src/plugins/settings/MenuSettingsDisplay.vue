@@ -57,6 +57,12 @@
                                     v-else
                                     v-model='(profile as any)[item.key]'
                                 />
+                                <div
+                                    v-if='item.preview'
+                                    class='small text-secondary mt-2'
+                                >
+                                    Times are shown as {{ timePreview }}
+                                </div>
                             </div>
                         </div>
                     </StandardItem>
@@ -91,6 +97,8 @@ import {
     IconRotate,
     IconCircleCheck,
     IconBulb,
+    IconTimezone,
+    IconClockHour4,
 } from '@tabler/icons-vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
@@ -104,6 +112,8 @@ import { useMapStore } from '../../stores/map.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import ProfileConfig from '../../base/profile.ts';
 import { COORD_MODES, type CoordMode } from '../../utils/coordinateFormat.ts';
+import { CLOCK_OPTIONS, formatTime, timeZoneOptions, withoutUnchangedTimeSettings } from '../../time.ts';
+import type { ClockSetting } from '../../time.ts';
 const mapStore = useMapStore();
 const deviceStore = useDeviceStore();
 
@@ -121,6 +131,8 @@ type SettingItem = {
     icon: Component;
     type: 'enum' | 'toggle';
     options?: string[];
+    // Shows an example of how a time looks with the current choices under the setting
+    preview?: boolean;
 };
 
 const loading = ref(false);
@@ -221,8 +233,30 @@ const settings: SettingItem[] = [
         type: 'enum',
         options: ['Default', 'Charging', 'Always On'],
     },
+    {
+        key: 'display_time_zone',
+        label: 'Time Zone',
+        icon: IconTimezone,
+        type: 'enum',
+        options: timeZoneOptions(),
+    },
+    {
+        key: 'display_clock',
+        label: 'Clock',
+        icon: IconClockHour4,
+        type: 'enum',
+        options: CLOCK_OPTIONS,
+        preview: true,
+    },
 ];
 
+// What a time looks like with the choices on this page, so the effect is clear before leaving it
+const previewMoment = Date.now();
+const timePreview = computed(() => formatTime(previewMoment, {
+    style: 'full',
+    timeZone: profile.value?.display_time_zone,
+    clock: profile.value?.display_clock as ClockSetting | undefined,
+}));
 const filteredSettings = computed(() => {
     const query = search.value.trim().toLowerCase();
     if (!query) return settings;
@@ -246,6 +280,8 @@ async function getProfile() {
         display_zoom: (await ProfileConfig.get('display_zoom'))?.value,
         display_icon_rotation: (await ProfileConfig.get('display_icon_rotation'))?.value,
         display_wakelock: (await ProfileConfig.get('display_wakelock'))?.value,
+        display_time_zone: (await ProfileConfig.get('display_time_zone'))?.value,
+        display_clock: (await ProfileConfig.get('display_clock'))?.value,
     } as DisplayProfile;
 }
 
@@ -270,10 +306,12 @@ watch(
         if (!newProfile || loading.value) return;
 
         // Determine which key changed by comparing against the snapshot taken after last save
+        let changedKey = '';
         for (const item of settings) {
             const current = (newProfile as DisplayProfile)[item.key as keyof DisplayProfile];
             if (current !== previousValues[item.key]) {
                 savedKey.value = item.key;
+                changedKey = item.key;
                 break;
             }
         }
@@ -284,7 +322,7 @@ watch(
             previousValues[item.key] = (newProfile as DisplayProfile)[item.key as keyof DisplayProfile];
         }
 
-        await mapStore.worker.profile.update(toRaw(newProfile) as DisplayProfileUpdate);
+        await mapStore.worker.profile.update(withoutUnchangedTimeSettings({ ...toRaw(newProfile) }, changedKey) as DisplayProfileUpdate);
 
         mapStore.updateDistanceUnit(newProfile.display_distance);
         mapStore.elevationUnit = newProfile.display_elevation;

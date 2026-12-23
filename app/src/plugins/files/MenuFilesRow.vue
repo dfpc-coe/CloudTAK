@@ -43,7 +43,10 @@
                         </div>
                         <div class='col-12 subheader d-flex align-items-center gap-2 px-2 min-width-0'>
                             <span class='mx-2 user-select-none'>
-                                <TablerBytes :bytes='asset.size' /> - <TablerEpoch :date='asset.updated' />
+                                <TablerBytes :bytes='asset.size' /> - <Time
+                                    :date='asset.updated'
+                                    format='short'
+                                />
                             </span>
                             <div class='ms-auto d-flex align-items-center gap-1 flex-shrink-0'>
                                 <OfflineBadge v-if='offlineIds.has(asset.id)' />
@@ -275,9 +278,9 @@ import {
     TablerIconButton,
     TablerInput,
     TablerBytes,
-    TablerEpoch,
     TablerDropdown
 } from '@tak-ps/vue-tabler';
+import Time from '../../components/util/Time.vue';
 import {
     IconCloudPin,
     IconPackage,

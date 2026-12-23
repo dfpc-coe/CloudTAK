@@ -267,6 +267,11 @@ export enum Profile_Radiation_Dose {
     REMS = 'rems',
 }
 
+export enum Profile_Clock {
+    DEVICE = 'Device Default',
+    H12 = '12 Hour',
+    H24 = '24 Hour',
+}
 export enum Profile_Wake_Lock {
     DEFAULT = 'Default',
     CHARGING = 'Charging',

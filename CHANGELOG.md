@@ -23,6 +23,9 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :tada: Time Zone and Clock display settings (`display::time_zone`, `display::clock`): an administrator sets the organisation default under Admin, Config, Display and each user can choose their own under Display Preferences. The zone is the device's, UTC or a named zone, and the clock follows the device, 12 hour or 24 hour
+- :rocket: Every time that was shown with `TablerEpoch` now goes through one formatter and says which time zone it is in, for example `2026-12-13 21:24 NZDT`, with the full time and the UTC time in the tooltip
+- :white_check_mark: Tests for the time formatter, the `Time` component, and the time zone and clock settings
 
 ### v14.21.0 - 2026-12-23
 

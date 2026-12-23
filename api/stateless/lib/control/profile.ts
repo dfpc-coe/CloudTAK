@@ -2,8 +2,9 @@ import { Static, Type } from '@sinclair/typebox';
 import { TAKRole, TAKGroup } from '@tak-ps/node-tak/lib/api/types';
 import type ConfigStateless from '../../config.js';
 import {
-    toEnum, Profile_Stale, Profile_Speed, Profile_Elevation, Profile_Area, Profile_Distance, Profile_Text, Profile_Projection, Profile_Zoom, Profile_Style, Profile_Coordinate, Profile_Radiation_Dose, Profile_Wake_Lock,
+    toEnum, Profile_Stale, Profile_Speed, Profile_Elevation, Profile_Area, Profile_Distance, Profile_Text, Profile_Projection, Profile_Zoom, Profile_Style, Profile_Coordinate, Profile_Radiation_Dose, Profile_Wake_Lock, Profile_Clock,
 } from '../../../common/enums.js';
+import { DEVICE_TIME_ZONE, isTimeZone, timeZoneOptions } from '../../../common/time-zone.js';
 import { ProfileResponse } from '../../../common/types.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
 
@@ -21,6 +22,8 @@ export const ProfileConfigDefaults = {
     'display::icon_rotation': true,
     'display::radiation_dose': Profile_Radiation_Dose.SIEVERTS,
     'display::wakelock': Profile_Wake_Lock.CHARGING,
+    'display::time_zone': DEVICE_TIME_ZONE,
+    'display::clock': Profile_Clock.DEVICE,
 
     'geometry::point::type': 'u-d-p',
     'geometry::point::color': '#ff0000',
@@ -121,7 +124,25 @@ export const DefaultUnits = Type.Object({
         }),
         options: Type.Array(Type.String()),
     }),
+    time_zone: Type.Object({
+        value: Type.String({
+            default: ProfileConfigDefaults['display::time_zone'],
+        }),
+        options: Type.Array(Type.String()),
+    }),
+    clock: Type.Object({
+        value: Type.Enum(Profile_Clock, {
+            default: ProfileConfigDefaults['display::clock'],
+        }),
+        options: Type.Array(Type.String()),
+    }),
 });
+/**
+ * Settings that follow the organisation default until the user chooses their own: a profile
+ * has no row for them until then, so an organisation that sets a time zone later reaches
+ * everyone who has not picked one.
+ */
+export const ORGANISATION_DEFAULT_KEYS = ['display::time_zone', 'display::clock'] as const;
 
 export default class ProfileControl {
     config: ConfigStateless;
@@ -149,6 +170,14 @@ export default class ProfileControl {
             ...configs,
         };
 
+        // A time zone or clock the user never chose is the one the organisation set (or the device's)
+        const organisation = await this.config.models.Setting.typedMany({
+            'display::time_zone': ProfileConfigDefaults['display::time_zone'],
+            'display::clock': ProfileConfigDefaults['display::clock'],
+        });
+        for (const key of ORGANISATION_DEFAULT_KEYS) {
+            if (!(key in configs)) (full_config as Record<string, unknown>)[key] = organisation[key];
+        }
         for (const key of Object.keys(full_config)) {
             (profile as Record<string, unknown>)[key.replace(/::/g, '_')] = full_config[key as keyof typeof full_config];
         }
@@ -177,6 +206,8 @@ export default class ProfileControl {
             'display::text',
             'display::icon_rotation',
             'display::radiation_dose',
+            'display::time_zone',
+            'display::clock',
         ];
 
         const final: Record<string, string> = {};
@@ -235,6 +266,14 @@ export default class ProfileControl {
             radiation_dose: {
                 value: toEnum.fromString(Type.Enum(Profile_Radiation_Dose), final.radiation_dose || Profile_Radiation_Dose.SIEVERTS),
                 options: Object.values(Profile_Radiation_Dose),
+            },
+            time_zone: {
+                value: final.time_zone && isTimeZone(final.time_zone) ? final.time_zone : DEVICE_TIME_ZONE,
+                options: timeZoneOptions(),
+            },
+            clock: {
+                value: toEnum.fromString(Type.Enum(Profile_Clock), final.clock || Profile_Clock.DEVICE),
+                options: Object.values(Profile_Clock),
             },
         };
     }

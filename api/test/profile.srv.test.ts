@@ -52,6 +52,8 @@ test('GET: api/profile', async () => {
             display_text: 'Medium',
             display_radiation_dose: 'sieverts',
             display_wakelock: 'Charging',
+            display_time_zone: 'Device Default',
+            display_clock: 'Device Default',
             notification_contact: true,
             notification_import: true,
             notification_alert: true,
@@ -117,6 +119,8 @@ test('PATCH: api/profile', async () => {
             display_icon_rotation: true,
             display_radiation_dose: 'sieverts',
             display_wakelock: 'Charging',
+            display_time_zone: 'Device Default',
+            display_clock: 'Device Default',
             notification_contact: true,
             notification_import: true,
             notification_alert: true,
@@ -260,6 +264,8 @@ test('GET: api/profile - New User / New Defaults', async () => {
             display_icon_rotation: false,
             display_radiation_dose: 'rems',
             display_wakelock: 'Charging',
+            display_time_zone: 'Device Default',
+            display_clock: 'Device Default',
             notification_contact: true,
             notification_import: true,
             notification_alert: true,
@@ -312,6 +318,72 @@ test('PATCH: api/profile - Icon Favorites', async () => {
         }, true);
 
         assert.deepEqual(cleared.body.icon_favorites, []);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PUT: api/config - the time zone and clock of the organisation reach a user who chose none', async () => {
+    try {
+        await flight.fetch('/api/config', {
+            method: 'PUT',
+            auth: { bearer: flight.token.admin },
+            body: { 'display::time_zone': 'Pacific/Auckland', 'display::clock': '24 Hour' },
+        }, true);
+        const own = await flight.fetch('/api/profile', { method: 'GET', auth: { bearer: flight.token.configtest } }, true);
+        assert.equal(own.body.display_time_zone, 'Pacific/Auckland');
+        assert.equal(own.body.display_clock, '24 Hour');
+        const other = await flight.fetch('/api/profile', { method: 'GET', auth: { bearer: flight.token.admin } }, true);
+        assert.equal(other.body.display_time_zone, 'Pacific/Auckland', 'a user created before the setting is reached too');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+test('PATCH: api/profile - the user\'s own time zone and clock win over the organisation', async () => {
+    try {
+        const res = await flight.fetch('/api/profile', {
+            method: 'PATCH',
+            auth: { bearer: flight.token.configtest },
+            body: { display_time_zone: 'UTC', display_clock: '12 Hour' },
+        }, true);
+        assert.equal(res.body.display_time_zone, 'UTC');
+        assert.equal(res.body.display_clock, '12 Hour');
+        const other = await flight.fetch('/api/profile', { method: 'GET', auth: { bearer: flight.token.admin } }, true);
+        assert.equal(other.body.display_time_zone, 'Pacific/Auckland', 'nobody else changes');
+        // A new organisation default does not override a choice
+        await flight.fetch('/api/config', {
+            method: 'PUT',
+            auth: { bearer: flight.token.admin },
+            body: { 'display::time_zone': 'America/Denver' },
+        }, true);
+        const again = await flight.fetch('/api/profile', { method: 'GET', auth: { bearer: flight.token.configtest } }, true);
+        assert.equal(again.body.display_time_zone, 'UTC');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+test('PATCH: api/profile and PUT: api/config - an unknown time zone or clock is refused', async () => {
+    try {
+        const profile = await flight.fetch('/api/profile', {
+            method: 'PATCH',
+            auth: { bearer: flight.token.configtest },
+            body: { display_time_zone: 'Mars/Olympus_Mons' },
+        }, false);
+        assert.equal(profile.status, 400);
+        const config = await flight.fetch('/api/config', {
+            method: 'PUT',
+            auth: { bearer: flight.token.admin },
+            body: { 'display::time_zone': 'Mars/Olympus_Mons' },
+        }, false);
+        assert.equal(config.status, 400);
+        const clock = await flight.fetch('/api/profile', {
+            method: 'PATCH',
+            auth: { bearer: flight.token.configtest },
+            body: { display_clock: '13 Hour' },
+        }, false);
+        assert.equal(clock.status, 400);
+        const after = await flight.fetch('/api/profile', { method: 'GET', auth: { bearer: flight.token.configtest } }, true);
+        assert.equal(after.body.display_time_zone, 'UTC', 'nothing was stored');
     } catch (err) {
         assert.ifError(err);
     }

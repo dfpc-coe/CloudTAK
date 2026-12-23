@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import Config from '../../../common/config.js';
 import S3 from '../../../common/aws/s3.js';
 import type { Profile } from '../../../common/schema.js';
-import { ProfileConfigDefaults } from './profile.js';
+import { ProfileConfigDefaults, ORGANISATION_DEFAULT_KEYS } from './profile.js';
 import { profileUid } from '../../../common/control/takserver.js';
 import VideoServiceControl from './video-service.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
@@ -58,6 +58,8 @@ export default class UserControl {
 
         for (const key of Object.keys(ProfileConfigDefaults) as (keyof typeof ProfileConfigDefaults)[]) {
             if (key in displayDefaults) continue;
+            // These follow the organisation default until the user chooses (see ProfileControl.from)
+            if ((ORGANISATION_DEFAULT_KEYS as readonly string[]).includes(key)) continue;
             configs.push(this.config.models.ProfileConfig.commit(profile.username, {
                 [key]: ProfileConfigDefaults[key],
             }));
