@@ -21,6 +21,11 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
     const wss = new WebSocketServer({
         noServer: true,
     }).on('connection', async (ws: WebSocket, request: IncomingMessage) => {
+        ws.on('error', (err) => {
+            console.error('Error: WebSocket: ', err.message);
+            ws.terminate();
+        });
+
         try {
             if (!request.url) throw new Error('Could not parse connection URL');
             const params = new URLSearchParams(request.url.replace(/.*\?/, ''));

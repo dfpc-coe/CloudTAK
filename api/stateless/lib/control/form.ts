@@ -1,6 +1,8 @@
 import type { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import { Ajv } from 'ajv';
+import type { ValidateFunction } from 'ajv';
+import { RE2JS } from 're2js';
 import { sql } from 'drizzle-orm';
 import type { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import type { AuthUser } from '../../../common/auth.js';
@@ -9,6 +11,31 @@ import type ConfigStateless from '../../config.js';
 import { userChannels } from '../../../common/control/tak-channels.js';
 import EntityControl from './entity.js';
 import type { SharedEntity } from './entity.js';
+
+const regExp = Object.assign((pattern: string) => {
+    const re = RE2JS.compile(pattern);
+    return {
+        test: (str: string) => re.matcher(str).find(),
+        // Ajv keys its compiled pattern cache on toString()
+        toString: () => pattern,
+    };
+}, { code: 'regExp' });
+
+/**
+ * Compile a Form schema with `pattern` keywords evaluated in linear time,
+ * refusing async schemas whose validators return a Promise instead of a result
+ */
+function compile(schema: Record<string, unknown>): { ajv: Ajv; validate: ValidateFunction } {
+    const ajv = new Ajv({ allErrors: true, code: { regExp } });
+
+    const validate = ajv.compile(schema);
+
+    if ('$async' in validate && validate.$async) {
+        throw new Error('$async schemas are not supported');
+    }
+
+    return { ajv, validate };
+}
 
 /**
  * Access control and JSON Schema validation shared by the Core Form &
@@ -139,9 +166,7 @@ export default class FormControl {
     /** Refuse a Form schema that is not a compilable JSON Schema */
     ensureValidSchema(schema: Record<string, unknown>): void {
         try {
-            // A fresh instance per compile - schemas with an $id would collide
-            // in a shared Ajv registry on recompile
-            new Ajv().compile(schema);
+            compile(schema);
         } catch (err) {
             throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid Schema');
         }
@@ -149,17 +174,15 @@ export default class FormControl {
 
     /** Validate submitted Response data against the Form's JSON Schema */
     validateResponse(form: Static<typeof CoreFormResponse>, response: Record<string, unknown>): void {
-        const ajv = new Ajv({ allErrors: true });
-
-        let validate;
+        let compiled;
         try {
-            validate = ajv.compile(form.schema);
+            compiled = compile(form.schema);
         } catch (err) {
             throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid Form Schema');
         }
 
-        if (!validate(response)) {
-            throw new Err(400, null, `Response does not match the Form schema: ${ajv.errorsText(validate.errors)}`);
+        if (compiled.validate(response) !== true) {
+            throw new Err(400, null, `Response does not match the Form schema: ${compiled.ajv.errorsText(compiled.validate.errors)}`);
         }
     }
 }

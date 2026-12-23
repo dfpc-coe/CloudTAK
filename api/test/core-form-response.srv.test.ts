@@ -81,6 +81,204 @@ test('POST: api/core/form', async () => {
     }
 });
 
+test('POST: api/core/form - 400 for $async schema', async () => {
+    try {
+        const res = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Async Form',
+                schema: {
+                    $async: true,
+                    type: 'object',
+                    required: ['a'],
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form/:form/response - 400 for stored $async schema', async () => {
+    try {
+        if (!flight.config) throw new Error('Flight config not initialized');
+
+        const form = await flight.config.models.CoreForm.generate({
+            name: 'Stored Async Form',
+            username: 'user@example.com',
+            schema: {
+                $async: true,
+                type: 'object',
+                required: ['a'],
+            },
+        });
+
+        const res = await flight.fetch(`/api/core/form/${form.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {},
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+
+        const alive = await flight.fetch('/api', {
+            method: 'GET',
+        }, false);
+
+        assert.equal(alive.status, 200);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form - 400 for unsupported schema pattern', async () => {
+    try {
+        const res = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Backreference Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        a: {
+                            type: 'string',
+                            pattern: '^(a)\\1$',
+                        },
+                    },
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form/:form/response - backtracking schema pattern answers promptly', { timeout: 5000 }, async () => {
+    try {
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Slow Pattern Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        a: {
+                            type: 'string',
+                            pattern: '^(a+)+$',
+                        },
+                    },
+                },
+            },
+        }, true);
+
+        const res = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    a: `${'a'.repeat(40)}!`,
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+
+        const matching = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    a: 'aaaa',
+                },
+            },
+        }, true);
+
+        assert.ok(matching.body.id, 'matching value is still accepted');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/core/form/:form/response - each schema pattern is applied to its own property', async () => {
+    try {
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                name: 'Two Pattern Form',
+                schema: {
+                    type: 'object',
+                    properties: {
+                        letters: {
+                            type: 'string',
+                            pattern: '^[a-z]+$',
+                        },
+                        digits: {
+                            type: 'string',
+                            pattern: '^[0-9]+$',
+                        },
+                    },
+                },
+            },
+        }, true);
+
+        const valid = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    letters: 'abc',
+                    digits: '123',
+                },
+            },
+        }, false);
+
+        assert.equal(valid.status, 200);
+
+        const invalid = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.user,
+            },
+            body: {
+                response: {
+                    letters: 'abc',
+                    digits: 'abc',
+                },
+            },
+        }, false);
+
+        assert.equal(invalid.status, 400);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('GET: api/core/form/:form/response - empty', async () => {
     try {
         const res = await flight.fetch(`/api/core/form/${formId}/response`, {
