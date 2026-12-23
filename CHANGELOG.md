@@ -24,6 +24,12 @@
 
 ### Pending Release
 
+### v14.20.4 - 2026-12-23
+
+- :bug: Every GDAL call on an uploaded file names its input format
+- :bug: The VRT, network and database drivers are skipped and GDAL URL loading is turned off for every command the worker runs
+- :bug: KML ground overlay images must sit inside the extracted folder and be PNG, JPEG, GTiff, GIF, BMP or WEBP
+
 ### v14.20.3 - 2026-12-23
 
 - :bug: A file upload that is cut off before its closing boundary could stop the API - every multipart upload route now reads the request through a shared handler that returns a `400` to the sender - Credit @beartester34
