@@ -24,6 +24,16 @@
 
 ### Pending Release
 
+### v14.21.0 - 2026-12-23
+
+- :bug: A read-only member of a Channel could change its Event Boards, share Events & Devices with it and edit Events shared with it - changing these now requires being able to send to the Channel - Credit @beartester34
+- :bug: Core Forms, Profile Files, Video Leases and Data Package updates accepted any Channel - a Channel can now only be assigned by a member that can send to it
+- :bug: A shared Video Lease can only be changed by members that can send to its Channel
+- :bug: Connections can only share Events & Devices with Channels they can send to, including Layer Mapping and submitted Channels
+- :bug: A write-only member of a Channel no longer sees the Boards, Events, Devices, Forms and files shared with it
+- :rocket: The hub keeps every Channel of a pooled connection, active or not, with `READ`, `WRITE` or `BOTH` access - the hub route is now `/connection/channel`
+- :white_check_mark: Tests for read-only, write-only and read-write Channel members
+
 ### v14.20.4 - 2026-12-23
 
 - :bug: Every GDAL call on an uploaded file names its input format
