@@ -93,8 +93,8 @@ test('Hub RPC: connectionChannels round trip', async () => {
 
     const admin = await hub.connectionChannels(0);
     if (admin !== null) {
-        assert.ok(Array.isArray(admin));
-        assert.ok(admin.every(bitpos => Number.isInteger(bitpos)));
+        assert.ok(admin.member.every(bitpos => Number.isInteger(bitpos)));
+        assert.ok(admin.active.every(bitpos => admin.member.includes(bitpos)));
     }
 });
 

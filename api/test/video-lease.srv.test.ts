@@ -10,6 +10,7 @@ const flight = new Flight();
 flight.init({ takserver: true });
 flight.takeoff();
 flight.user();
+flight.user({ admin: false });
 
 test('GET: api/video/lease - MediaServer Query', async () => {
     try {
@@ -274,20 +275,21 @@ test('PATCH: api/video/lease/:lease - Publish pushes to TAK Server', async () =>
             },
             body: {
                 publish: true,
-                channel: 'Test Channel',
+                channel_bitpos: 7,
             },
         }, true);
 
         assert.equal(res.status, 200, 'Status 200');
         assert.equal(res.body.publish, true, 'Publish enabled');
-        assert.equal(res.body.channel, 'Test Channel', 'Channel set');
+        assert.equal(res.body.channel_bitpos, 7, 'Channel set');
+        assert.equal(res.body.channel, 'Channel 7', 'Channel name stored');
 
         assert.ok(
             flight.tak.martiRequests.includes(`DELETE /Marti/api/video/${leasePath}`),
             'Existing TAK Server video connection removed',
         );
         assert.ok(
-            flight.tak.martiRequests.includes('POST /Marti/api/video?group=Test+Channel'),
+            flight.tak.martiRequests.includes('POST /Marti/api/video?group=Channel+7'),
             'Published lease pushed to TAK Server in the lease channel',
         );
         assert.equal(
@@ -297,6 +299,157 @@ test('PATCH: api/video/lease/:lease - Publish pushes to TAK Server', async () =>
         );
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+test('POST: api/video/lease - Channel outside of membership is rejected', async () => {
+    try {
+        const res = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Not A Member',
+                duration: 3600,
+                share: true,
+                channel_bitpos: 5,
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'Channel 5 does not exist or you are not a member of it');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/video/lease/:lease - Channel outside of membership is rejected', async () => {
+    try {
+        const res = await flight.fetch(`/api/video/lease/${leaseId}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channel_bitpos: 5,
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'Channel 5 does not exist or you are not a member of it');
+
+        assert.equal((await flight.config!.models.VideoLease.from(leaseId)).channel_bitpos, 7);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/video/lease/:lease - Channel by name', async () => {
+    const mediaClient = agent.get('http://media-server:9997');
+
+    mediaClient.intercept({
+        path: `/path/${leasePath}`,
+        method: 'GET',
+    }).reply(200, {
+        name: leasePath,
+        confName: leasePath,
+        source: null,
+        ready: true,
+        readyTime: null,
+        tracks: [],
+        bytesReceived: 0,
+        bytesSent: 0,
+        readers: [],
+    }).times(2);
+
+    mediaClient.intercept({
+        path: `/path/${leasePath}`,
+        method: 'PATCH',
+    }).reply(200, {}).times(2);
+
+    try {
+        const named = await flight.fetch(`/api/video/lease/${leaseId}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channel: 'Channel 9',
+            },
+        }, true);
+
+        assert.equal(named.status, 200);
+        assert.equal(named.body.channel, 'Channel 9');
+        assert.equal(named.body.channel_bitpos, 9);
+
+        const unknown = await flight.fetch(`/api/video/lease/${leaseId}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channel: 'Channel 5',
+            },
+        }, false);
+
+        assert.equal(unknown.status, 400);
+        assert.equal(unknown.body.message, 'Channel Channel 5 does not exist or you are not a member of it');
+
+        const both = await flight.fetch(`/api/video/lease/${leaseId}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channel: 'Channel 9',
+                channel_bitpos: 7,
+            },
+        }, true);
+
+        assert.equal(both.status, 200);
+        assert.equal(both.body.channel, 'Channel 7');
+        assert.equal(both.body.channel_bitpos, 7);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET: api/video/lease - Visible through an inactive member Channel', async () => {
+    try {
+        const res = await flight.fetch('/api/video/lease?expired=all', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.user,
+            },
+        }, true);
+
+        assert.equal(res.status, 200, 'Status 200');
+        assert.equal(res.body.total, 1);
+        assert.equal(res.body.items[0].id, leaseId);
+        assert.equal(res.body.items[0].channel_bitpos, 7);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET: api/video/lease - Hidden outside of member Channels', async () => {
+    await flight.config!.models.VideoLease.commit(leaseId, { channel_bitpos: 5 });
+
+    try {
+        const res = await flight.fetch('/api/video/lease?expired=all', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.user,
+            },
+        }, true);
+
+        assert.equal(res.status, 200, 'Status 200');
+        assert.equal(res.body.total, 0);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        await flight.config!.models.VideoLease.commit(leaseId, { channel_bitpos: 7 });
     }
 });
 

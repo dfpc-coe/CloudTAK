@@ -1,7 +1,7 @@
 import Err from '@openaddresses/batch-error';
 import { TAKAPI } from '@tak-ps/node-tak';
 import type Config from '../config.js';
-import type { HubClient } from '../hub/index.js';
+import type { HubClient, ConnChannels } from '../hub/index.js';
 import TAKServerControl from './takserver.js';
 
 // Resolvable from either config class; the base Config carries no hub
@@ -23,16 +23,15 @@ export default async function activeChannels(api: TAKAPI): Promise<Set<number>> 
 }
 
 /**
- * Active channel set cached on the hub's pooled connection, or null when the
+ * Channel sets cached on the hub's pooled connection, or null when the
  * connection is not pooled (or the hub is unreachable) and the caller must
  * ask the TAK Server directly
  */
-async function hubChannels(config: ChannelConfig, id: number | string): Promise<Set<number> | null> {
+async function hubChannels(config: ChannelConfig, id: number | string): Promise<ConnChannels | null> {
     if (!config.hub) return null;
 
     try {
-        const channels = await config.hub.connectionChannels(id);
-        return channels ? new Set(channels) : null;
+        return await config.hub.connectionChannels(id);
     } catch (err) {
         console.error(`not ok - hub channel lookup failed for ${id}, falling back to TAK Server:`, err instanceof Error ? err.message : err);
         return null;
@@ -47,7 +46,7 @@ async function hubChannels(config: ChannelConfig, id: number | string): Promise<
  */
 export async function userChannels(config: ChannelConfig, email: string): Promise<Set<number>> {
     const cached = await hubChannels(config, email);
-    if (cached) return cached;
+    if (cached) return new Set(cached.active);
 
     const api = await new TAKServerControl(config).asUser(email);
 
@@ -60,7 +59,7 @@ export async function userChannels(config: ChannelConfig, email: string): Promis
  */
 export async function connectionChannels(config: ChannelConfig, connection: { id: number; auth: { cert: string; key: string } }): Promise<Set<number>> {
     const cached = await hubChannels(config, connection.id);
-    if (cached) return cached;
+    if (cached) return new Set(cached.active);
 
     const api = await new TAKServerControl(config).asConnection(connection);
 
@@ -69,34 +68,24 @@ export async function connectionChannels(config: ChannelConfig, connection: { id
 
 /**
  * Every channel bitpos a user is a member of on the TAK Server, active or
- * not. Active channels are a subset of membership, so when the hub's cached
- * active set already covers `required` it is returned without asking the TAK
- * Server - only pass `required` when checking membership of those channels
+ * not - from the hub while the user holds a pooled connection
  */
-export async function userMemberChannels(config: ChannelConfig, email: string, required?: number[]): Promise<Set<number>> {
-    const covered = await hubCovered(config, email, required);
-    if (covered) return covered;
+export async function userMemberChannels(config: ChannelConfig, email: string): Promise<Set<number>> {
+    const cached = await hubChannels(config, email);
+    if (cached) return new Set(cached.member);
 
     return memberChannels(await new TAKServerControl(config).asUser(email));
 }
 
 /**
  * Every channel bitpos a Connection is a member of on the TAK Server, active
- * or not - `required` behaves as it does for userMemberChannels
+ * or not - from the hub while the Connection is pooled
  */
-export async function connectionMemberChannels(config: ChannelConfig, connection: { id: number; auth: { cert: string; key: string } }, required?: number[]): Promise<Set<number>> {
-    const covered = await hubCovered(config, connection.id, required);
-    if (covered) return covered;
+export async function connectionMemberChannels(config: ChannelConfig, connection: { id: number; auth: { cert: string; key: string } }): Promise<Set<number>> {
+    const cached = await hubChannels(config, connection.id);
+    if (cached) return new Set(cached.member);
 
     return memberChannels(await new TAKServerControl(config).asConnection(connection));
-}
-
-async function hubCovered(config: ChannelConfig, id: number | string, required?: number[]): Promise<Set<number> | null> {
-    if (!required?.length) return null;
-
-    const active = await hubChannels(config, id);
-
-    return active && required.every(channel => active.has(channel)) ? active : null;
 }
 
 async function memberChannels(api: TAKAPI): Promise<Set<number>> {

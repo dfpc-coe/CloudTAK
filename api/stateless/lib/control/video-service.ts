@@ -8,7 +8,9 @@ import { VideoLease } from '../../../common/schema.js';
 import { VideoLeaseResponse } from '../../../common/types.js';
 import { VideoLease_SourceType } from '../../../common/enums.js';
 import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
+import type { TAKAPI } from '@tak-ps/node-tak';
 import TAKServerControl from '../../../common/control/takserver.js';
+import { userMemberChannels } from '../../../common/control/tak-channels.js';
 
 export enum ProtocolPopulation {
     TEMPLATE,
@@ -504,6 +506,7 @@ export default class VideoServiceControl {
         secure: boolean;
         share: boolean;
         channel?: string | null;
+        channel_bitpos?: number | null;
         proxy?: string | null;
     }): Promise<Static<typeof VideoLeaseResponse>> {
         const video = await this.settings();
@@ -513,9 +516,13 @@ export default class VideoServiceControl {
 
         if (opts.username && opts.connection) {
             throw new Err(400, null, 'Either username or connection must be set but not both');
-        } else if (opts.share && !opts.channel) {
+        }
+
+        const channel = await this.resolveChannel(opts, opts) ?? { channel: null, channel_bitpos: null };
+
+        if (opts.share && channel.channel_bitpos === null) {
             throw new Err(400, null, 'Channel must be set when share is true');
-        } else if (opts.publish && !opts.channel) {
+        } else if (opts.publish && channel.channel_bitpos === null) {
             throw new Err(400, null, 'Channel must be set when publish is true');
         }
 
@@ -533,7 +540,8 @@ export default class VideoServiceControl {
             connection: opts.connection,
             layer: opts.layer,
             share: opts.share,
-            channel: opts.channel,
+            channel: channel.channel,
+            channel_bitpos: channel.channel_bitpos,
             proxy: opts.proxy,
         });
 
@@ -553,7 +561,7 @@ export default class VideoServiceControl {
                     uuid: lease.path,
                     active: true,
                     alias: lease.name,
-                    groups: [lease.channel!],
+                    groups: [await this.channelName(api, lease)],
                     feeds: [{
                         uuid: lease.path,
                         active: true,
@@ -681,11 +689,7 @@ export default class VideoServiceControl {
             if (opts.username === lease.username) {
                 return lease;
             } else {
-                const api = await new TAKServerControl(this.config).asUser(opts.username);
-                const groups = (await api.Group.list({ useCache: true }))
-                    .data.map(group => group.name);
-
-                if (lease.username !== opts.username && (!lease.share || !lease.channel || !groups.includes(lease.channel))) {
+                if (!lease.share || lease.channel_bitpos === null || !(await userMemberChannels(this.config, opts.username)).has(lease.channel_bitpos)) {
                     throw new Err(400, null, 'You can only access a lease you created or that is assigned to a channel you are in');
                 }
 
@@ -696,11 +700,70 @@ export default class VideoServiceControl {
         }
     }
 
+    /**
+     * Resolve a requested Channel, by bitpos or by name, against the Channels
+     * the User or Connection is a member of
+     *
+     * @returns undefined when no Channel was requested
+     */
+    async resolveChannel(
+        input: { channel?: string | null; channel_bitpos?: number | null },
+        opts: { username?: string; connection?: number },
+        lease?: { channel: string | null; channel_bitpos: number | null },
+    ): Promise<{ channel: string | null; channel_bitpos: number | null } | undefined> {
+        const bitpos = input.channel_bitpos;
+        const name = input.channel === '' ? null : input.channel;
+
+        if (typeof bitpos !== 'number' && typeof name !== 'string') {
+            return bitpos === null || name === null ? { channel: null, channel_bitpos: null } : undefined;
+        }
+
+        if (lease && (typeof bitpos === 'number' ? bitpos === lease.channel_bitpos : name === lease.channel)) {
+            return { channel: lease.channel, channel_bitpos: lease.channel_bitpos };
+        }
+
+        const takserver = new TAKServerControl(this.config);
+        let api: TAKAPI;
+        if (opts.username) {
+            api = await takserver.asUser(opts.username);
+        } else if (opts.connection) {
+            api = await takserver.asConnection(await this.config.models.Connection.from(opts.connection));
+        } else {
+            api = await takserver.asServer();
+        }
+
+        const group = (await api.Group.list({ useCache: true })).data
+            .find(group => typeof bitpos === 'number' ? group.bitpos === bitpos : group.name === name);
+
+        if (!group) {
+            throw new Err(400, null, `Channel ${typeof bitpos === 'number' ? bitpos : name} does not exist or ${opts.connection ? 'the Connection is' : 'you are'} not a member of it`);
+        }
+
+        return { channel: group.name, channel_bitpos: group.bitpos };
+    }
+
+    /**
+     * The TAK Server Video API addresses Channels by name
+     */
+    async channelName(api: TAKAPI, lease: { channel: string | null; channel_bitpos: number | null }): Promise<string> {
+        if (lease.channel_bitpos !== null) {
+            const group = (await api.Group.list({ useCache: true })).data
+                .find(group => group.bitpos === lease.channel_bitpos);
+
+            if (group) return group.name;
+        }
+
+        if (!lease.channel) throw new Err(400, null, 'The Channel of the Lease does not exist on the TAK Server');
+
+        return lease.channel;
+    }
+
     async commit(
         leaseid: number,
         body: {
             name?: string;
             channel?: string | null;
+            channel_bitpos?: number | null;
             share?: boolean;
             secure?: boolean;
             secure_rotate?: boolean;
@@ -727,17 +790,15 @@ export default class VideoServiceControl {
             throw new Err(400, null, 'Lease must be edited in the context of a Connection');
         } else if (lease.username && !opts.username) {
             throw new Err(400, null, 'Lease must be edited in the context of the CloudTAK Map');
-        } else if (
-            (body.share && body.channel === undefined && !lease.channel)
-            || (body.share && body.channel === null)
-            || (lease.share && body.channel === null)
-        ) {
+        }
+
+        const channel = await this.resolveChannel(body, opts, lease);
+        const cleared = channel !== undefined && channel.channel === null && channel.channel_bitpos === null;
+        const missing = cleared || (channel === undefined && lease.channel === null && lease.channel_bitpos === null);
+
+        if ((body.share && missing) || (lease.share && cleared)) {
             throw new Err(400, null, 'Channel must be set when share is true');
-        } else if (
-            (body.publish && body.channel === undefined && !lease.channel)
-            || (body.publish && body.channel === null)
-            || (lease.publish && body.channel === null)
-        ) {
+        } else if ((body.publish && missing) || (lease.publish && cleared)) {
             throw new Err(400, null, 'Channel must be set when publish is true');
         }
 
@@ -746,7 +807,11 @@ export default class VideoServiceControl {
             await this.updateSecure(lease, body.secure, body.secure_rotate);
         }
 
-        lease = await this.config.models.VideoLease.commit(leaseid, body);
+        lease = await this.config.models.VideoLease.commit(leaseid, {
+            ...body,
+            channel: channel?.channel,
+            channel_bitpos: channel?.channel_bitpos,
+        });
 
         try {
             const api = await new TAKServerControl(this.config).asServer();
@@ -765,7 +830,7 @@ export default class VideoServiceControl {
                         uuid: lease.path,
                         active: true,
                         alias: lease.name,
-                        groups: [lease.channel!],
+                        groups: [await this.channelName(api, lease)],
                         feeds: [{
                             uuid: lease.path,
                             active: true,

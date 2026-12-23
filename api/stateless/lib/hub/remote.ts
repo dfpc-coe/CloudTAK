@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import Err from '@openaddresses/batch-error';
 import { CoTParser } from '@tak-ps/node-cot';
 import type { GeofenceStatus } from '../../../stateful/lib/connection-geofence.js';
-import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest } from '../../../common/hub/index.js';
+import type { HubClient, ConnStatus, ConnChannels, PoolSummary, PresenceMap, SubmitCotsRequest } from '../../../common/hub/index.js';
 import type { WebSocket_Event } from '../../../common/enums.js';
 import type Config from '../../../common/config.js';
 
@@ -115,12 +115,17 @@ export default class RemoteHub implements HubClient {
         return await this.#call('/connection/status', { ids });
     }
 
-    async connectionChannels(id: number | string): Promise<number[] | null> {
-        const res = await this.#call<{ channels: number[] | null }>('/connection/channels', { id }, {
+    async connectionChannels(id: number | string): Promise<ConnChannels | null> {
+        const res = await this.#call<{
+            channels: number[] | null;
+            members?: number[] | null;
+        }>('/connection/channels', { id }, {
             timeout: 5 * 1000,
         });
 
-        return res.channels;
+        if (!res.channels || !res.members) return null;
+
+        return { active: res.channels, member: res.members };
     }
 
     async connectionSummary(): Promise<PoolSummary> {

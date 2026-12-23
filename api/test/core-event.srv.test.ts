@@ -1102,7 +1102,7 @@ test('GET: api/core/event/:event - connection token with a shared channel active
     }
 });
 
-test('POST: api/core/event - active channels are validated without asking the TAK Server', async () => {
+test('POST: api/core/event - channels are validated without asking the TAK Server', async () => {
     let lookups = 0;
     const counter = async (request: IncomingMessage): Promise<boolean> => {
         if (request.url === '/Marti/api/groups/all?useCache=true') lookups++;
@@ -1134,7 +1134,7 @@ test('POST: api/core/event - active channels are validated without asking the TA
                 bearer: connectionToken,
             },
             body: {
-                name: 'Inactive Channel',
+                name: 'Unknown Channel',
                 type: '13031100001110000000',
                 geometry: { type: 'Point', coordinates: [-108.4357, 38.5663] },
                 channels: [7, 99],
@@ -1143,7 +1143,7 @@ test('POST: api/core/event - active channels are validated without asking the TA
 
         assert.equal(res.status, 400);
         assert.equal(res.body.message, 'channels contains Channels that do not exist or that the Connection is not a member of: 99');
-        assert.equal(lookups, 1);
+        assert.equal(lookups, 0);
     } catch (err) {
         assert.ifError(err);
     } finally {

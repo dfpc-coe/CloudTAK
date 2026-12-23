@@ -555,6 +555,7 @@ export const VideoLease = pgTable('video_lease', {
 
     ephemeral: boolean().notNull().default(false),
     channel: text().default(sql`null`),
+    channel_bitpos: integer(),
 
     expiration: timestamp({ withTimezone: true, mode: 'string' }).default(sql`Now() + INTERVAL 1 HOUR;`),
     path: text().notNull(),

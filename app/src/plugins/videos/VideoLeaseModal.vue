@@ -469,7 +469,7 @@
                         <IconAffiliate
                             :size='32'
                             stroke='1'
-                        /> <span v-text='editLease.channel' />
+                        /> <span v-text='channels.length ? channels[0] : editLease.channel' />
                     </div>
                 </div>
             </div>
@@ -516,6 +516,7 @@
 
 <script setup lang='ts'>
 import { server } from '../../std.ts';
+import GroupManager from '../../base/group.ts';
 import { validateURL } from '../../utils/validators.ts';
 import CopyField from '../../components/CloudTAK/util/CopyField.vue';
 import { ref, onMounted } from 'vue';
@@ -578,6 +579,7 @@ const editLease = ref<{
     publish: boolean
     share: boolean
     channel: string | null
+    channel_bitpos?: number | null
     source_type: VideoLeaseSourceTypeValue
     source_model: string
     proxy?: string | null
@@ -662,11 +664,8 @@ async function fetchLease() {
         secure.value = false;
     }
 
-    if (editLease.value.channel) {
-        channels.value = [ editLease.value.channel ];
-    } else {
-        channels.value = [];
-    }
+    const channel = (await GroupManager.list()).find(isLeaseChannel);
+    channels.value = channel ? [ channel.name ] : [];
 
     const resMetadata = await server.GET('/api/video/lease/{:lease}/metadata', {
         params: {
@@ -705,6 +704,31 @@ async function deleteLease() {
     }
 }
 
+/**
+ * A server that predates channel_bitpos only returns the Channel name
+ */
+function isLeaseChannel(group: { name: string; bitpos: number }): boolean {
+    if (editLease.value.channel_bitpos != null) return group.bitpos === editLease.value.channel_bitpos;
+    return group.name === editLease.value.channel;
+}
+
+/**
+ * GroupSelect works on names - a Channel the user is not a member of
+ * cannot be selected, so it is kept unless another is chosen
+ */
+async function leaseChannel(): Promise<{ channel: string | null; channel_bitpos: number | null }> {
+    const groups = await GroupManager.list();
+
+    if (channels.value.length) {
+        const selected = groups.find((group) => group.name === channels.value[0]);
+        if (selected) return { channel: selected.name, channel_bitpos: selected.bitpos };
+    }
+
+    if (groups.some(isLeaseChannel)) return { channel: null, channel_bitpos: null };
+
+    return { channel: editLease.value.channel, channel_bitpos: editLease.value.channel_bitpos ?? null };
+}
+
 async function saveLease() {
     try {
         loading.value = true;
@@ -714,7 +738,7 @@ async function saveLease() {
                 name: editLease.value.name,
                 secure: secure.value,
                 proxy: leaseProxy(),
-                channel: channels.value.length ? channels.value[0] : null,
+                ...await leaseChannel(),
                 duration: leaseDurationSeconds(),
                 permanent: editLease.value.duration === 'Permanent',
                 recording: editLease.value.recording,
@@ -738,7 +762,7 @@ async function saveLease() {
                 name: editLease.value.name,
                 ephemeral: false,
                 secure: secure.value,
-                channel: channels.value.length ? channels.value[0] : null,
+                ...await leaseChannel(),
                 proxy: leaseProxy(),
                 duration: leaseDurationSeconds(),
                 permanent: editLease.value.duration === 'Permanent',

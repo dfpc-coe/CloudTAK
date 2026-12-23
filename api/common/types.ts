@@ -660,6 +660,7 @@ export const VideoLeaseResponse = createSelectSchema(schemas.VideoLease, {
     ephemeral: Type.Boolean(),
     expiration: Type.Union([Type.Null(), Type.String()]),
     channel: Type.Union([Type.Null(), Type.String()]),
+    channel_bitpos: Type.Union([Type.Null(), Type.Integer({ description: 'TAK Server Channel bitpos' })]),
     proxy: Type.Union([Type.Null(), Type.String()]),
     source_type: Type.Enum(VideoLease_SourceType),
 });

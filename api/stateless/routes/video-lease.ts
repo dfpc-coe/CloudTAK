@@ -13,11 +13,9 @@ import { VideoLease } from '../../common/schema.js';
 import { eq } from 'drizzle-orm';
 import ECSVideoControl, { Action, Protocols, PathListItem, ProtocolPopulation } from '../lib/control/video-service.js';
 import * as Default from '../lib/constants.js';
-import { authenticatedProfile } from '../../common/control/profile.js';
-import TAKServerControl from '../../common/control/takserver.js';
+import { userMemberChannels } from '../../common/control/tak-channels.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
-    const takserver = new TAKServerControl(config);
     const videoControl = new ECSVideoControl(config);
 
     await schema.post('/video/auth', {
@@ -263,11 +261,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             } else {
                 const user = await Auth.as_user(config, req);
 
-                const profile = await authenticatedProfile(config, user.email);
-                const api = await takserver.withAuth(profile.auth);
-
-                const groups = (await api.Group.list({ useCache: true }))
-                    .data.map(group => group.name);
+                const channels = [...await userMemberChannels(config, user.email)];
+                const shared = channels.length ? sql`channel_bitpos IN ${channels}` : sql`False`;
 
                 res.json(await withActive(await config.models.VideoLease.list({
                     limit: req.query.limit,
@@ -276,7 +271,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     sort: req.query.sort,
                     where: sql`
                         name ~* ${req.query.filter}
-                        AND (username = ${user.email} OR channel IN ${groups})
+                        AND (username = ${user.email} OR ${shared})
                         AND (${ephemeral}::BOOLEAN IS NULL OR ephemeral = ${ephemeral})
                         AND (
                             ${expired}::BOOLEAN IS NULL
@@ -442,7 +437,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             source_id: Type.Optional(Type.Union([Type.Null(), Type.String()])),
             source_type: Type.Optional(Type.Enum(VideoLease_SourceType)),
             source_model: Type.Optional(Type.String()),
-            channel: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+            channel: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: 'TAK Server Channel name - superseded by channel_bitpos' })),
+            channel_bitpos: Type.Optional(Type.Union([Type.Null(), Type.Integer({ minimum: 0 })], { description: 'TAK Server Channel bitpos - takes precedence over channel' })),
             proxy: Type.Optional(Type.String()),
         }),
         res: VideoLeaseResponse,
@@ -460,6 +456,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 name: req.body.name,
                 ephemeral: req.body.ephemeral,
                 channel: req.body.channel,
+                channel_bitpos: req.body.channel_bitpos,
                 share: req.body.share,
                 expiration: req.body.permanent ? null : moment().add(req.body.duration, 'seconds').toISOString(),
                 source_id: req.body.source_id,
@@ -496,7 +493,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             source_id: Type.Optional(Type.Union([Type.Null(), Type.String()])),
             source_type: Type.Optional(Type.Enum(VideoLease_SourceType)),
             source_model: Type.Optional(Type.String()),
-            channel: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+            channel: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: 'TAK Server Channel name - superseded by channel_bitpos' })),
+            channel_bitpos: Type.Optional(Type.Union([Type.Null(), Type.Integer({ minimum: 0 })], { description: 'TAK Server Channel bitpos - takes precedence over channel' })),
             secure: Type.Optional(Type.Boolean()),
             recording: Type.Optional(Type.Boolean({
                 description: 'Record streams to disk',
@@ -526,6 +524,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const lease = await videoControl.commit(req.params.lease, {
                 name: req.body.name,
                 channel: req.body.channel ? req.body.channel : null,
+                channel_bitpos: req.body.channel_bitpos,
                 share: req.body.share,
                 secure: req.body.secure,
                 recording: req.body.recording,

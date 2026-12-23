@@ -5,7 +5,7 @@ import { WebSocket_Event } from '../../../common/enums.js';
 import type { Connection } from '../../../common/schema.js';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { GeofenceStatus } from '../connection-geofence.js';
-import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest } from '../../../common/hub/index.js';
+import type { HubClient, ConnStatus, ConnChannels, PoolSummary, PresenceMap, SubmitCotsRequest } from '../../../common/hub/index.js';
 import type ConfigStateful from '../../config.js';
 import { toSecondary } from '../location-arbiter.js';
 
@@ -67,11 +67,14 @@ export default class LocalHub implements HubClient {
         return statuses;
     }
 
-    async connectionChannels(id: number | string): Promise<number[] | null> {
+    async connectionChannels(id: number | string): Promise<ConnChannels | null> {
         const client = this.config.conns.get(id);
         if (!client || !client.ready || !client.channelsLoaded) return null;
 
-        return [...client.channels];
+        return {
+            active: [...client.channels],
+            member: [...client.members],
+        };
     }
 
     async connectionSummary(): Promise<PoolSummary> {

@@ -5,6 +5,12 @@ import type { GeofenceStatus } from '../../stateful/lib/connection-geofence.js';
 
 export type ConnStatus = 'live' | 'dead' | 'unknown';
 
+/** Channel bitpos sets of a connection - active is a subset of member */
+export type ConnChannels = {
+    active: number[];
+    member: number[];
+};
+
 export type PoolSummary = {
     dead: number;
     live: number;
@@ -77,10 +83,10 @@ export interface HubClient {
     connectionStatus(ids: Array<number | string>): Promise<Record<string, ConnStatus>>;
 
     /**
-     * Active channel bitpos set cached on a pooled connection, or null when
+     * Channel bitpos sets cached on a pooled connection, or null when
      * the connection is not pooled or its channel list has not loaded yet
      */
-    connectionChannels(id: number | string): Promise<number[] | null>;
+    connectionChannels(id: number | string): Promise<ConnChannels | null>;
 
     connectionSummary(): Promise<PoolSummary>;
 

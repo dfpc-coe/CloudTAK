@@ -19633,7 +19633,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "name" | "created" | "updated" | "username" | "connection" | "layer" | "source_id" | "source_type" | "source_model" | "publish" | "recording" | "share" | "ephemeral" | "channel" | "expiration" | "path" | "stream_user" | "stream_pass" | "read_user" | "read_pass" | "proxy" | "enableRLS";
+                    sort: "id" | "name" | "created" | "updated" | "username" | "connection" | "layer" | "source_id" | "source_type" | "source_model" | "publish" | "recording" | "share" | "ephemeral" | "channel" | "channel_bitpos" | "expiration" | "path" | "stream_user" | "stream_pass" | "read_user" | "read_pass" | "proxy" | "enableRLS";
                     /** @description Filter results by a human readable name field */
                     filter: string;
                 };
@@ -19670,6 +19670,7 @@ export interface paths {
                                 share: boolean;
                                 ephemeral: boolean;
                                 channel: null | string;
+                                channel_bitpos: null | number;
                                 expiration: null | string;
                                 path: string;
                                 stream_user: string | null;
@@ -19803,7 +19804,10 @@ export interface paths {
                         source_id?: null | string;
                         source_type?: "unknown" | "fixed" | "vehicle" | "screenshare" | "personal" | "rotor" | "fixedwing" | "uas-rotor" | "uas-fixedwing";
                         source_model?: string;
+                        /** @description TAK Server Channel name - superseded by channel_bitpos */
                         channel?: null | string;
+                        /** @description TAK Server Channel bitpos - takes precedence over channel */
+                        channel_bitpos?: null | number;
                         proxy?: string;
                     };
                 };
@@ -19832,6 +19836,7 @@ export interface paths {
                                 share: boolean;
                                 ephemeral: boolean;
                                 channel: null | string;
+                                channel_bitpos: null | number;
                                 expiration: null | string;
                                 path: string;
                                 stream_user: string | null;
@@ -20086,6 +20091,7 @@ export interface paths {
                                 share: boolean;
                                 ephemeral: boolean;
                                 channel: null | string;
+                                channel_bitpos: null | number;
                                 expiration: null | string;
                                 path: string;
                                 stream_user: string | null;
@@ -20318,7 +20324,10 @@ export interface paths {
                         source_id?: null | string;
                         source_type?: "unknown" | "fixed" | "vehicle" | "screenshare" | "personal" | "rotor" | "fixedwing" | "uas-rotor" | "uas-fixedwing";
                         source_model?: string;
+                        /** @description TAK Server Channel name - superseded by channel_bitpos */
                         channel?: null | string;
+                        /** @description TAK Server Channel bitpos - takes precedence over channel */
+                        channel_bitpos?: null | number;
                         secure?: boolean;
                         /** @description Allow other users to manage lease if they are also members of the channel */
                         share?: boolean;
@@ -20361,6 +20370,7 @@ export interface paths {
                                 share: boolean;
                                 ephemeral: boolean;
                                 channel: null | string;
+                                channel_bitpos: null | number;
                                 expiration: null | string;
                                 path: string;
                                 stream_user: string | null;
@@ -65090,7 +65100,7 @@ export interface paths {
                     /** @description Order in which results are returned based on the "sort" query param */
                     order: "asc" | "desc";
                     /** @description No Description */
-                    sort: "id" | "name" | "created" | "updated" | "username" | "connection" | "layer" | "source_id" | "source_type" | "source_model" | "publish" | "recording" | "share" | "ephemeral" | "channel" | "expiration" | "path" | "stream_user" | "stream_pass" | "read_user" | "read_pass" | "proxy" | "enableRLS";
+                    sort: "id" | "name" | "created" | "updated" | "username" | "connection" | "layer" | "source_id" | "source_type" | "source_model" | "publish" | "recording" | "share" | "ephemeral" | "channel" | "channel_bitpos" | "expiration" | "path" | "stream_user" | "stream_pass" | "read_user" | "read_pass" | "proxy" | "enableRLS";
                     /** @description No Description */
                     expired: "true" | "false" | "all";
                     /** @description No Description */
@@ -65128,6 +65138,7 @@ export interface paths {
                                 share: boolean;
                                 ephemeral: boolean;
                                 channel: null | string;
+                                channel_bitpos: null | number;
                                 expiration: null | string;
                                 path: string;
                                 stream_user: string | null;
@@ -65265,7 +65276,10 @@ export interface paths {
                         source_id?: null | string;
                         source_type?: "unknown" | "fixed" | "vehicle" | "screenshare" | "personal" | "rotor" | "fixedwing" | "uas-rotor" | "uas-fixedwing";
                         source_model?: string;
+                        /** @description TAK Server Channel name - superseded by channel_bitpos */
                         channel?: null | string;
+                        /** @description TAK Server Channel bitpos - takes precedence over channel */
+                        channel_bitpos?: null | number;
                         proxy?: string;
                     };
                 };
@@ -65293,6 +65307,7 @@ export interface paths {
                             share: boolean;
                             ephemeral: boolean;
                             channel: null | string;
+                            channel_bitpos: null | number;
                             expiration: null | string;
                             path: string;
                             stream_user: string | null;
@@ -65423,6 +65438,7 @@ export interface paths {
                             share: boolean;
                             ephemeral: boolean;
                             channel: null | string;
+                            channel_bitpos: null | number;
                             expiration: null | string;
                             path: string;
                             stream_user: string | null;
@@ -65631,7 +65647,10 @@ export interface paths {
                         source_id?: null | string;
                         source_type?: "unknown" | "fixed" | "vehicle" | "screenshare" | "personal" | "rotor" | "fixedwing" | "uas-rotor" | "uas-fixedwing";
                         source_model?: string;
+                        /** @description TAK Server Channel name - superseded by channel_bitpos */
                         channel?: null | string;
+                        /** @description TAK Server Channel bitpos - takes precedence over channel */
+                        channel_bitpos?: null | number;
                         secure?: boolean;
                         /** @description Record streams to disk */
                         recording?: boolean;
@@ -65668,6 +65687,7 @@ export interface paths {
                             share: boolean;
                             ephemeral: boolean;
                             channel: null | string;
+                            channel_bitpos: null | number;
                             expiration: null | string;
                             path: string;
                             stream_user: string | null;

@@ -44,6 +44,12 @@ export class ConnectionClient {
      */
     channels: Set<number>;
 
+    /**
+     * Set of bitpos integers representing every channel this connection
+     * is a member of, active or not
+     */
+    members: Set<number>;
+
     channelsLoaded: boolean;
 
     constructor(
@@ -59,6 +65,7 @@ export class ConnectionClient {
         this.retrying = false;
         this.secure = false;
         this.channels = new Set();
+        this.members = new Set();
         this.channelsLoaded = false;
 
         this.tak.setMaxListeners(64);
@@ -69,19 +76,23 @@ export class ConnectionClient {
     }
 
     /**
-     * Refresh the set of active channel bitpos integers
+     * Refresh the sets of active and member channel bitpos integers
      * by querying the group list API
      */
     async refreshChannels(): Promise<void> {
         try {
             const list = await this.api.Group.list({ useCache: true });
             const active = new Set<number>();
+            const members = new Set<number>();
             for (const group of list.data) {
+                members.add(group.bitpos);
+
                 if (group.active) {
                     active.add(group.bitpos);
                 }
             }
             this.channels = active;
+            this.members = members;
             this.channelsLoaded = true;
             console.log(`ok - ${this.config.id} - ${this.config.name} - refreshed channels: [${[...active].join(', ')}]`);
         } catch (err) {

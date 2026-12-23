@@ -210,7 +210,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             source_id: Type.Optional(Type.Union([Type.Null(), Type.String()])),
             source_type: Type.Optional(Type.Enum(VideoLease_SourceType)),
             source_model: Type.Optional(Type.String()),
-            channel: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+            channel: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: 'TAK Server Channel name - superseded by channel_bitpos' })),
+            channel_bitpos: Type.Optional(Type.Union([Type.Null(), Type.Integer({ minimum: 0 })], { description: 'TAK Server Channel bitpos - takes precedence over channel' })),
             proxy: Type.Optional(Type.String()),
         }),
         res: Type.Object({
@@ -249,6 +250,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const lease = await videoControl.generate({
                 name: req.body.name,
                 channel: req.body.channel,
+                channel_bitpos: req.body.channel_bitpos,
                 expiration: req.body.permanent ? null : moment().add(req.body.duration, 'seconds').toISOString(),
                 ephemeral: false,
                 source_id: req.body.source_id,
@@ -291,7 +293,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             source_id: Type.Optional(Type.Union([Type.Null(), Type.String()])),
             source_type: Type.Optional(Type.Enum(VideoLease_SourceType)),
             source_model: Type.Optional(Type.String()),
-            channel: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+            channel: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: 'TAK Server Channel name - superseded by channel_bitpos' })),
+            channel_bitpos: Type.Optional(Type.Union([Type.Null(), Type.Integer({ minimum: 0 })], { description: 'TAK Server Channel bitpos - takes precedence over channel' })),
             secure: Type.Optional(Type.Boolean()),
             share: Type.Optional(Type.Boolean({
                 description: 'Allow other users to manage lease if they are also members of the channel',
@@ -360,6 +363,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const lease = await videoControl.commit(req.params.lease, {
                 name: req.body.name,
                 channel: req.body.channel ? req.body.channel : null,
+                channel_bitpos: req.body.channel_bitpos,
                 secure: req.body.secure,
                 secure_rotate: req.body.secure_rotate,
                 expiration,

@@ -10,12 +10,16 @@ import { isNativePlatform, openSecondaryView } from './utils/capacitor.ts';
 import { reportError } from './lib/reporting/index.ts';
 import { db } from './database.ts';
 import { parseWorkerBootConfig } from './utils/worker-boot.ts';
+import { version } from '../package.json';
 
 /**
  * Default timeout applied to every API request issued through `std()` and the
  * typed `server` client.
  */
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
+
+/** Identifies the client and its version to the API on every request */
+export const REQUESTED_WITH = `CloudTAK/${version}`;
 
 export const serverUrl = await getRuntimeServerUrl();
 export const server = await getServer();
@@ -88,6 +92,8 @@ function clientMiddleware(timedFetch: typeof fetch): Middleware[] {
     const authMiddleware: Middleware = {
         async onRequest({ request }) {
             const token = await getRuntimeToken();
+
+            request.headers.set('X-Requested-With', REQUESTED_WITH);
 
             if (token && !request.headers.has('Authorization')) {
                 request.headers.set('Authorization', `Bearer ${token}`);
@@ -373,6 +379,8 @@ export async function std(
     if (authToken && !opts.headers.Authorization) {
         opts.headers['Authorization'] = 'Bearer ' + authToken;
     }
+
+    opts.headers['X-Requested-With'] = REQUESTED_WITH;
 
     // Guard every request with a timeout so a stalled connection (common on
     // native cold-starts where the network stack is not yet warm) rejects
