@@ -88,8 +88,21 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
 
                 let webClients = config.wsClients.get(parsedParams.connection);
                 if (!webClients) webClients = [];
-                webClients.push(new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, undefined, undefined, owner));
+                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, undefined, undefined, owner);
+                webClients.push(connClient);
                 config.wsClients.set(parsedParams.connection, webClients);
+
+                ws.on('close', () => {
+                    const conns = config.wsClients.get(parsedParams.connection);
+                    if (!conns) return;
+
+                    const i = conns.indexOf(connClient);
+                    if (i < 0) return;
+                    conns.splice(i, 1);
+
+                    if (conns.length === 0) config.wsClients.delete(parsedParams.connection);
+                });
+
                 ws.send(JSON.stringify({ type: 'connected' }));
             } else if (parsedParams.connection === 'admin') {
                 if (!(auth instanceof AuthUser) || !auth.is_admin()) {

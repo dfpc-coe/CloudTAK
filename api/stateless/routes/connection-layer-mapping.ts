@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import jsonata from 'jsonata';
+import { validateQuery as validateJSONata } from '../../common/query.js';
 import { sql, eq, ne, and, isNull } from 'drizzle-orm';
 import { GenericListOrder } from '@openaddresses/batch-generic';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
@@ -29,7 +29,7 @@ function validateQuery(query: string | null | undefined): void {
     if (!query) return;
 
     try {
-        jsonata(query);
+        validateJSONata(query);
     } catch (err) {
         throw new Err(400, null, `Invalid JSONata query: ${err instanceof Error ? err.message : String(err)}`);
     }

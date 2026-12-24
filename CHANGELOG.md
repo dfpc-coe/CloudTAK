@@ -24,6 +24,10 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.3 - 2026-12-24
+
+- :bug: Layer Filter, Style & Mapping queries were evaluated with no limit - an Agency Admin, or a Connection or Layer token for a Connection with an Outgoing Layer, could save a filter that never finishes or a slow regular expression and stop the service evaluating it for every user. Queries are now limited to 100ms, a bounded recursion depth & sequence length, and their regular expressions are matched in linear time. A filter that exceeds a limit is suspended and its features withheld until restart. Regular expressions using lookarounds or backreferences are no longer supported and are rejected on save - Credit @beartester34 - BTY-2026-12-24-Layer-Filter-Query-Hub-Freeze
+- :bug: The Mission Log delete and Mission Layer rename routes passed the log ID & layer UID to the TAK Server without encoding them - a Layer token limited to `mission-log:delete` or `mission-layer:update` could use an ID containing `../` to have its Connection send a `DELETE` or `PUT` to another TAK Server mission endpoint, skipping the permission check for that action. Update `@tak-ps/node-tak` to `12.45.0`, which encodes both - Credit @beartester34 - BTY-2026-12-24-Layer-Token-Mission-Path-Traversal
 - :bug: The internal address check resolved a hostname once to check it, and the request then resolved it again - a logged in user in control of a hostname that answers with a public address and then a private one (DNS rebinding) could have the server request an internal address through the Image Proxy and the Basemap, ArcGIS, TileJSON & Integration requests. The check is now made against the address each connection is opened to, and the Image Proxy fetches through `@tak-ps/node-safeurl` - Credit @ferinode - BTY-2026-12-24-DNS-Rebinding-Address-Check-Bypass
 - :arrow_up: Update `@tak-ps/node-safeurl` to `1.11.0`
 - :bug: A WebSocket opened with a Profile or Connection API Token stayed open after the token was deleted or its user was disabled - deleting a token now closes the WebSockets it opened, and disabling a user closes every WebSocket they hold - Credit @beartester34 - BTY-2026-12-23-Live-Connection-Survives-Token-Revocation
@@ -165,7 +169,7 @@ t CHANGELOG
 - :rocket: Add Preliminary support for signed OSX binaries for submission to App Store Connect
 
 ### v14.17.0 - 2026-12-12
- 
+
 - :rocket: Return the Profile `uuid` from the `/api/profile` & `/api/user` routes
 - :rocket: Right align the Certificate & Channels badges in the Admin User view
 - :white_check_mark: Assert the Profile `uuid` in the Profile & User API tests
