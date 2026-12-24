@@ -40,7 +40,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, err instanceof Error ? err.message : String(err));
             }
 
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(url.href);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -82,7 +82,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -120,7 +120,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -162,7 +162,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -200,7 +200,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -236,7 +236,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -276,7 +276,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -310,7 +310,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -350,7 +350,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.layer);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }

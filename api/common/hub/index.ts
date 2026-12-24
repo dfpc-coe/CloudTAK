@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Type } from '@sinclair/typebox';
 import type CoT from '@tak-ps/node-cot';
 import type { WebSocket_Event } from '../enums.js';
@@ -16,6 +17,24 @@ export type PresenceMap = Record<string, {
     active: boolean;
     sessions: string[];
 }>;
+
+/** Who opened a WebSocket - the token is held as its tokenHash */
+export type WebSocketOwner = {
+    username?: string;
+    session?: string;
+    token?: string;
+};
+
+/** WebSockets to close: any opened by one of the login sessions, token hashes or users */
+export type WebSocketRevoke = {
+    sessions?: string[];
+    tokens?: string[];
+    usernames?: string[];
+};
+
+export function tokenHash(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+}
 
 // TypeBox equivalents of the wire types above, used by the hub RPC routes
 // (stateful/routes/) to validate and document the internal API
@@ -93,7 +112,7 @@ export interface HubClient {
 
     wsPresence(keys: string[]): Promise<PresenceMap>;
 
-    wsRevoke(sessions: string[]): Promise<void>;
+    wsRevoke(revoke: WebSocketRevoke): Promise<void>;
 
     eventSet(layerid: number, cron: string | null): Promise<void>;
 

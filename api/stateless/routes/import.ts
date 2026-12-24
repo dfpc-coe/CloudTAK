@@ -363,6 +363,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                     try {
                         const asset = await profileFileControl.fromUnchecked(result.type_id);
+                        if (asset.username !== imported.username) continue;
                         if (!asset.artifacts.some(artifact => artifact.ext === '.pmtiles')) continue;
 
                         const tilejson = await profileAssetTileJSON(config, {

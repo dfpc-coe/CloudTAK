@@ -11,6 +11,7 @@ const flight = new Flight();
 flight.init({ takserver: true });
 flight.takeoff();
 flight.user();
+flight.user({ username: 'user', admin: false });
 
 const tiles = http.createServer((req, res) => {
     const ext = String(req.url).includes(vector) ? 'mvt' : 'png';
@@ -126,6 +127,56 @@ test('PATCH: api/import/<id> - Success creates Overlays for Cloud Optimized Asse
         mode_id: 'roads.geojson',
         url: `/api/profile/asset/${vector}.pmtiles/tile`,
     }]);
+});
+
+test('PATCH: api/import/<id> - Success does not create Overlays for another user\'s Asset', async () => {
+    const foreign = crypto.randomUUID();
+
+    await flight.config!.models.ProfileFile.generate({
+        id: foreign,
+        username: 'admin@example.com',
+        name: 'foreign.geojson',
+        size: 1,
+        artifacts: [{ ext: '.pmtiles', size: 1 }],
+    });
+
+    const res = await flight.fetch('/api/import', {
+        method: 'POST',
+        auth: {
+            bearer: flight.token.user,
+        },
+        body: {
+            name: 'x',
+        },
+    }, true);
+
+    await flight.fetch(`/api/import/${res.body.id}/result`, {
+        method: 'POST',
+        auth: {
+            bearer: flight.token.user,
+        },
+        body: {
+            name: 'x',
+            type: 'Asset',
+            type_id: foreign,
+        },
+    }, true);
+
+    await flight.fetch(`/api/import/${res.body.id}`, {
+        method: 'PATCH',
+        auth: {
+            bearer: flight.token.user,
+        },
+        body: {
+            status: 'Success',
+        },
+    }, true);
+
+    const overlays = await flight.config!.models.ProfileOverlay.list({
+        where: sql`url = ${`/api/profile/asset/${foreign}.pmtiles/tile`}`,
+    });
+
+    assert.equal(overlays.total, 0);
 });
 
 test('Import Overlay: Teardown', async () => {

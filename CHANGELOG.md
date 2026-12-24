@@ -24,6 +24,9 @@
 
 ### Pending Release
 
+- :bug: A WebSocket opened with a Profile or Connection API Token stayed open after the token was deleted or its user was disabled - deleting a token now closes the WebSockets it opened, and disabling a user closes every WebSocket they hold - Credit @beartester34 - BTY-2026-12-23-Live-Connection-Survives-Token-Revocation
+- :bug: When an Import was marked as successful, each resulting file was added to the map of the file's owner without checking that the owner created the Import - a user could have a file that another user had shared with them added to that user's map as an Overlay. Overlays are now only created for files owned by the user that created the Import - Credit @beartester34 - BTY-2026-12-23-Import-Result-Foreign-File-Overlay
+- :bug: Docker Compose installs run with `StackName=test`, which the API also used to skip its internal address checks for the test suite - a logged in user could have the server request internal addresses through the Basemap import, a Basemap `tilejson` URL, MapServer type detection or a Video Lease `proxy` source. The checks no longer depend on `StackName` and are only disabled by the test harness itself. AWS installs were not affected - Credit @beartester34 - BTY-2026-12-23-Docker-Compose-Test-Mode-SSRF
 - :bug: The Basemap feature query (lasso) on a FeatureServer or vector MapServer Basemap did not apply the internal address check used by the rest of the Basemap API - it now applies the same check & response size limit, and a FeatureServer or MapServer URL can no longer contain a query string or fragment - Credit @beartester34 - BTY-2026-12-23-Basemap-Feature-Query-SSRF
 
 ### v14.21.2 - 2026-12-23

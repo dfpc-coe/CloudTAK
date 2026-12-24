@@ -21,6 +21,7 @@ export interface ConfigArgs {
     nogeofence?: boolean;
     noconnections?: boolean;
     nocache: boolean;
+    nosafeurl?: boolean;
     mode?: ServerMode;
     hubUrl?: string;
 }
@@ -32,6 +33,7 @@ export interface ConfigInit {
     nogeofence: boolean;
     noconnections: boolean;
     nocache: boolean;
+    nosafeurl: boolean;
     models: Models;
     StackName: string;
     API_URL: string;
@@ -68,6 +70,7 @@ export default class Config {
     nogeofence: boolean;
     noconnections: boolean;
     nocache: boolean;
+    nosafeurl: boolean;
     models: Models;
     StackName: string;
     SigningSecret: string;
@@ -89,6 +92,7 @@ export default class Config {
         this.nogeofence = init.nogeofence;
         this.noconnections = init.noconnections;
         this.nocache = init.nocache;
+        this.nosafeurl = init.nosafeurl;
         this.models = init.models;
         this.StackName = init.StackName;
         this.SigningSecret = init.SigningSecret;
@@ -257,6 +261,7 @@ export default class Config {
             nogeofence: (args.nogeofence || false),
             noconnections: (args.noconnections || false),
             nocache: (args.nocache || false),
+            nosafeurl: (args.nosafeurl || false),
             StackName: process.env.StackName,
             server, SigningSecret, API_URL, Bucket, pg, models, PMTILES_URL, WEBHOOKS_URL, MAIL_DOMAIN,
             mode, hubUrl,

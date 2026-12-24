@@ -250,6 +250,7 @@ export default class Flight {
                 noevents: true,
                 noetlevents: true,
                 nocache: true,
+                nosafeurl: true,
             };
 
             // Each config owns its own database pool; only the stateful

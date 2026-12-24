@@ -630,7 +630,7 @@ export default class VideoServiceControl {
             throw new Err(400, null, `Unsupported Video Stream Protocol: ${proxy.protocol}`);
         }
 
-        if (process.env.StackName !== 'test') {
+        if (!this.config.nosafeurl) {
             // isSafeUrl only accepts http(s), so stream protocols are host-checked as http
             const { safe, reason } = await isSafeUrl(
                 ['http:', 'https:'].includes(proxy.protocol) ? source : `http://${proxy.host}`,
