@@ -157,6 +157,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await assertPasskeysEnabled();
             const user = await Auth.as_user(config, req);
+            if (user.is_api_token()) throw new Err(403, null, 'An API Token cannot register a Passkey');
             const { rpID } = rpFromConfig(config);
 
             const existingPasskeys = await config.models.ProfilePasskey.forUser(user.email);
@@ -203,6 +204,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await assertPasskeysEnabled();
             const user = await Auth.as_user(config, req);
+            if (user.is_api_token()) throw new Err(403, null, 'An API Token cannot register a Passkey');
             const { rpID, origin } = rpFromConfig(config, req);
 
             const expectedChallenge = await config.models.ProfilePasskey.consumeChallenge(`reg:${user.email}`);

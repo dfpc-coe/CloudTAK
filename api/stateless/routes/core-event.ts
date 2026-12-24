@@ -9,13 +9,14 @@ import { CoreEvent_Priority } from '../../common/enums.js';
 import type ConfigStateless from '../config.js';
 import { notifyCoreEvent } from '../lib/core-event.js';
 import EntityControl from '../lib/control/entity.js';
-import { placementResponse } from '../lib/control/board.js';
+import BoardControl, { placementResponse } from '../lib/control/board.js';
 import { ETLEventAction } from '../../common/etl-events.js';
 import { uniqueViolation } from '../lib/pg-error.js';
 import * as Default from '../lib/constants.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const eventControl = new EntityControl(config, 'Event');
+    const boardControl = new BoardControl(config);
     const resourceConnection = eventControl.resourceConnection.bind(eventControl);
     const isEventCreator = eventControl.isCreator.bind(eventControl);
 
@@ -262,6 +263,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (shared !== undefined) await config.models.CoreEntity.setChannels(req.params.event, shared);
 
             const updated = await eventControl.fromUnchecked(req.params.event);
+
+            if (shared !== undefined) await boardControl.unshare(updated);
 
             if (changed || shared !== undefined) {
                 notifyCoreEvent(config, ETLEventAction.Update, updated);

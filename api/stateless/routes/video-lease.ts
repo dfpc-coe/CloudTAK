@@ -261,9 +261,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             } else {
                 const user = await Auth.as_user(config, req);
 
-                const groups = [...readableNames(await userChannelList(config, user.email))];
+                const channels = await userChannelList(config, user.email);
+                const groups = [...readableNames(channels)];
 
-                res.json(await withActive(await config.models.VideoLease.list({
+                const list = await config.models.VideoLease.list({
                     limit: req.query.limit,
                     page: req.query.page,
                     order: req.query.order,
@@ -278,7 +279,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                             OR (${expired}::BOOLEAN IS False AND expiration > Now())
                         )
                     `,
-                })));
+                });
+
+                res.json(await withActive({
+                    total: list.total,
+                    items: user.is_admin() ? list.items : list.items.map(lease => videoControl.redact(lease, user.email, channels)),
+                }));
             }
         } catch (err) {
             Err.respond(err, res);
@@ -338,6 +344,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     username: user.email,
                     admin: user.is_admin(),
                 });
+
+                if (!user.is_admin() && lease.username !== user.email) {
+                    lease = videoControl.redact(lease, user.email, await userChannelList(config, user.email));
+                }
             } else {
                 throw new Err(401, null, 'Unauthorized');
             }

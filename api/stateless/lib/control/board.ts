@@ -128,6 +128,22 @@ export default class BoardControl {
         return { placement, board: await this.boardAccess(user, placement.board, write) };
     }
 
+    /** Remove an Event from the Boards of every Channel it is no longer shared with */
+    async unshare(event: Static<typeof CoreEventResponse>): Promise<void> {
+        const shared = new Set(event.channels.map(channel => Number(channel)));
+
+        for (const { placement, channel } of await this.config.models.CoreEventBoardEvent.placements(event.id)) {
+            if (shared.has(channel)) continue;
+
+            await this.config.models.CoreEventBoardEvent.delete(placement.id);
+
+            this.deliver(
+                this.config.etlEvents.boardEvent(ETLEventAction.Delete, channel, placementResponse(placement, event)),
+                `Placement ${placement.id}`,
+            );
+        }
+    }
+
     /**
      * Every Board has a single automatically managed Column of type nominated
      * that newly nominated Events land in by default

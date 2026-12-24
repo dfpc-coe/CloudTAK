@@ -366,6 +366,58 @@ test('PATCH: api/core/entity/:entity/timeline/:entry - only the author or an adm
     }
 });
 
+test('PUT: api/core/entity/:entity/timeline - a user cannot overwrite the entry of another author', async () => {
+    try {
+        await flight.fetch(`/api/core/entity/${userEventId}/timeline`, {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { body: 'Admin keyed note', external_id: 'admin-1' },
+        }, true);
+
+        const denied = await flight.fetch(`/api/core/entity/${userEventId}/timeline`, {
+            method: 'PUT',
+            auth: { bearer: flight.token.user },
+            body: { entries: [{ body: 'User keyed note', external_id: 'user-1' }, { body: 'Tampered', external_id: 'admin-1' }] },
+        }, false);
+
+        assert.equal(denied.status, 403);
+        assert.equal(denied.body.message, 'Only the author of a Timeline entry may change it');
+
+        const list = await flight.fetch(`/api/core/entity/${userEventId}/timeline?limit=100`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        const kept = list.body.items.find((i: { external_id: string | null }) => i.external_id === 'admin-1');
+        assert.equal(kept.body, 'Admin keyed note');
+        assert.equal(kept.username, 'admin@example.com');
+        assert.equal(list.body.items.some((i: { external_id: string | null }) => i.external_id === 'user-1'), false);
+
+        const own = await flight.fetch(`/api/core/entity/${userEventId}/timeline`, {
+            method: 'PUT',
+            auth: { bearer: flight.token.user },
+            body: { entries: [{ body: 'User keyed note', external_id: 'user-1' }] },
+        }, true);
+        assert.equal(own.body.total, 1);
+
+        const again = await flight.fetch(`/api/core/entity/${userEventId}/timeline`, {
+            method: 'PUT',
+            auth: { bearer: flight.token.user },
+            body: { entries: [{ body: 'User keyed note updated', external_id: 'user-1' }] },
+        }, true);
+        assert.equal(again.body.items[0].body, 'User keyed note updated');
+
+        const admin = await flight.fetch(`/api/core/entity/${userEventId}/timeline`, {
+            method: 'PUT',
+            auth: { bearer: flight.token.admin },
+            body: { entries: [{ body: 'Corrected by an admin', external_id: 'user-1' }] },
+        }, true);
+        assert.equal(admin.body.items[0].body, 'Corrected by an admin');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('DELETE: api/core/entity/:entity/timeline/:entry - only the author or an admin', async () => {
     try {
         const denied = await flight.fetch(`/api/core/entity/${userEventId}/timeline/${adminEntryId}`, {
