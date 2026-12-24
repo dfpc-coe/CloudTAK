@@ -35,6 +35,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(CoreFormResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -68,11 +69,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: CoreFormResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const form = await formControl.formAccess(user, req.params.form);
+            const form = await formControl.from(user, req.params.form);
 
             res.json(form);
         } catch (err) {
@@ -97,6 +99,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: CoreFormResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -113,7 +116,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             await config.models.CoreForm.setChannels(form.id, channels);
 
-            res.json(await config.models.CoreForm.augmented_from(form.id));
+            res.json(await formControl.fromUnchecked(form.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -140,15 +143,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: CoreFormResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const form = await config.models.CoreForm.augmented_from(req.params.form);
-
-            if (!formControl.isFormAuthor(user, form)) {
-                throw new Err(403, null, 'Only the Form author can update this Form');
-            }
+            const form = await formControl.fromAuthored(user, req.params.form, 'update');
 
             const { channels, ...body } = req.body;
 
@@ -168,7 +168,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await config.models.CoreForm.setChannels(req.params.form, channels);
             }
 
-            res.json(await config.models.CoreForm.augmented_from(req.params.form));
+            res.json(await formControl.fromUnchecked(req.params.form));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -184,15 +184,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const form = await config.models.CoreForm.augmented_from(req.params.form);
-
-            if (!formControl.isFormAuthor(user, form)) {
-                throw new Err(403, null, 'Only the Form author can delete this Form');
-            }
+            await formControl.fromAuthored(user, req.params.form, 'delete');
 
             await config.models.CoreForm.delete(req.params.form);
 

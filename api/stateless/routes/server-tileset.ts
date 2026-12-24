@@ -5,9 +5,8 @@ import Err from '@openaddresses/batch-error';
 import readMultipart from '../lib/multipart.js';
 import Auth from '../../common/auth.js';
 import S3 from '../../common/aws/s3.js';
-import type ConfigStateless from '../config.js';
 
-export default async function router(schema: Schema, config: ConfigStateless) {
+export default async function router(schema: Schema) {
     await schema.post('/server/tileset', {
         name: 'Upload Hosted Tileset',
         group: 'ServerTilesets',
@@ -24,7 +23,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
             const contentType = req.headers['content-type'];
 
             if (

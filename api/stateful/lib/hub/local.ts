@@ -9,6 +9,8 @@ import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest
 import type { Channel } from '../../../common/control/tak-channels.js';
 import type ConfigStateful from '../../config.js';
 import { toSecondary } from '../location-arbiter.js';
+import ConnectionControl from '../../../common/control/connection.js';
+import ProfileControl from '../../../common/control/profile.js';
 
 export default class LocalHub implements HubClient {
     config: ConfigStateful;
@@ -25,7 +27,7 @@ export default class LocalHub implements HubClient {
 
         let connection: InferSelectModel<typeof Connection> | undefined;
         try {
-            connection = await this.config.models.Connection.from(id);
+            connection = await ConnectionControl.fromUnchecked(this.config, id);
         } catch (err) {
             if (err instanceof Error && 'status' in err && err.status === 404) {
                 connection = undefined;
@@ -86,7 +88,7 @@ export default class LocalHub implements HubClient {
     }
 
     async serverRefresh(opts: { refreshAll?: boolean } = {}): Promise<ConnStatus> {
-        this.config.server = await this.config.models.Server.from(this.config.server.id);
+        await this.config.serverReload();
 
         if (opts.refreshAll) {
             await this.config.conns.refresh();
@@ -128,7 +130,7 @@ export default class LocalHub implements HubClient {
         let client = this.config.conns.get(req.connection);
 
         if (req.ensureProfile && typeof req.connection === 'string') {
-            const profile = await this.config.models.Profile.from(req.connection);
+            const profile = await new ProfileControl(this.config).fromUnchecked(req.connection);
 
             if (!profile.auth || !profile.auth.cert || !profile.auth.key) {
                 throw new Err(400, null, 'Profile auth certificate not configured');

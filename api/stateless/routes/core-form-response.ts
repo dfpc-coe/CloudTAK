@@ -38,13 +38,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(CoreEventFormResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-
-            await formControl.ensureEventAccess(user, event);
+            const event = await formControl.eventControl.from(user, req.params.event, null);
 
             const list = await config.models.CoreFormResponse.filtered({
                 limit: req.query.limit,
@@ -112,11 +111,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(CoreFormResponseResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const form = await formControl.formAccess(user, req.params.form);
+            const form = await formControl.from(user, req.params.form);
 
             const list = await config.models.CoreFormResponse.filtered({
                 limit: req.query.limit,
@@ -153,11 +153,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: CoreFormResponseResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const form = await formControl.formAccess(user, req.params.form);
+            const form = await formControl.from(user, req.params.form);
 
             formControl.validateResponse(form, req.body.response);
 
@@ -171,7 +172,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             await config.models.CoreFormResponse.setEvents(response.id, req.body.events);
 
-            res.json(await config.models.CoreFormResponse.augmented_from(response.id));
+            res.json(await formControl.responseFromUnchecked(response.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -190,6 +191,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: CoreFormResponseResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -224,6 +226,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: CoreFormResponseResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -250,7 +253,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await config.models.CoreFormResponse.setEvents(response.id, req.body.events);
             }
 
-            res.json(await config.models.CoreFormResponse.augmented_from(response.id));
+            res.json(await formControl.responseFromUnchecked(response.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -269,6 +272,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

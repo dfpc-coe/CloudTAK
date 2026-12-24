@@ -41,9 +41,6 @@ export default async function buildApi(config: Config): Promise<express.Applicat
             components: {
                 securitySchemes: SECURITY_SCHEMES,
             },
-            security: [{
-                bearerAuth: [],
-            }],
         },
         securityHandlers: securityHandlers(config),
     });

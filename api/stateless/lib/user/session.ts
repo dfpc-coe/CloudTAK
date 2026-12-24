@@ -4,12 +4,13 @@ import Err from '@openaddresses/batch-error';
 import { Type } from '@sinclair/typebox';
 import type { InferSelectModel } from 'drizzle-orm';
 import { UAParser } from 'ua-parser-js';
-import { AuthUserAccess, accessFor, type AnyRequest } from '../../../common/auth.js';
+import { AuthUserAccessType, accessFor, type AuthUserAccess, type AnyRequest } from '../../../common/auth.js';
 import type { Profile } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
 import type Config from '../../../common/config.js';
 import type { HubClient } from '../../../common/hub/index.js';
 import Provider from '../provider.js';
+import ProfileControl from '../../../common/control/profile.js';
 
 // Accepting the previous refresh token this soon after a rotation is a lost
 // race between two tabs, not a replay - reject it without revoking the session
@@ -27,7 +28,7 @@ export const CertificateStatusResponse = Type.Object({
 export const LoginResponse = Type.Object({
     token: Type.String(),
     refresh: Type.String({ description: 'Opaque token for POST /login/refresh - each use extends the session by the configured refresh lifetime' }),
-    access: Type.Enum(AuthUserAccess),
+    access: AuthUserAccessType,
     email: Type.String(),
     session: Type.String(),
     ...CertificateStatusResponse.properties,
@@ -146,7 +147,7 @@ export async function refreshSession(
         throw new Err(401, null, 'Session has expired');
     }
 
-    const profile = await config.models.Profile.from(session.username);
+    const profile = await new ProfileControl(config).fromUnchecked(session.username);
     if (profile.disabled) throw new Err(401, null, 'User is disabled');
 
     const hours = await expiries(config);

@@ -33,8 +33,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             let url;
             try {
                 url = new URL(req.body.url);
@@ -84,8 +82,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
@@ -124,8 +120,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
@@ -168,8 +162,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
@@ -208,8 +200,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
@@ -246,8 +236,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
@@ -288,8 +276,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
@@ -324,8 +310,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
@@ -366,8 +350,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ anyResources: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(req.query.layer);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);

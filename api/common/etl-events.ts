@@ -17,6 +17,7 @@ import Filter from './filter.js';
 import type { FilterContainer } from './filter.js';
 import Queue from './aws/queue.js';
 import { connectionChannels } from './control/tak-channels.js';
+import ConnectionControl from './control/connection.js';
 
 export { OutgoingAction as ETLEventAction };
 
@@ -207,7 +208,7 @@ export default class ETLEvents {
      * own certificate
      */
     async connectionChannels(connection: number): Promise<Set<number>> {
-        const conn = await this.config.models.Connection.from(connection);
+        const conn = await ConnectionControl.fromUnchecked(this.config, connection);
 
         return await connectionChannels(this.config, conn);
     }

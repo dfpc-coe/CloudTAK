@@ -37,8 +37,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const items = [];
             for (const hash of Array.isArray(req.query.hash) ? req.query.hash : [req.query.hash]) {
                 const attachment = await S3.list(`attachment/${hash}/`);
@@ -151,8 +149,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER], scope: 'attachment:read', token: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const attachment = await S3.list(`attachment/${req.params.hash}/`);
             if (attachment.length < 1) throw new Err(404, null, 'Attachment not found');
 

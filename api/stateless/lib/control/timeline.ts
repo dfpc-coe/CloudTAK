@@ -9,6 +9,7 @@ import type { CoreEntityTimeline } from '../../../common/schema.js';
 import { CoreEntityTimeline_Type } from '../../../common/enums.js';
 import type { CoreEntityTimelineResponse, CoreEntityTimelineCounts, CoreEntityTimelineInput, CoreEntityTimelinePatch } from '../../../common/types.js';
 import EntityKindControl from './entity-kind.js';
+import { isOwnerOrAdmin } from '../../../common/access.js';
 import { uniqueViolation } from '../pg-error.js';
 
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
@@ -28,7 +29,7 @@ export default class TimelineControl extends EntityKindControl {
     async ensureAuthor(auth: AuthUser | AuthResource, entity: string, entry: string): Promise<void> {
         const loaded = await this.#entry(entity, entry);
 
-        if (auth instanceof AuthUser && !auth.is_admin() && loaded.username !== auth.email) {
+        if (auth instanceof AuthUser && !isOwnerOrAdmin(auth, loaded)) {
             throw new Err(403, null, 'Only the author of a Timeline entry may change it');
         }
     }

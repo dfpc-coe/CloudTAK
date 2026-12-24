@@ -9,6 +9,7 @@ import {
     Channel,
     ChannelAccessEnum,
 } from '../interface-user.js';
+import { SettingControl } from '../../../common/control/admin.js';
 
 export const CoTAKUserConfig = Type.Object({
     url: Type.String(),
@@ -39,13 +40,14 @@ export default class CoTAKUser implements UserInterface {
     }
 
     static async init(config: Config): Promise<CoTAKUser> {
+        const settings = new SettingControl(config);
         const final: Record<string, string> = {};
         (await Promise.allSettled(([
             'provider::url',
             'provider::client',
             'provider::secret',
         ].map((key) => {
-            return config.models.Setting.from(key);
+            return settings.fromUnchecked(key);
         })))).forEach((k) => {
             if (k.status === 'rejected') return;
             return final[k.value.key] = String(k.value.value);

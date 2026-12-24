@@ -18,7 +18,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     const eventControl = new EntityControl(config, 'Event');
     const resourceConnection = eventControl.resourceConnection.bind(eventControl);
     const isEventCreator = eventControl.isCreator.bind(eventControl);
-    const ensureEventAccess = eventControl.ensureAccess.bind(eventControl);
 
     await schema.get('/core/event', {
         name: 'List Events',
@@ -82,9 +81,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await resourceConnection(auth) : null;
 
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-
-            await ensureEventAccess(auth, event, connection);
+            const event = await eventControl.from(auth, req.params.event, connection);
 
             res.json(event);
         } catch (err) {
@@ -165,7 +162,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 connection,
             }, channels, external_id).catch(uniqueViolation('external_id is already used by another Event of the Connection'));
 
-            const created = await config.models.CoreEntity.augmented_from(id);
+            const created = await eventControl.fromUnchecked(id);
 
             notifyCoreEvent(config, ETLEventAction.Create, created);
 
@@ -229,9 +226,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await resourceConnection(auth) : null;
 
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-
-            await ensureEventAccess(auth, event, connection);
+            const event = await eventControl.from(auth, req.params.event, connection);
 
             const { channels, external_id, ...body } = req.body;
 
@@ -266,7 +261,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (shared !== undefined) await config.models.CoreEntity.setChannels(req.params.event, shared);
 
-            const updated = await config.models.CoreEntity.augmented_from(req.params.event);
+            const updated = await eventControl.fromUnchecked(req.params.event);
 
             if (changed || shared !== undefined) {
                 notifyCoreEvent(config, ETLEventAction.Update, updated);
@@ -295,11 +290,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await resourceConnection(auth) : null;
 
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-
-            if (!isEventCreator(auth, event, connection)) {
-                throw new Err(403, null, 'Only the Event creator can delete this Event');
-            }
+            const event = await eventControl.fromCreator(auth, req.params.event, connection, 'delete');
 
             // Deleting the Event cascades its Board placements, which subscribers see as removals
             const placements = await config.models.CoreEventBoardEvent.placements(req.params.event);

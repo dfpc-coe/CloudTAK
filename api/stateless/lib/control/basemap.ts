@@ -7,7 +7,8 @@ import type { GenericListInput } from '@openaddresses/batch-generic';
 import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import type ConfigStateless from '../../config.js';
-import { AuthUser, AuthResource, AuthUserAccess } from '../../../common/auth.js';
+import { AuthUser, AuthResource } from '../../../common/auth.js';
+import { canReadScoped, canWriteScoped } from '../../../common/access.js';
 import { toEnum, Basemap_Format, Basemap_Type, BasemapTerrain_Encoding } from '../../../common/enums.js';
 import { OptionalTileJSON, BasemapImportAuth, BasemapImportIconset } from '../../../common/types.js';
 import type { BasemapFilter, BasemapListRow } from '../../../common/models/Basemap.js';
@@ -19,6 +20,8 @@ import { isStyleJSON, importStyleJSON, resolveURL } from '../stylejson.js';
 import type { StyleDocument } from '../stylejson.js';
 import Sprites from '../sprites.js';
 import * as Default from '../constants.js';
+
+type BasemapRow = Awaited<ReturnType<ConfigStateless['models']['Basemap']['from']>>;
 
 export default class BasemapControl {
     config: ConfigStateless;
@@ -70,11 +73,11 @@ export default class BasemapControl {
     /** Users are only shown Server children and their own */
     async children(
         parent: number,
-        user?: { email: string; access: AuthUserAccess },
+        user?: AuthUser,
     ) {
         const children = await this.config.models.Basemap.children(parent, {
             limit: Default.Limit.maximum,
-            visible: !user || user.access === AuthUserAccess.ADMIN ? undefined : user.email,
+            visible: !user || user.is_admin() ? undefined : user.email,
         });
 
         return children.items.map(child => this.augment(child));
@@ -88,7 +91,7 @@ export default class BasemapControl {
 
     async validateParent(
         parentid: number,
-        user: { email: string; access: AuthUserAccess },
+        user: AuthUser,
     ): Promise<void> {
         let parent;
         try {
@@ -101,7 +104,7 @@ export default class BasemapControl {
             throw err;
         }
 
-        if (parent.username && parent.username !== user.email && user.access === AuthUserAccess.USER) {
+        if (!canReadScoped(user, parent)) {
             throw new Err(400, null, 'You don\'t have permission to access the parent resource');
         }
 
@@ -119,7 +122,7 @@ export default class BasemapControl {
         basemap: { name: string; username: string | null; sharing_enabled: boolean; sharing_token: string | null },
     ): void {
         if (auth instanceof AuthUser) {
-            if (basemap.username && basemap.username !== auth.email && auth.access === AuthUserAccess.USER) {
+            if (!canReadScoped(auth, basemap)) {
                 throw new Err(400, null, 'You don\'t have permission to access this resource');
             }
         } else if (auth instanceof AuthResource) {
@@ -128,6 +131,40 @@ export default class BasemapControl {
             } else if (basemap.sharing_token !== auth.token) {
                 throw new Err(400, null, 'You don\'t have permission to access this resource');
             }
+        }
+    }
+
+    async from(auth: AuthUser | AuthResource, id: number): Promise<BasemapRow> {
+        const basemap = await this.config.models.Basemap.from(id);
+
+        this.assertAccess(auth, basemap);
+
+        return basemap;
+    }
+
+    async fromWritable(user: AuthUser, id: number): Promise<BasemapRow> {
+        const basemap = await this.config.models.Basemap.from(id);
+
+        this.assertWrite(user, basemap);
+
+        return basemap;
+    }
+
+    async fromUnchecked(id: number): Promise<BasemapRow> {
+        return await this.config.models.Basemap.from(id);
+    }
+
+    /** Users may change only their own basemaps; server basemaps and those of other users are limited to admins */
+    assertWrite(
+        user: AuthUser,
+        basemap: { username: string | null },
+    ): void {
+        if (canWriteScoped(user, basemap)) return;
+
+        if (basemap.username) {
+            throw new Err(400, null, 'You don\'t have permission to access this resource');
+        } else if (!user.impersonate) {
+            throw new Err(400, null, 'Only System Admin can edit Server Resources');
         }
     }
 

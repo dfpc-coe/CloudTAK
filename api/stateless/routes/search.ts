@@ -10,6 +10,7 @@ import { RouteManager } from '../lib/interface-route.js';
 import { SearchManagerConfig, FetchReverse, FetchSuggest, FetchForward } from '../lib/search/types.js';
 import { Feature } from '@tak-ps/node-cot';
 import type ConfigStateless from '../config.js';
+import { ProfileConfigControl } from '../../common/control/personal.js';
 
 function optionalISOString(date: Date | null): string | null {
     if (date === null) return null;
@@ -17,6 +18,8 @@ function optionalISOString(date: Date | null): string | null {
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileConfigControl = new ProfileConfigControl(config);
+
     const searchManager = await SearchManager.init(config);
     const routeManager = await RouteManager.init(config);
     const SunTime = (description: string) => Type.Union([Type.String(), Type.Null()], { description });
@@ -56,10 +59,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Search',
         description: 'Get information about the configured search provider(s)',
         res: SearchManagerConfig,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await Promise.all([searchManager.refresh(), routeManager.refresh()]);
 
             return res.json({
@@ -87,10 +89,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             sun: SunResponse,
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const timezone = timezoneAt(req.params.latitude, req.params.longitude);
             const sun = sunTimesAt(req.params.latitude, req.params.longitude, req.query.altitude, timezone);
 
@@ -132,10 +133,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 inclination: Type.Number(),
             }),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const magnetic = geomagnetism.model().point([req.params.latitude, req.params.longitude]);
 
             res.json({
@@ -160,10 +160,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             weather: Type.Union([Type.Null(), FetchHourly]),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             let weather = null;
             try {
                 weather = await config.weather.get(req.params.longitude, req.params.latitude);
@@ -191,10 +190,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             reverse: Type.Union([Type.Null(), FetchReverse]),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await searchManager.refresh();
 
             let reverse = null;
@@ -230,10 +228,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             elevation: Type.Union([Type.Null(), Type.String()]),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const elevationUnit = await config.models.ProfileConfig.from(user.email).then(p => p['display::elevation'] as string).catch(() => 'feet');
+            const elevationUnit = await profileConfigControl.from(user, user.email).then(p => p['display::elevation'] as string).catch(() => 'feet');
 
             const elevation = req.query.elevation !== undefined
                 ? (elevationUnit === 'feet' || elevationUnit === 'FEET'
@@ -274,10 +273,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: RouteResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const stops = [
                 req.query.start.split(',').map(Number),
                 req.query.end.split(',').map(Number),
@@ -328,8 +326,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: ForwardResponse,
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const response: Static<typeof ForwardResponse> = {
                 items: [],
             };
@@ -373,8 +369,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: SuggestResponse,
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const response: Static<typeof SuggestResponse> = {
                 items: [],
             };

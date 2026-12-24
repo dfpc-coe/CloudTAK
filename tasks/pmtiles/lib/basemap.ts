@@ -12,6 +12,7 @@ import { EsriBase, EsriProxyLayer, isEsriLayerURL } from './esri.js';
 import { BasemapProtocol, TileOpts } from './basemap/protocol.js';
 import { fromProtocol } from './basemap/factory.js';
 import TileCache from './cache.js';
+import { canReadScoped } from './access.js';
 import { Hillshade, Slope, Terrain } from '@tak-ps/node-tiles';
 import type { HillshadeInput, HillshadeOptions, SlopeClass } from '@tak-ps/node-tiles';
 import DemSource from './dem.js';
@@ -115,7 +116,7 @@ export default class Basemap {
      */
     authorize(auth: Auth): void {
         if (auth.kind === 'user') {
-            if (this.config.username && this.config.username !== auth.email && auth.access === 'user') {
+            if (!canReadScoped(auth, this.config)) {
                 throw new Err(400, null, 'You don\'t have permission to access this resource');
             }
         } else {

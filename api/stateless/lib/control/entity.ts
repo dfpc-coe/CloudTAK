@@ -6,10 +6,17 @@ import type ConfigStateless from '../../config.js';
 import { scopedWhere, END_NOW } from '../../../common/models/CoreEntity.js';
 import { userChannels, userChannelList, connectionChannelList, userWriteChannels, connectionWriteChannels, ensureWriteChannels, readable, writable } from '../../../common/control/tak-channels.js';
 import type { Channel } from '../../../common/control/tak-channels.js';
+import { isOwnerOrAdmin } from '../../../common/access.js';
+import type { Static } from '@sinclair/typebox';
+import type { CoreDeviceResponse, CoreEventResponse } from '../../../common/types.js';
 
 export type EntityKind = 'Event' | 'Device';
 
 /** The columns of a Core Event or Device response that access control and sharing depend on */
+export type EntityRow<K extends EntityKind> = K extends 'Device'
+    ? Static<typeof CoreDeviceResponse>
+    : Static<typeof CoreEventResponse>;
+
 export type SharedEntity = {
     username: string | null;
     connection: number | null;
@@ -21,13 +28,50 @@ export type SharedEntity = {
  * Access control and Channel sharing rules shared by the Core Event & Core
  * Device endpoints and the Assignment & Effect endpoints nested beneath Events
  */
-export default class EntityControl {
+export default class EntityControl<K extends EntityKind = EntityKind> {
     config: ConfigStateless;
-    kind: EntityKind;
+    kind: K;
 
-    constructor(config: ConfigStateless, kind: EntityKind) {
+    constructor(config: ConfigStateless, kind: K) {
         this.config = config;
         this.kind = kind;
+    }
+
+    /** An Entity the requester can see */
+    async from(auth: AuthUser | AuthResource, id: string, connection: number | null): Promise<EntityRow<K>> {
+        const entity = await this.fromUnchecked(id);
+
+        await this.ensureAccess(auth, entity, connection);
+
+        return entity;
+    }
+
+    /** An Entity the requester can edit */
+    async fromEditable(auth: AuthUser | AuthResource, id: string, connection: number | null): Promise<EntityRow<K>> {
+        const entity = await this.fromUnchecked(id);
+
+        await this.ensureEditable(auth, entity, connection);
+
+        return entity;
+    }
+
+    /** An Entity for its creator alone - `action` names what only they may do */
+    async fromCreator(auth: AuthUser | AuthResource, id: string, connection: number | null, action: string): Promise<EntityRow<K>> {
+        const entity = await this.fromUnchecked(id);
+
+        if (!this.isCreator(auth, entity, connection)) {
+            throw new Err(403, null, `Only the ${this.kind} creator can ${action} this ${this.kind}`);
+        }
+
+        return entity;
+    }
+
+    async fromUnchecked(id: string): Promise<EntityRow<K>> {
+        const entity = this.kind === 'Device'
+            ? await this.config.models.CoreDevice.augmented_from(id)
+            : await this.config.models.CoreEntity.augmented_from(id);
+
+        return entity as EntityRow<K>;
     }
 
     /**
@@ -53,7 +97,7 @@ export default class EntityControl {
      */
     isCreator(auth: AuthUser | AuthResource, entity: SharedEntity, connection: number | null): boolean {
         if (auth instanceof AuthUser) {
-            return auth.is_admin() || entity.username === auth.email;
+            return isOwnerOrAdmin(auth, entity);
         } else {
             return connection !== null && entity.connection === connection;
         }

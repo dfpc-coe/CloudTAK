@@ -264,4 +264,46 @@ test('PATCH: api/server - Unconfigured - No Auth', async () => {
     }
 });
 
+test('PATCH: api/server - Configured by another API task - No Auth', async () => {
+    try {
+        await flight.config!.models.Server.commit(1, {
+            auth: {
+                cert: String(fs.readFileSync(flight.tak.keys.cert)),
+                key: String(fs.readFileSync(flight.tak.keys.key)),
+            },
+        });
+
+        assert.equal(flight.config!.server.auth.cert, undefined, 'This task still holds the unconfigured record');
+
+        const res = await flight.fetch('/api/server', {
+            method: 'PATCH',
+            body: {
+                name: 'Hijacked Server',
+                url: `ssl://localhost:${flight.tak.ports.streaming}`,
+                api: `https://localhost:${flight.tak.ports.marti}`,
+                webtak: `http://localhost:${flight.tak.ports.webtak}`,
+                username: 'attacker',
+                password: 'attacker',
+            },
+        }, false);
+
+        assert.equal(res.status, 401);
+        assert.notEqual((await flight.config!.models.Server.from(1)).name, 'Hijacked Server');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET: api/server - Configured by another API task - No Auth', async () => {
+    try {
+        const res = await flight.fetch('/api/server', {
+            method: 'GET',
+        }, false);
+
+        assert.equal(res.status, 401);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 flight.landing();

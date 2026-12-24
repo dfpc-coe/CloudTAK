@@ -111,6 +111,21 @@ export default class Config {
         return `${this.PMTILES_URL}/tiles/basemap`;
     }
 
+    /**
+     * Reload the server record while it is unconfigured - another API task may have configured it
+     */
+    async serverSync(): Promise<InferSelectModel<typeof Server>> {
+        if (!this.server.auth.cert || !this.server.auth.key) await this.serverReload();
+
+        return this.server;
+    }
+
+    async serverReload(): Promise<InferSelectModel<typeof Server>> {
+        this.server = await this.models.Server.from(this.server.id);
+
+        return this.server;
+    }
+
     serverCert(): {
         cert: string;
         key: string;

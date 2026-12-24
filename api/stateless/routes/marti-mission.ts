@@ -29,8 +29,10 @@ import {
 } from '@tak-ps/node-tak/lib/api/types';
 import MissionControl from '../lib/control/mission.js';
 import AttachmentControl from '../lib/control/attachment.js';
+import ProfileFileControl from '../../common/control/profile-file.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileFileControl = new ProfileFileControl(config);
     const missionControl = new MissionControl(config);
     const attachmentControl = new AttachmentControl(config);
 
@@ -653,6 +655,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const { user, api, opts } = await missionControl.context(req, req.params.guid);
@@ -661,11 +664,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contents: string[] = [];
 
             for (const asset of req.body.assets) {
-                const file = await config.models.ProfileFile.from(asset.id);
-
-                if (file.username !== user.email) {
-                    throw new Err(400, null, 'You can only attach your own files');
-                }
+                const file = await profileFileControl.fromOwned(user, asset.id, {
+                    status: 400,
+                    message: 'You can only attach your own files',
+                });
 
                 const content = await api.Files.upload({
                     name: file.name,
