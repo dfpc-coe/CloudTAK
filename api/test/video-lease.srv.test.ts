@@ -228,6 +228,51 @@ test('PATCH: api/video/lease/:lease - Update Lease', async () => {
     }
 });
 
+test('PATCH: api/video/lease/:lease - proxy must be a supported stream URL', async () => {
+    try {
+        for (const proxy of ['file:///etc/passwd', 'gopher://169.254.169.254/', 'not a url']) {
+            const res = await flight.fetch(`/api/video/lease/${leaseId}`, {
+                method: 'PATCH',
+                auth: {
+                    bearer: flight.token.admin,
+                },
+                body: { proxy },
+            }, false);
+
+            assert.equal(res.status, 400, `${proxy} rejected`);
+        }
+
+        const lease = await flight.config!.models.VideoLease.from(leaseId);
+        assert.equal(lease.proxy, null, 'Rejected proxy is not stored');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/video/lease - rejected proxy does not create a lease', async () => {
+    try {
+        const before = await flight.config!.models.VideoLease.count();
+
+        const res = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Internal Source',
+                duration: 3600,
+                proxy: 'file:///etc/passwd',
+            },
+        }, false);
+
+        assert.equal(res.status, 400, 'Status 400');
+        assert.equal(res.body.message, 'Unsupported Video Stream Protocol: file:');
+        assert.equal(await flight.config!.models.VideoLease.count(), before, 'No lease created');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('PATCH: api/video/lease/:lease - Publish pushes to TAK Server', async () => {
     const mediaClient = agent.get('http://media-server:9997');
 

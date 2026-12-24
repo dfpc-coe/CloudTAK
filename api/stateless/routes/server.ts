@@ -21,6 +21,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: ServerResponse,
     }, async (req, res) => {
         try {
+            await config.serverSync();
+
             if (!config.server.auth.key || !config.server.auth.cert) {
                 res.json({
                     id: 1,
@@ -108,6 +110,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ optional: true }),
     }, async (req, res) => {
         try {
+            await config.serverSync();
+
             if (config.server.auth.key && config.server.auth.cert) {
                 await Auth.as_user(config, req, { admin: true });
             }
