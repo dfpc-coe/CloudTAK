@@ -1,4 +1,4 @@
-# CHANGELOG
+t CHANGELOG
 
 ## Emoji Cheatsheet
 - :pencil2: doc updates
@@ -30,6 +30,15 @@
 - :bug: When an Import was marked as successful, each resulting file was added to the map of the file's owner without checking that the owner created the Import - a user could have a file that another user had shared with them added to that user's map as an Overlay. Overlays are now only created for files owned by the user that created the Import - Credit @beartester34 - BTY-2026-12-23-Import-Result-Foreign-File-Overlay
 - :bug: Docker Compose installs run with `StackName=test`, which the API also used to skip its internal address checks for the test suite - a logged in user could have the server request internal addresses through the Basemap import, a Basemap `tilejson` URL, MapServer type detection or a Video Lease `proxy` source. The checks no longer depend on `StackName` and are only disabled by the test harness itself. AWS installs were not affected - Credit @beartester34 - BTY-2026-12-23-Docker-Compose-Test-Mode-SSRF
 - :bug: The Basemap feature query (lasso) on a FeatureServer or vector MapServer Basemap did not apply the internal address check used by the rest of the Basemap API - it now applies the same check & response size limit, and a FeatureServer or MapServer URL can no longer contain a query string or fragment - Credit @beartester34 - BTY-2026-12-23-Basemap-Feature-Query-SSRF
+- :bug: The Tile Server's `/tiles/public` routes accepted any token signed by the server, including the short lived state token given to an anonymous visitor when an SSO login begins - they now require a user login token
+- :bug: The token in a hosted file's tile URL opened every hosted file of the user it was issued to - it now only opens the file it was issued for
+- :bug: `PATCH /api/marti/package/:uid` with an empty `channels` list republished the Data Package to every Channel of the server certificate - at least one Channel is now required
+- :bug: `GET /api/video/lease` & `GET /api/video/lease/:lease` returned the publish credentials of a shared secure Lease to users who can only receive from its Channel - they are now only returned to the Lease owner, users who can send to the Channel & System Admins
+- :bug: Attaching a Form to a Board Column or detaching it only took read access to the Board's Channel - it now takes write access, as every other Board change does
+- :bug: Removing a Channel from a Core Event left the Event on the Boards of that Channel, where its members could still read it - the Event is now removed from those Boards
+- :bug: `PUT /api/core/entity/:entity/timeline` let a user overwrite a Timeline entry written by someone else, and become its author, by reusing its `external_id` - a user can now only update entries they wrote, as with `PATCH` & `DELETE`
+- :bug: A Profile API Token could create more API Tokens & register a Passkey, so deleting a leaked token did not end its access - both now require a login
+- :bug: The Mission Log delete & Mission Layer rename routes passed their log ID & layer UID to TAK Server unencoded, which let a Layer token reach other Mission endpoints - both are now limited to identifier characters
 
 ### v14.21.2 - 2026-12-23
 

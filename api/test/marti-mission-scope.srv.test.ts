@@ -412,6 +412,27 @@ test('DELETE: api/marti/missions/:guid/log/:log - layer token without mission-lo
     }
 });
 
+test('Mission log & layer identifiers cannot carry a path', async () => {
+    try {
+        const log = await flight.fetch(`/api/marti/missions/${GUID}/log/..%2F..%2F${GUID}`, {
+            method: 'DELETE',
+            auth: { bearer: flight.token.admin },
+        }, false);
+
+        assert.equal(log.status, 400);
+
+        const layer = await flight.fetch(`/api/marti/missions/${GUID}/layer/..%2Frole`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Renamed' },
+        }, false);
+
+        assert.equal(layer.status, 400);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
 test('DELETE: api/marti/missions/:guid/upload/:hash - layer token without mission-file:delete', async () => {
     try {
         const res = await flight.fetch(`/api/marti/missions/${GUID}/upload/abc123`, {

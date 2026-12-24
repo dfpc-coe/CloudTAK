@@ -101,13 +101,13 @@ export default class TimelineControl extends EntityKindControl {
         return await this.#hydrateOne(entry);
     }
 
-    /** Entries with an external_id already present on the Entity are updated in place */
+    /** Entries with an external_id already present on the Entity are updated in place - users may only update entries they wrote */
     async upsert(auth: AuthUser | AuthResource, entity: string, entries: Array<Static<typeof CoreEntityTimelineInput>>): Promise<Array<Entry>> {
         const items = await this.config.models.CoreEntityTimeline.upsertMany(entries.map(entry => ({
             ...entry,
             ...this.#attribution(auth, entry.author),
             entity,
-        })));
+        })), auth instanceof AuthUser && !auth.is_admin() ? auth.email : undefined);
 
         return await this.#hydrate(items);
     }

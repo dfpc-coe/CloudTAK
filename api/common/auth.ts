@@ -100,6 +100,11 @@ export class AuthUser {
     is_user(): boolean {
         return !!(this.email && this.email.length);
     }
+
+    /** True when the request was made with a personal API token and not a login */
+    is_api_token(): boolean {
+        return this.token.startsWith('etl.');
+    }
 }
 
 type TokenSource = 'header' | 'query';

@@ -169,7 +169,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'MartiMissionLog',
         params: Type.Object({
             guid: Type.String(),
-            log: Type.String(),
+            log: Type.String({ pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]*$' }),
         }),
         description: 'Helper API to delete a log',
         res: StandardResponse,

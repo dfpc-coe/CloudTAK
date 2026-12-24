@@ -831,6 +831,18 @@ test('PATCH api/marti/package/:uid - User with overlapping active channel can up
 
         assert.equal(refused.status, 400);
         assert.equal(refused.body.message, 'channels contains Channels that do not exist or that you are not able to send to: Green');
+
+        const empty = await flight.fetch('/api/marti/package/patch-pkg-uid', {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.pkgowner,
+            },
+            body: {
+                channels: [],
+            },
+        }, false);
+
+        assert.equal(empty.status, 400);
     } catch (err) {
         assert.ifError(err);
     } finally {

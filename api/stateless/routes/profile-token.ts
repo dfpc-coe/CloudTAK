@@ -67,6 +67,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
+            if (user.is_api_token()) throw new Err(403, null, 'An API Token cannot create API Tokens');
+
             const token = await config.models.ProfileToken.generate({
                 ...req.body,
                 token: 'etl.' + jwt.sign({ id: user.email, access: 'profile' }, config.SigningSecret),

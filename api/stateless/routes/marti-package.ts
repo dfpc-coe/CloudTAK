@@ -586,6 +586,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         body: Type.Object({
             channels: Type.Optional(Type.Array(Type.String(), {
+                minItems: 1,
                 description: 'Channels to assign to the latest package version',
             })),
             keywords: Type.Optional(Type.Array(Type.String(), {

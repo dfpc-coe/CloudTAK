@@ -1,6 +1,7 @@
 import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { sql } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
+import Err from '@openaddresses/batch-error';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { CoreEntityTimeline } from '../schema.js';
 import type { CoreEntityTimeline_Type } from '../enums.js';
@@ -42,14 +43,17 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
             .groupBy(CoreEntityTimeline.type);
     }
 
-    /** Insert entries in one transaction - those with an external_id already present on their Entity are updated in place */
-    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>): Promise<Array<Row>> {
+    /**
+     * Insert entries in one transaction - those with an external_id already present on their Entity are updated in place.
+     * `author` limits the update to entries written by that user
+     */
+    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>, author?: string): Promise<Array<Row>> {
         return await this.pool.transaction(async (tx) => {
             const written: Array<Row> = [];
 
             const keyed = values.filter(v => v.external_id);
             if (keyed.length) {
-                written.push(...await tx.insert(CoreEntityTimeline)
+                const rows = await tx.insert(CoreEntityTimeline)
                     .values(keyed)
                     .onConflictDoUpdate({
                         target: [CoreEntityTimeline.entity, CoreEntityTimeline.external_id],
@@ -64,8 +68,15 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
                             body: sql`excluded.body`,
                             metadata: sql`excluded.metadata`,
                         },
+                        setWhere: author === undefined ? undefined : eq(CoreEntityTimeline.username, author),
                     })
-                    .returning());
+                    .returning();
+
+                if (rows.length !== keyed.length) {
+                    throw new Err(403, null, 'Only the author of a Timeline entry may change it');
+                }
+
+                written.push(...rows);
             }
 
             const unkeyed = values.filter(v => !v.external_id);

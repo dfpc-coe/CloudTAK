@@ -116,7 +116,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { column, board } = await boardControl.columnAccess(user, req.params.column);
+            const { column, board } = await boardControl.columnAccess(user, req.params.column, true);
 
             const form = await formControl.fromUnchecked(req.body.form);
 
@@ -167,7 +167,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { column } = await boardControl.columnAccess(user, req.params.column);
+            const { column } = await boardControl.columnAccess(user, req.params.column, true);
 
             const existing = await config.models.CoreFormColumn.list({
                 limit: 1,

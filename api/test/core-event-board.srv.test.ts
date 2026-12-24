@@ -583,6 +583,77 @@ test('DELETE: api/board/event/:placement - remove placement', async () => {
     }
 });
 
+test('PATCH: api/core/event/:event - un-sharing removes the Event from the Boards of the Channel', async () => {
+    try {
+        const event = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Soon Unshared',
+                type: '10031000001213000000',
+                geometry: {
+                    type: 'Point',
+                    coordinates: [-105.2705, 40.015],
+                },
+                channels: [7, 9],
+            },
+        }, true);
+
+        await flight.fetch('/api/board/event', {
+            method: 'PUT',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                column: nominatedId,
+                event: event.body.id,
+                position: 0,
+            },
+        }, true);
+
+        const kept = await flight.fetch(`/api/core/event/${event.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channels: [7],
+            },
+        }, true);
+        assert.deepEqual(kept.body.channels, [7]);
+
+        const placed = await flight.fetch(`/api/board/event?board=${boardId}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+        assert.equal(placed.body.total, 1);
+
+        await flight.fetch(`/api/core/event/${event.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channels: [9],
+            },
+        }, true);
+
+        const removed = await flight.fetch(`/api/board/event?board=${boardId}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+        assert.equal(removed.body.total, 0);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('DELETE: api/board/:board - custom Board', async () => {
     try {
         const res = await flight.fetch(`/api/board/${secondBoardId}`, {

@@ -577,6 +577,69 @@ test('GET: api/video/lease - lists the leases of other users only when shared', 
     }
 });
 
+test('Video Lease publish credentials are withheld from receive-only channel members', async () => {
+    const readOnly = memberOf(['OUT']);
+    const both = memberOf(['IN', 'OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(readOnly);
+        await flight.refreshChannels('user@example.com');
+
+        const mediaClient = agent.get('http://media-server:9997');
+        mediaClient.intercept({ path: '/path', method: 'POST' }).reply(200, {});
+        mediaClient.intercept({ path: '/paths/list?page=0&itemsPerPage=1000', method: 'GET' }).reply(200, {
+            pageCount: 1,
+            itemCount: 0,
+            items: [],
+        }).times(2);
+
+        const shared = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Secure Shared', duration: 3600, secure: true, share: true, channel: 'SAR' },
+        }, true);
+        assert.ok(shared.body.stream_pass);
+
+        const read = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.ok(!read.body.stream_user);
+        assert.ok(!read.body.stream_pass);
+        assert.equal(read.body.read_pass, shared.body.read_pass);
+
+        const list = await flight.fetch('/api/video/lease?expired=all&ephemeral=all&filter=Secure', {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.equal(list.body.items.length, 1);
+        assert.ok(!list.body.items[0].stream_pass);
+        assert.equal(list.body.items[0].read_pass, shared.body.read_pass);
+
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(readOnly), 1, both);
+        await flight.refreshChannels('user@example.com');
+
+        const writer = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.equal(writer.body.stream_pass, shared.body.stream_pass);
+
+        const writerList = await flight.fetch('/api/video/lease?expired=all&ephemeral=all&filter=Secure', {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, true);
+        assert.equal(writerList.body.items[0].stream_pass, shared.body.stream_pass);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        for (const mock of [readOnly, both]) {
+            const index = flight.tak.mockMarti.indexOf(mock);
+            if (index !== -1) flight.tak.mockMarti.splice(index, 1);
+        }
+    }
+});
+
 test('Mock Media Server Stop', async () => {
     setGlobalDispatcher(originalDispatcher);
     await agent.close();
