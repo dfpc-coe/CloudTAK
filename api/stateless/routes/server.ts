@@ -137,6 +137,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 const certs = await api.Credentials.generate();
 
+                await config.serverReload();
+                if (config.server.auth.key && config.server.auth.cert) {
+                    throw new Err(401, null, 'Server has already been configured');
+                }
+
                 await userControl.generate({
                     auth: certs,
                     username: req.body.username,

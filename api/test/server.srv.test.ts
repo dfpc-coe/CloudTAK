@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import http from 'node:http';
 import Flight from './flight.js';
 
 const flight = new Flight();
@@ -303,6 +304,70 @@ test('GET: api/server - Configured by another API task - No Auth', async () => {
         assert.equal(res.status, 401);
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+test('PATCH: api/server - Configured while initial setup is in flight - No Auth', async () => {
+    const slow = http.createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk) => chunks.push(chunk));
+        req.on('end', () => {
+            setTimeout(() => {
+                const forward = http.request({
+                    host: 'localhost',
+                    port: flight.tak.ports.webtak,
+                    path: req.url,
+                    method: req.method,
+                    headers: req.headers,
+                }, (upstream) => {
+                    res.writeHead(upstream.statusCode || 500, upstream.headers);
+                    upstream.pipe(res);
+                });
+
+                forward.end(Buffer.concat(chunks));
+            }, 1000);
+        });
+    });
+
+    try {
+        flight.config!.server = await flight.config!.models.Server.commit(1, {
+            auth: {},
+        });
+
+        await new Promise<void>((resolve) => slow.listen(0, resolve));
+        const port = (slow.address() as { port: number }).port;
+
+        const held = flight.fetch('/api/server', {
+            method: 'PATCH',
+            body: {
+                name: 'Hijacked Server',
+                url: `ssl://localhost:${flight.tak.ports.streaming}`,
+                api: `https://localhost:${flight.tak.ports.marti}`,
+                webtak: `http://localhost:${port}`,
+                username: 'held@example.com',
+                password: 'held',
+            },
+        }, false);
+
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        await flight.config!.models.Server.commit(1, {
+            auth: {
+                cert: String(fs.readFileSync(flight.tak.keys.cert)),
+                key: String(fs.readFileSync(flight.tak.keys.key)),
+            },
+        });
+
+        const res = await held;
+
+        assert.equal(res.status, 401);
+        assert.equal(res.body.message, 'Server has already been configured');
+        assert.notEqual((await flight.config!.models.Server.from(1)).name, 'Hijacked Server');
+        assert.equal(await flight.config!.models.Profile.optional('held@example.com'), undefined);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        slow.close();
     }
 });
 

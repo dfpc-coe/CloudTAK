@@ -24,8 +24,13 @@
 
 ### Pending Release
 
+### v14.21.2 - 2026-12-23
+
+- :bug: An initial Server configuration request that was still waiting on the TAK Server when another request finished configuration could complete and create a System Admin - it is now refused once the Server is configured - Credit @beartester34 - BTY-2026-12-23-Stale-Task-Server-Setup-Takeover
+
 ### v14.21.1 - 2026-12-23
 
+- :bug: An API task started before the Server was configured accepted the initial Server configuration without a login and created a System Admin - `GET` & `PATCH /api/server` now reload the Server from the database while a task holds an unconfigured record - Credit @beartester34 - BTY-2026-12-23-Stale-Task-Server-Setup-Takeover
 - :bug: An Agency Admin could read, edit, take ownership of or delete the private Basemap of any user - a private Basemap is now limited to its owner and System Admins, including its tiles and adding it to a Data Package - Credit @beartester34
 - :bug: An Agency Admin could read or delete the private Iconset of any user - a private Iconset is now limited to its owner and System Admins - Credit @beartester34
 - :bug: The Video Lease list returned Leases assigned to a Channel that were not shared, including their stream credentials - the list now only returns Leases of other users when they are shared with a Channel the user is a member of - Credit @beartester34
