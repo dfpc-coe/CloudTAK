@@ -12,10 +12,17 @@ import { db } from './database.ts';
 import { parseWorkerBootConfig } from './utils/worker-boot.ts';
 
 /**
- * Default timeout applied to every API request issued through `std()` and the
- * typed `server` client.
+ * Default idle timeout applied to every API request issued through `std()` and
+ * the typed `server` client: a request is abandoned when no bytes have arrived
+ * for this long (see `fetchWithTimeout`).
  */
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
+
+/**
+ * The longest one request may go without receiving a byte of its own, however
+ * busy the rest of the link is.
+ */
+const MAX_REQUEST_SILENCE_MS = 120000;
 
 export const serverUrl = await getRuntimeServerUrl();
 export const server = await getServer();
@@ -173,26 +180,159 @@ export function bearer(token?: string | null): Record<string, string> | undefine
     return token ? { Authorization: `Bearer ${token}` } : undefined;
 }
 
+// When a byte last arrived for any request through `fetchWithTimeout`. On a slow
+// shared link a request can wait a long time for its first byte behind others
+// that are still moving data; that is queueing, not a dead connection.
+let lastLinkProgress = 0;
+
+const BODYLESS_STATUSES = new Set([101, 204, 205, 304]);
+
 /**
- * A fetch that rejects after `timeoutMs` so a stalled connection never hangs
- * a caller - the caller's own AbortSignal is honoured as well
+ * Watches one request and calls `abort` when it has been silent for too long:
+ * `idleMs` with no byte arriving for it or for any other request, or `maxSilenceMs`
+ * with no byte of its own. It runs while the request waits for a response and
+ * while a read of the body waits for the next chunk, never while the caller is
+ * busy with a chunk it already has.
  */
-export function fetchWithTimeout(timeoutMs: number): typeof fetch {
+class Watchdog {
+    private ownProgress = Date.now();
+    private timer: ReturnType<typeof setTimeout> | undefined;
+    fired = false;
+
+    constructor(
+        private readonly idleMs: number,
+        private readonly maxSilenceMs: number,
+        private readonly abort: () => void,
+    ) {}
+
+    /** Start waiting for the next byte */
+    arm(): void {
+        this.disarm();
+        this.ownProgress = Date.now();
+        this.schedule();
+    }
+
+    /** Stop waiting, the caller has what it needs for now */
+    disarm(): void {
+        if (this.timer !== undefined) clearTimeout(this.timer);
+        this.timer = undefined;
+    }
+
+    /** A byte arrived for this request */
+    progress(): void {
+        this.ownProgress = lastLinkProgress = Date.now();
+    }
+
+    private schedule(): void {
+        const now = Date.now();
+        const silent = now - this.ownProgress;
+        // A clock that was set back must not make the link look busy for ever
+        if (lastLinkProgress > now) lastLinkProgress = 0;
+        const linkSilent = now - Math.max(this.ownProgress, lastLinkProgress);
+
+        if (silent >= this.maxSilenceMs || linkSilent >= this.idleMs) {
+            this.fired = true;
+            this.timer = undefined;
+            this.abort();
+            return;
+        }
+
+        this.timer = setTimeout(() => this.schedule(), Math.min(this.maxSilenceMs - silent, this.idleMs - linkSilent));
+    }
+}
+
+/**
+ * The same response with a body that tells the watchdog about every chunk. The
+ * watchdog runs only while a read waits for the network, so a caller that is slow
+ * to read is never mistaken for a stalled connection. A body that stalls fails
+ * its read with the "timed out" error instead of waiting for the operating system.
+ */
+function watchBody(response: Response, watchdog: Watchdog, timedOut: (err: unknown) => Error): Response {
+    if (!response.body || BODYLESS_STATUSES.has(response.status)) {
+        watchdog.disarm();
+        return response;
+    }
+
+    const reader = response.body.getReader();
+    const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+            watchdog.arm();
+            try {
+                const { done, value } = await reader.read();
+                watchdog.disarm();
+
+                if (done) {
+                    controller.close();
+                } else {
+                    watchdog.progress();
+                    controller.enqueue(value);
+                }
+            } catch (err) {
+                watchdog.disarm();
+                controller.error(watchdog.fired ? timedOut(err) : err);
+            }
+        },
+        async cancel(reason) {
+            watchdog.disarm();
+            await reader.cancel(reason);
+        },
+    });
+
+    const wrapped = new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+    });
+
+    // A constructed Response does not know where it came from
+    for (const key of ['url', 'redirected', 'type'] as const) {
+        Object.defineProperty(wrapped, key, { value: response[key] });
+    }
+
+    // Chromium reports any error of the body as `TypeError: Failed to fetch` when it is
+    // read with `json()` or `text()`, so say that it timed out from here
+    for (const method of ['arrayBuffer', 'blob', 'formData', 'json', 'text'] as const) {
+        Object.defineProperty(wrapped, method, {
+            value: async (): Promise<unknown> => {
+                try {
+                    return await Response.prototype[method].call(wrapped);
+                } catch (err) {
+                    throw watchdog.fired ? timedOut(err) : err;
+                }
+            },
+        });
+    }
+
+    return wrapped;
+}
+
+/**
+ * A fetch that gives up on a stalled connection instead of hanging a caller,
+ * and keeps going while data is still arriving. A request is abandoned when no
+ * byte has arrived for `timeoutMs`, counting the wait for the response and the wait
+ * for each chunk of the body. A byte that arrives for any other request counts too,
+ * so a request queued behind a large download on a slow link is not abandoned while
+ * the link is moving data, but no request goes more than `maxSilenceMs` without a
+ * byte of its own. The caller's own AbortSignal is honoured as well.
+ */
+export function fetchWithTimeout(timeoutMs: number, maxSilenceMs: number = MAX_REQUEST_SILENCE_MS): typeof fetch {
     return async (input, init) => {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         const upstream = init?.signal ?? (input instanceof Request ? input.signal : undefined);
         const signal = upstream ? anySignal([upstream, controller.signal]) : controller.signal;
+        const url = input instanceof Request ? input.url : String(input);
+        const watchdog = new Watchdog(timeoutMs, Math.max(timeoutMs, maxSilenceMs), () => controller.abort());
+        const timedOut = (err: unknown): Error => networkError(err, { timedOut: !upstream?.aborted, url });
+
+        watchdog.arm();
 
         try {
-            return await fetch(input, { ...init, signal });
+            const response = await fetch(input, { ...init, signal });
+            watchdog.progress();
+            return watchBody(response, watchdog, timedOut);
         } catch (err) {
-            throw networkError(err, {
-                timedOut: controller.signal.aborted && !upstream?.aborted,
-                url: input instanceof Request ? input.url : String(input)
-            });
-        } finally {
-            clearTimeout(timeoutId);
+            watchdog.disarm();
+            throw networkError(err, { timedOut: watchdog.fired && !upstream?.aborted, url });
         }
     };
 }
@@ -374,27 +514,11 @@ export async function std(
         opts.headers['Authorization'] = 'Bearer ' + authToken;
     }
 
-    // Guard every request with a timeout so a stalled connection (common on
+    // Guard every request with an idle timeout so a stalled connection (common on
     // native cold-starts where the network stack is not yet warm) rejects
     // instead of hanging forever and trapping the UI on the loading splash.
-    const timeoutMs = opts.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS;
-    const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
-    const signal = opts.signal
-        ? anySignal([opts.signal, timeoutController.signal])
-        : timeoutController.signal;
-
-    let res: Response;
-    try {
-        res = await fetch(url, { ...(opts as RequestInit), signal });
-    } catch (err) {
-        throw networkError(err, {
-            timedOut: timeoutController.signal.aborted && !opts.signal?.aborted,
-            url: String(url)
-        });
-    } finally {
-        clearTimeout(timeoutId);
-    }
+    // `timeout` is how long the request may go without a byte arriving.
+    const res = await fetchWithTimeout(opts.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS)(url, { ...(opts as RequestInit), signal: opts.signal });
 
     if ((res.status < 200 || res.status >= 400) && ![401].includes(res.status)) {
         const bdy = await (await normalizeErrorResponse(res)).json() as Record<string, unknown> | APIError;

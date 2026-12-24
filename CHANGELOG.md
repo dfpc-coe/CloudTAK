@@ -23,6 +23,8 @@
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :bug: An API request is no longer abandoned after a fixed 20s on a slow link: it is abandoned when no byte has arrived for 20s, counting the wait for the response and each wait for the next chunk of the body, and a byte that arrives for another request counts too, so a request queued behind a large download keeps waiting while the link moves data. A body that stalls after the response started now fails with a timeout instead of waiting for the operating system
+- :white_check_mark: Tests for the idle timeout
 
 ### v14.21.0 - 2026-12-23
 
