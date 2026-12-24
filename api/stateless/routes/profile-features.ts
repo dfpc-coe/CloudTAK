@@ -14,8 +14,11 @@ import { enabledGeofence, isUserPuck, isDegenerateGeometry } from '../lib/contro
 import ConnectionEvents, { ConnectionEventDataType, ConnectionEventAction } from '../lib/connection-events.js';
 import { sql } from 'drizzle-orm';
 import * as Default from '../lib/constants.js';
+import { ProfileFeatureControl } from '../../common/control/personal.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const featureControl = new ProfileFeatureControl(config);
+
     await schema.get('/profile/feature', {
         name: 'Get Features',
         group: 'ProfileFeature',
@@ -363,9 +366,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const feat = await config.models.ProfileFeature.from(sql`
-                id = ${req.params.id} AND username = ${user.email}
-            `);
+            const feat = await featureControl.from(user, req.params.id);
 
             feat.properties.archived = true;
 

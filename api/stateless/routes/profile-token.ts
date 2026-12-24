@@ -8,8 +8,11 @@ import { sql } from 'drizzle-orm';
 import { ProfileToken } from '../../common/schema.js';
 import { StandardResponse, CreateProfileTokenResponse, ProfileTokenResponse } from '../../common/types.js';
 import * as Default from '../lib/constants.js';
+import { ProfileTokenControl } from '../../common/control/personal.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const tokenControl = new ProfileTokenControl(config);
+
     await schema.get('/profile/token', {
         name: 'List Tokens',
         group: 'ProfileToken',
@@ -91,7 +94,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const token = await config.models.ProfileToken.fromOwned(user, sql`id = ${Number(req.params.id)}::INT`);
+            const token = await tokenControl.from(user, sql`id = ${Number(req.params.id)}::INT`);
 
             await config.models.ProfileToken.commit(sql`id = ${token.id}::INT`, {
                 updated: sql`Now()`,
@@ -116,7 +119,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const token = await config.models.ProfileToken.fromOwned(user, sql`id = ${Number(req.params.id)}::INT`);
+            const token = await tokenControl.from(user, sql`id = ${Number(req.params.id)}::INT`);
 
             await config.models.ProfileToken.delete(sql`id = ${token.id}::INT`);
 

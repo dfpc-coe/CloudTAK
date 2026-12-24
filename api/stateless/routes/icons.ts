@@ -143,9 +143,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const existing = await config.models.Iconset.from(req.params.iconset);
-
-            iconsetControl.ensureWritePermission(existing, user);
+            const existing = await iconsetControl.fromWritable(user, req.params.iconset);
 
             const { public: isPublic, ...body } = req.body;
 
@@ -187,9 +185,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const iconset = await config.models.Iconset.from(req.params.iconset);
-
-            await iconsetControl.ensureReadPermission(iconset, user);
+            const iconset = await iconsetControl.from(user, req.params.iconset);
 
             if (req.query.download) {
                 res.setHeader('Content-Disposition', `attachment; filename="${iconset.name}.${req.query.format}"`);
@@ -274,9 +270,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const iconset = await config.models.Iconset.from(req.params.iconset);
-
-            iconsetControl.ensureWritePermission(iconset, user);
+            const iconset = await iconsetControl.fromWritable(user, req.params.iconset);
 
             await Sprites.regen(config, iconset.uid);
 
@@ -302,9 +296,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const iconset = await config.models.Iconset.from(req.params.iconset);
-
-            iconsetControl.ensureWritePermission(iconset, user);
+            await iconsetControl.fromWritable(user, req.params.iconset);
 
             await iconsetControl.delete(req.params.iconset);
 
@@ -341,9 +333,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const iconset = await config.models.Iconset.from(req.params.iconset);
-
-            iconsetControl.ensureWritePermission(iconset, user, 'Only Server Admins can create Server scoped icons');
+            const iconset = await iconsetControl.fromWritable(user, req.params.iconset, 'Only Server Admins can create Server scoped icons');
 
             await Sprites.validate({
                 name: req.body.name,
@@ -402,8 +392,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             req.query.filter = req.query.filter.toLowerCase();
 
             if (req.query.iconset) {
-                const iconset = await config.models.Iconset.from(req.query.iconset);
-                await iconsetControl.ensureReadPermission(iconset, user);
+                await iconsetControl.from(user, req.query.iconset);
             }
 
             const list = await config.models.Icon.filtered({
@@ -437,8 +426,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const iconset = await config.models.Iconset.from(req.params.iconset);
-            await iconsetControl.ensureReadPermission(iconset, user);
+            await iconsetControl.from(user, req.params.iconset);
 
             res.json(await iconsetControl.icon(req.params.iconset, req.params.icon));
         } catch (err) {
@@ -465,9 +453,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const iconset = await config.models.Iconset.from(req.params.iconset);
-
-            iconsetControl.ensureWritePermission(iconset, user);
+            const iconset = await iconsetControl.fromWritable(user, req.params.iconset);
 
             let icon = await config.models.Icon.fromIconset(req.params.iconset, req.params.icon);
 
@@ -521,9 +507,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const iconset = await config.models.Iconset.from(req.params.iconset);
-
-            iconsetControl.ensureWritePermission(iconset, user);
+            const iconset = await iconsetControl.fromWritable(user, req.params.iconset);
 
             await config.models.Icon.deleteFromIconset(req.params.iconset, req.params.icon);
 
@@ -561,8 +545,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.iconset === 'default') {
                 res.json(DefaultSprite.json);
             } else {
-                const iconset = await config.models.Iconset.from(req.params.iconset);
-                await iconsetControl.ensureReadPermission(iconset, user);
+                const iconset = await iconsetControl.from(user, req.params.iconset);
 
                 if (iconset.spritesheet_json) {
                     res.json(iconset.spritesheet_json);
@@ -596,8 +579,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.iconset === 'default') {
                 res.send(DefaultSprite.image);
             } else {
-                const iconset = await config.models.Iconset.from(req.params.iconset);
-                await iconsetControl.ensureReadPermission(iconset, user);
+                const iconset = await iconsetControl.from(user, req.params.iconset);
 
                 if (iconset.spritesheet_data) {
                     res.send(Buffer.from(iconset.spritesheet_data, 'base64'));

@@ -25,10 +25,12 @@ import {
     recordLogin,
     refreshSession,
 } from '../lib/user/session.js';
+import ProfileControl from '../../common/control/profile.js';
 
 const PASSWORD_RESTRICTED = 'Username/Password login is restricted to System Administrators - Please use SSO';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileControl = new ProfileControl(config);
     const oidcControl = new OIDCControl(config);
     const userControl = new UserControl(config);
 
@@ -101,7 +103,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const profile = await config.models.Profile.from(user.email);
+            const profile = await profileControl.from(user, user.email);
 
             if (!config.server.auth.key || !config.server.auth.cert) {
                 res.json({});
@@ -132,7 +134,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             const profile = await new Provider(config).valid(
-                await config.models.Profile.from(user.email),
+                await profileControl.from(user, user.email),
                 req.body.password,
             );
 
@@ -154,7 +156,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const profile = await config.models.Profile.from(user.email);
+            const profile = await profileControl.from(user, user.email);
 
             // If the server hasn't been configured the user won't have a valid cert
             if (config.server.auth.key && config.server.auth.cert) {
@@ -306,7 +308,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: LoginResponse,
     }, async (req, res) => {
         try {
-            const profile = await config.models.Profile.from(oidcControl.redeem(req.body.code, req.body.verifier));
+            const profile = await profileControl.fromUnchecked(oidcControl.redeem(req.body.code, req.body.verifier));
 
             if (profile.disabled) {
                 throw new Err(403, null, 'User is disabled - Contact your administrator');

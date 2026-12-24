@@ -677,13 +677,7 @@ export default class VideoServiceControl {
             write?: boolean;
         },
     ): Promise<Static<typeof VideoLeaseResponse>> {
-        let lease;
-
-        if (typeof id === 'string') {
-            lease = await this.config.models.VideoLease.from(eq(VideoLease.path, id));
-        } else {
-            lease = await this.config.models.VideoLease.from(id);
-        }
+        const lease = await this.fromUnchecked(id);
 
         if (opts.admin) return lease;
 
@@ -709,6 +703,14 @@ export default class VideoServiceControl {
             }
         } else {
             return lease;
+        }
+    }
+
+    async fromUnchecked(id: number | string): Promise<Static<typeof VideoLeaseResponse>> {
+        if (typeof id === 'string') {
+            return await this.config.models.VideoLease.from(eq(VideoLease.path, id));
+        } else {
+            return await this.config.models.VideoLease.from(id);
         }
     }
 

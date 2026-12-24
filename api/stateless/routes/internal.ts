@@ -10,8 +10,13 @@ import DataMission from '../lib/data-mission.js';
 import { DataResponse, LayerResponse } from '../../common/types.js';
 import { Layer } from '../../common/schema.js';
 import * as Default from '../lib/constants.js';
+import LayerControl from '../lib/control/layer.js';
+import { DataControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
+    const layerControl = new LayerControl(config);
+
     const alarm = new Alarm(config.StackName);
 
     await schema.get('/layer', {
@@ -117,7 +122,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             }
 
-            const data = await config.models.Data.from(req.params.dataid);
+            const data = await dataControl.fromUnchecked(req.params.dataid);
 
             try {
                 await DataMission.sync(config, data);
@@ -161,16 +166,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req, { layer: req.params.layerid });
 
-            const layer = await config.models.Layer.augmented_from(req.params.layerid);
-
-            // is_auth scopes Layer tokens to this Layer but leaves User tokens unbounded
-            if (auth instanceof AuthUser) {
-                if (layer.connection === null) {
-                    await Auth.as_user(config, req, { admin: true });
-                } else {
-                    await Auth.is_connection_auth(config, auth, layer.connection);
-                }
-            }
+            const layer = await layerControl.fromAuth(auth, req.params.layerid);
 
             let status = 'unknown';
             if (config.StackName !== 'test' && req.query.alarms) {

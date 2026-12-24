@@ -5,6 +5,8 @@ import type { AuthUser } from '../auth.js';
 import { canReadScoped, canWriteScoped } from '../access.js';
 import { userChannels } from './tak-channels.js';
 import ProfileOverlayControl from './profile-overlay.js';
+import type { InferSelectModel } from 'drizzle-orm';
+import type { Iconset } from '../schema.js';
 
 export default class IconsetControl {
     config: Config;
@@ -20,6 +22,26 @@ export default class IconsetControl {
         if (result.username !== email) {
             throw new Err(403, null, `You do not have permission to associate iconset '${iconset}'`);
         }
+    }
+
+    async from(user: AuthUser, uid: string): Promise<InferSelectModel<typeof Iconset>> {
+        const iconset = await this.config.models.Iconset.from(uid);
+
+        await this.ensureReadPermission(iconset, user);
+
+        return iconset;
+    }
+
+    async fromWritable(user: AuthUser, uid: string, serverMessage?: string): Promise<InferSelectModel<typeof Iconset>> {
+        const iconset = await this.config.models.Iconset.from(uid);
+
+        this.ensureWritePermission(iconset, user, serverMessage);
+
+        return iconset;
+    }
+
+    async fromUnchecked(uid: string): Promise<InferSelectModel<typeof Iconset>> {
+        return await this.config.models.Iconset.from(uid);
     }
 
     /** Readable by the owner, Admins, or anyone holding a channel a file using the iconset is shared to */

@@ -4,6 +4,7 @@ import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import * as Default from '../lib/constants.js';
+import ProfileControl from '../../common/control/profile.js';
 
 export const AgencyResponse = Type.Object({
     id: Type.Integer(),
@@ -11,6 +12,8 @@ export const AgencyResponse = Type.Object({
 });
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileControl = new ProfileControl(config);
+
     await schema.get('/agency', {
         name: 'Get Agencies',
         group: 'Agency',
@@ -30,7 +33,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const profile = await config.models.Profile.from(user.email);
+            const profile = await profileControl.from(user, user.email);
 
             const cotak = config.user?.get('cotak');
 
@@ -71,7 +74,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const profile = await config.models.Profile.from(user.email);
+            const profile = await profileControl.from(user, user.email);
 
             const cotak = config.user?.get('cotak');
 

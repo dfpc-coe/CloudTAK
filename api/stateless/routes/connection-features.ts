@@ -12,8 +12,11 @@ import { ExportFeatureFormat } from '../../common/enums.js';
 import { enabledGeofence } from '../lib/control/feature.js';
 import { sql } from 'drizzle-orm';
 import * as Default from '../lib/constants.js';
+import { ConnectionFeatureControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const featureControl = new ConnectionFeatureControl(config);
+
     await schema.get('/connection/:connectionid/feature', {
         name: 'Get Features',
         group: 'ConnectionFeature',
@@ -252,10 +255,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await Auth.is_connection(config, req, req.params.connectionid);
 
-            const feat = await config.models.ConnectionFeature.from(sql`
-                id = ${req.params.id}
-                AND connection = ${req.params.connectionid}
-            `);
+            const feat = await featureControl.from(req.params.connectionid, req.params.id);
 
             res.json({
                 type: 'Feature',

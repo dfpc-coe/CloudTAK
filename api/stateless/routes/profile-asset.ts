@@ -86,7 +86,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const file = await config.models.ProfileFile.fromOwned(user, req.params.asset, {
+            const file = await profileFileControl.fromOwned(user, req.params.asset, {
                 status: 403,
                 message: 'You do not have permission to delete this asset',
             });
@@ -155,7 +155,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 artifacts,
             });
 
-            res.json(await config.models.ProfileFile.augmented_from(file.id));
+            res.json(await profileFileControl.from(user, file.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -186,7 +186,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            let file = await config.models.ProfileFile.fromOwned(user, req.params.asset);
+            let file = await profileFileControl.fromOwned(user, req.params.asset);
 
             if (req.body.parent) {
                 await profileFileControl.ensureParentPermission(req.body.parent, user.email, file.id);
@@ -221,7 +221,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             });
 
             if (req.body.channels !== undefined) {
-                const current = new Set(((await config.models.ProfileFile.augmented_from(file.id)).channels || []).map(Number));
+                const current = new Set(((await profileFileControl.from(user, file.id)).channels || []).map(Number));
                 const added = req.body.channels.filter(channel => !current.has(channel));
 
                 if (added.length) {
@@ -231,7 +231,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await config.models.ProfileFile.setChannels(req.params.asset, req.body.channels);
             }
 
-            res.json(await config.models.ProfileFile.augmented_from(file.id));
+            res.json(await profileFileControl.from(user, file.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -255,9 +255,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const file = await config.models.ProfileFile.augmented_from(req.params.asset);
-
-            await profileFileControl.ensureReadPermission(file, user.email);
+            const file = await profileFileControl.from(user, req.params.asset);
 
             const object = await S3.getObject(`profile/${file.username}/${req.params.asset}.${req.params.ext}`);
 
@@ -285,9 +283,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const file = await config.models.ProfileFile.augmented_from(req.params.asset);
-
-            await profileFileControl.ensureReadPermission(file, user.email);
+            const file = await profileFileControl.from(user, req.params.asset);
 
             if (!await S3.exists(`profile/${file.username}/${req.params.asset}.pmtiles`)) {
                 throw new Err(404, null, 'Asset does not exist');

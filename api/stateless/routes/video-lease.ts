@@ -10,7 +10,6 @@ import { randomUUID } from 'node:crypto';
 import { StandardResponse, VideoLeaseResponse } from '../../common/types.js';
 import { VideoLease_SourceType, AllBoolean, AllBooleanCast } from '../../common/enums.js';
 import { VideoLease } from '../../common/schema.js';
-import { eq } from 'drizzle-orm';
 import ECSVideoControl, { Action, Protocols, PathListItem, ProtocolPopulation } from '../lib/control/video-service.js';
 import * as Default from '../lib/constants.js';
 import { userChannelList, readableNames } from '../../common/control/tak-channels.js';
@@ -54,7 +53,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(401, new Error(String(err)), 'Invalid Token');
                 }
             } else if ([Action.PUBLISH, Action.READ, Action.PLAYBACK].includes(req.body.action)) {
-                const lease = await config.models.VideoLease.from(eq(VideoLease.path, req.body.path));
+                const lease = await videoControl.fromUnchecked(req.body.path);
 
                 if (req.body.action === Action.PUBLISH && lease.stream_user && lease.stream_pass) {
                     if (req.body.user !== lease.stream_user || req.body.password !== lease.stream_pass) {

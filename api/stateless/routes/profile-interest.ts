@@ -9,8 +9,11 @@ import { ProfileInterest } from '../../common/schema.js';
 import { ProfileInterestResponse, StandardResponse } from '../../common/types.js';
 import { sql } from 'drizzle-orm';
 import * as Default from '../lib/constants.js';
+import { ProfileInterestControl } from '../../common/control/personal.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const interestControl = new ProfileInterestControl(config);
+
     await schema.get('/profile/interest', {
         name: 'Get Interests',
         group: 'ProfileInterests',
@@ -101,7 +104,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            let interest = await config.models.ProfileInterest.fromOwned(user, req.params.interestid);
+            let interest = await interestControl.from(user, req.params.interestid);
 
             interest = await config.models.ProfileInterest.commit(req.params.interestid, {
                 name: req.body.name,
@@ -130,7 +133,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            await config.models.ProfileInterest.fromOwned(user, req.params.interestid);
+            await interestControl.from(user, req.params.interestid);
 
             await config.models.ProfileInterest.delete(req.params.interestid);
 

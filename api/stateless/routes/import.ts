@@ -17,8 +17,10 @@ import { ImportResponse, ImportResult, StandardResponse } from '../../common/typ
 import { Import_Status } from '../../common/enums.js';
 import { Import } from '../../common/schema.js';
 import * as Default from '../lib/constants.js';
+import ProfileFileControl from '../../common/control/profile-file.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileFileControl = new ProfileFileControl(config);
     const importControl = new ImportControl(config);
     const overlayControl = new ProfileOverlayControl(config);
 
@@ -152,10 +154,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'Unsupported Content-Type');
             }
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
+            const imported = await importControl.fromOwned(user, req.params.import);
 
             if (imported.status !== Import_Status.EMPTY) throw new Err(400, null, 'An asset is already associated with this import');
-            importControl.ensureOwner(user, imported);
 
             await readMultipart(req, { files: 1 }, async (file) => {
                 const ext = path.parse(file.name).ext;
@@ -173,7 +174,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             });
 
-            res.json(await config.models.Import.augmented_from(req.params.import));
+            res.json(await importControl.fromUnchecked(req.params.import));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -255,9 +256,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            importControl.ensureAccess(auth, imported);
+            const imported = await importControl.from(auth, req.params.import);
 
             res.json(imported);
         } catch (err) {
@@ -284,11 +283,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const imp = await config.models.Import.from(req.params.import);
-
-            if (!importControl.canAccess(user, imp)) {
-                throw new Err(403, null, 'You do not have permission to download this import');
-            }
+            const imp = await importControl.from(user, req.params.import, {
+                status: 403,
+                message: 'You do not have permission to download this import',
+            });
 
             const stream = await S3.get(`import/${req.params.import}${path.parse(imp.name).ext}`);
 
@@ -320,9 +318,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            importControl.ensureAccess(auth, imported);
+            await importControl.from(auth, req.params.import);
 
             const result = await config.models.ImportResult.generate({
                 ...req.body,
@@ -357,9 +353,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            importControl.ensureOwner(auth, imported);
+            const imported = await importControl.fromOwned(auth, req.params.import);
 
             const response = await importControl.update(req.params.import, req.body);
 
@@ -368,7 +362,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     if (result.type !== ImportResultTypeEnum.ASSET) continue;
 
                     try {
-                        const asset = await config.models.ProfileFile.from(result.type_id);
+                        const asset = await profileFileControl.fromUnchecked(result.type_id);
                         if (!asset.artifacts.some(artifact => artifact.ext === '.pmtiles')) continue;
 
                         const tilejson = await profileAssetTileJSON(config, {
@@ -416,9 +410,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            importControl.ensureAccess(user, imported);
+            await importControl.from(user, req.params.import);
 
             const response = await importControl.retry(req.params.import);
 
@@ -441,9 +433,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.from(req.params.import);
-
-            importControl.ensureAccess(auth, imported);
+            await importControl.from(auth, req.params.import);
 
             await importControl.delete(req.params.import);
 

@@ -10,8 +10,11 @@ import { StandardResponse, IntegrationResponse } from '../../common/types.js';
 import * as Default from '../lib/constants.js';
 import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
 import { StaticCapabilitiesSchema } from '@tak-ps/etl';
+import { IntegrationControl } from '../../common/control/shared.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const integrationControl = new IntegrationControl(config);
+
     /** Whether any Layer runs the given version of a registered Integration */
     async function deployed(prefix: string, version: string): Promise<boolean> {
         const integrations = await config.models.Integration.list({
@@ -272,7 +275,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security(),
     }, async (req, res) => {
         try {
-            const integration = await config.models.Integration.from(req.params.integrationid);
+            const integration = await integrationControl.from(await Auth.as_user(config, req), req.params.integrationid);
 
             res.json(integration);
         } catch (err) {
@@ -321,7 +324,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security(),
     }, async (req, res) => {
         try {
-            const integration = await config.models.Integration.from(req.params.integrationid);
+            const integration = await integrationControl.from(await Auth.as_user(config, req), req.params.integrationid);
 
             if (integration.readme) {
                 // Skip isSafeUrl check when StackName=test (test mode)

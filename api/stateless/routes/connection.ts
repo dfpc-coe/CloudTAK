@@ -14,8 +14,11 @@ import Schema from '@openaddresses/batch-schema';
 import * as Default from '../lib/constants.js';
 import { generateClientP12, generateTrustP12 } from '../lib/certificate.js';
 import { uniqueViolation } from '../lib/pg-error.js';
+import ProfileControl from '../../common/control/profile.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileControl = new ProfileControl(config);
+
     await schema.get('/connection', {
         name: 'List Connections',
         group: 'Connection',
@@ -102,7 +105,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const profile = await config.models.Profile.from(user.email);
+            const profile = await profileControl.from(user, user.email);
 
             if (!req.body.agency && !user.is_admin()) {
                 throw new Err(400, null, 'Only System Admins can create a server without an Agency Configured');
@@ -550,7 +553,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const cotak = config.user?.get('cotak');
             if (cotak && cotak.configured) {
                 const user = await Auth.as_user(config, req);
-                const profile = await config.models.Profile.from(user.email);
+                const profile = await profileControl.from(user, user.email);
 
                 if (profile.id) {
                     // I don't know how to figure out if the connection was created with a machine user and hence registered

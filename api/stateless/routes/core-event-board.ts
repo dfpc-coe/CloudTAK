@@ -22,6 +22,8 @@ import BoardControl, {
 } from '../lib/control/board.js';
 import FormControl from '../lib/control/form.js';
 import * as Default from '../lib/constants.js';
+import { CoreEventBoardColumnControl } from '../../common/control/nested.js';
+import EntityControl from '../lib/control/entity.js';
 
 /**
  * Route order matters - the literal /board/column & /board/event paths have
@@ -29,6 +31,8 @@ import * as Default from '../lib/constants.js';
  * parameterised Board routes
  */
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const eventControl = new EntityControl(config, 'Event');
+    const columnControl = new CoreEventBoardColumnControl(config);
     const boardControl = new BoardControl(config);
     const formControl = new FormControl(config);
 
@@ -407,7 +411,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const { column, board } = await boardControl.columnAccess(user, req.body.column, true);
 
-            const event = await config.models.CoreEntity.augmented_from(req.body.event);
+            const event = await eventControl.fromUnchecked(req.body.event);
 
             if (!event.channels.map(c => Number(c)).includes(Number(board.channel))) {
                 throw new Err(400, null, 'The Event is not shared with the Board\'s Channel');
@@ -488,11 +492,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const moved = req.body.column !== undefined && req.body.column !== placement.column;
 
             if (req.body.column !== undefined) {
-                const column = await config.models.CoreEventBoardColumn.from(req.body.column);
-
-                if (column.board !== placement.board) {
-                    throw new Err(400, null, 'The Column belongs to a different Board');
-                }
+                const column = await columnControl.from(placement.board, req.body.column);
 
                 if (column.id !== placement.column) {
                     await ensureRequiredForms(column.id, placement.event);
@@ -510,7 +510,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const response = placementResponse(
                 placement,
-                await config.models.CoreEntity.augmented_from(placement.event),
+                await eventControl.fromUnchecked(placement.event),
             );
 
             if (Object.keys(req.body).length > 0) {
@@ -543,7 +543,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const { placement, board } = await boardControl.placementAccess(user, req.params.placement, true);
 
-            const event = await config.models.CoreEntity.augmented_from(placement.event);
+            const event = await eventControl.fromUnchecked(placement.event);
 
             await config.models.CoreEventBoardEvent.delete(req.params.placement);
 

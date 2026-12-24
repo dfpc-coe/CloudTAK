@@ -21,6 +21,8 @@ import type { StyleDocument } from '../stylejson.js';
 import Sprites from '../sprites.js';
 import * as Default from '../constants.js';
 
+type BasemapRow = Awaited<ReturnType<ConfigStateless['models']['Basemap']['from']>>;
+
 export default class BasemapControl {
     config: ConfigStateless;
 
@@ -130,6 +132,26 @@ export default class BasemapControl {
                 throw new Err(400, null, 'You don\'t have permission to access this resource');
             }
         }
+    }
+
+    async from(auth: AuthUser | AuthResource, id: number): Promise<BasemapRow> {
+        const basemap = await this.config.models.Basemap.from(id);
+
+        this.assertAccess(auth, basemap);
+
+        return basemap;
+    }
+
+    async fromWritable(user: AuthUser, id: number): Promise<BasemapRow> {
+        const basemap = await this.config.models.Basemap.from(id);
+
+        this.assertWrite(user, basemap);
+
+        return basemap;
+    }
+
+    async fromUnchecked(id: number): Promise<BasemapRow> {
+        return await this.config.models.Basemap.from(id);
     }
 
     /** Users may change only their own basemaps; server basemaps and those of other users are limited to admins */

@@ -13,8 +13,10 @@ import { InferSelectModel } from 'drizzle-orm';
 import type { Data } from '../../common/schema.js';
 import { StandardResponse, AssetResponse } from '../../common/types.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import { DataControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
     const takserver = new TAKServerControl(config);
     await schema.get('/connection/:connectionid/data/:dataid/asset', {
         name: 'List Assets',
@@ -38,8 +40,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             ConnectionControl.assertWritable(connection);
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(connection.id, req.params.dataid);
 
             const list = await assetList(config, `data/${String(req.params.dataid)}/`);
 
@@ -81,8 +82,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             ConnectionControl.assertWritable(connection);
 
-            data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            data = await dataControl.from(connection.id, req.params.dataid);
 
             if (!contentType) throw new Err(400, null, 'Missing Content-Type Header');
 
@@ -150,8 +150,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             ConnectionControl.assertWritable(connection);
 
             const api = await takserver.asConnection(connection);
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(connection.id, req.params.dataid);
 
             const file = `${req.params.asset}.${req.params.ext}`;
             try {
@@ -209,8 +208,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             ConnectionControl.assertWritable(connection);
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            await dataControl.from(connection.id, req.params.dataid);
 
             const stream = await S3.get(`data/${req.params.dataid}/${req.params.asset}.${req.params.ext}`);
 

@@ -12,8 +12,12 @@ import { CoTParser, Feature } from '@tak-ps/node-cot';
 import { MissionLayerType } from '@tak-ps/node-tak/lib/api/mission-layer';
 import { StandardLayerResponse, LayerError } from '../../common/types.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import LayerControl from '../lib/control/layer.js';
+import { DataControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const layerControl = new LayerControl(config);
+    const dataControl = new DataControl(config);
     const takserver = new TAKServerControl(config);
     await schema.post('/layer/:layerid/cot', {
         name: 'Post COT',
@@ -42,7 +46,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (!req.headers['content-type']) throw new Err(400, null, 'Content-Type not set');
 
-            const layer = await config.models.Layer.augmented_from(req.params.layerid);
+            const layer = await layerControl.fromUnchecked(req.params.layerid);
 
             if (!layer.connection) throw new Err(400, null, 'Layer is not attached to a Connection');
             if (!layer.incoming) throw new Err(400, null, 'Incoming Layer Configuration has not been applied');
@@ -72,10 +76,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             let connectionId = layer.connection;
 
             if (layer.incoming.data) {
-                data = await config.models.Data.from(layer.incoming.data);
+                data = await dataControl.fromUnchecked(layer.incoming.data);
                 connectionId = data.connection;
 
-                dataConnection = await config.models.Connection.from(connectionId);
+                dataConnection = await ConnectionControl.fromUnchecked(config, connectionId);
 
                 if (!dataConnection.enabled) {
                     throw new Err(200, null, 'Received but Connection Paused');
@@ -288,13 +292,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
-            ConnectionControl.assertWritable(connection);
             if (!connection.enabled) throw new Err(400, null, 'Connection is disabled');
 
-            const layer = await config.models.Layer.augmented_from(req.params.layerid);
-
-            if (!layer.connection) throw new Err(400, null, 'Layer is not attached to a Connection');
-            if (layer.connection !== connection.id) throw new Err(400, null, 'Layer does not belong to this connection');
+            await layerControl.from(connection, req.params.layerid);
 
             const api = await takserver.asConnection(connection);
 
@@ -325,13 +325,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
-            ConnectionControl.assertWritable(connection);
             if (!connection.enabled) throw new Err(400, null, 'Connection is disabled');
 
-            const layer = await config.models.Layer.augmented_from(req.params.layerid);
-
-            if (!layer.connection) throw new Err(400, null, 'Layer is not attached to a connection');
-            if (layer.connection !== connection.id) throw new Err(400, null, 'Layer does not belong to this connection');
+            await layerControl.from(connection, req.params.layerid);
 
             const api = await takserver.asConnection(connection);
 

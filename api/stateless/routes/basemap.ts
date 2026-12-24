@@ -341,7 +341,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             let bounds: Geometry | undefined = undefined;
             if (req.body.bounds) bounds = bboxPolygon(req.body.bounds as BBox).geometry;
 
-            const existing = await config.models.Basemap.from(req.params.basemapid);
+            const existing = await basemapControl.fromWritable(user, req.params.basemapid);
 
             if (req.body.parent !== undefined && req.body.parent !== null && req.body.parent !== existing.parent) {
                 if (req.body.parent === Number(req.params.basemapid)) {
@@ -360,8 +360,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.body.title) validateTemplate(req.body.title);
 
             const collection = req.body.collection === '' ? null : req.body.collection;
-
-            basemapControl.assertWrite(user, existing);
 
             let username: string | null = existing.username;
             if (req.body.scope !== undefined) {
@@ -429,9 +427,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req, { basemap: req.params.basemapid });
 
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
-
-            basemapControl.assertAccess(auth, basemap);
+            const basemap = await basemapControl.from(auth, req.params.basemapid);
 
             if (req.query.download) {
                 res.setHeader('Content-Disposition', `attachment; filename="${basemap.name}.${req.query.format}"`);
@@ -480,9 +476,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
-
-            basemapControl.assertAccess(user, basemap);
+            const basemap = await basemapControl.from(user, req.params.basemapid);
 
             const protocol = fromProtocol(basemap.protocol, basemap);
 
@@ -523,9 +517,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
-
-            basemapControl.assertAccess(user, basemap);
+            const basemap = await basemapControl.from(user, req.params.basemapid);
 
             const protocol = fromProtocol(basemap.protocol, basemap);
 
@@ -559,9 +551,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const basemap = await config.models.Basemap.from(req.params.basemapid);
-
-            basemapControl.assertWrite(user, basemap);
+            const basemap = await basemapControl.fromWritable(user, req.params.basemapid);
 
             const defaultBasemap = await config.models.Setting.typed('map::basemap', -1);
 

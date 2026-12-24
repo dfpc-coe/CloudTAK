@@ -10,6 +10,7 @@ import { RouteManager } from '../lib/interface-route.js';
 import { SearchManagerConfig, FetchReverse, FetchSuggest, FetchForward } from '../lib/search/types.js';
 import { Feature } from '@tak-ps/node-cot';
 import type ConfigStateless from '../config.js';
+import { ProfileConfigControl } from '../../common/control/personal.js';
 
 function optionalISOString(date: Date | null): string | null {
     if (date === null) return null;
@@ -17,6 +18,8 @@ function optionalISOString(date: Date | null): string | null {
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileConfigControl = new ProfileConfigControl(config);
+
     const searchManager = await SearchManager.init(config);
     const routeManager = await RouteManager.init(config);
     const SunTime = (description: string) => Type.Union([Type.String(), Type.Null()], { description });
@@ -229,7 +232,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const elevationUnit = await config.models.ProfileConfig.from(user.email).then(p => p['display::elevation'] as string).catch(() => 'feet');
+            const elevationUnit = await profileConfigControl.from(user, user.email).then(p => p['display::elevation'] as string).catch(() => 'feet');
 
             const elevation = req.query.elevation !== undefined
                 ? (elevationUnit === 'feet' || elevationUnit === 'FEET'

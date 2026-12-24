@@ -8,8 +8,11 @@ import * as Default from '../lib/constants.js';
 import { ErrorResponse, StandardResponse } from '../../common/types.js';
 import type ConfigStateless from '../config.js';
 import { Errors } from '../../common/schema.js';
+import { ErrorsControl } from '../../common/control/admin.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const errorsControl = new ErrorsControl(config);
+
     await schema.get('/error', {
         name: 'List Errors',
         group: 'Errors',
@@ -66,7 +69,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            const error = await config.models.Errors.from(req.params.errorid);
+            const error = await errorsControl.from(await Auth.as_user(config, req), req.params.errorid);
 
             res.json(error);
         } catch (err) {

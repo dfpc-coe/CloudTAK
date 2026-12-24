@@ -14,6 +14,8 @@ import { Layer, LayerIncoming, LayerOutgoing } from '../../../common/schema.js';
 import CommonLayerControl from '../../../common/control/layer.js';
 import ConnectionControl from '../../../common/control/connection.js';
 import type { StaticCapabilitiesDocument } from '@tak-ps/etl';
+import Auth, { AuthUser } from '../../../common/auth.js';
+import type { AuthResource } from '../../../common/auth.js';
 
 export default class LayerControl {
     config: Config;
@@ -41,6 +43,25 @@ export default class LayerControl {
         }
 
         return layer;
+    }
+
+    /** A Layer for its own token, or for a user who may manage its Connection - System Admins only when it has none */
+    async fromAuth(auth: AuthUser | AuthResource, layerid: number): Promise<Static<typeof LayerResponse>> {
+        const layer = await this.config.models.Layer.augmented_from(layerid);
+
+        if (auth instanceof AuthUser) {
+            if (layer.connection === null) {
+                if (!auth.is_admin()) throw new Err(401, null, 'User must be a System Administrator to access this resource');
+            } else {
+                await Auth.is_connection_auth(this.config, auth, layer.connection);
+            }
+        }
+
+        return layer;
+    }
+
+    async fromUnchecked(layerid: number): Promise<Static<typeof LayerResponse>> {
+        return await this.config.models.Layer.augmented_from(layerid);
     }
 
     static normalizeSenders(senders?: Array<string>): Array<string> | undefined {

@@ -29,6 +29,7 @@ import { Layer_Config } from '../../common/models/Layer.js';
 import { Layer_Priority } from '../../common/enums.js';
 import { Layer } from '../../common/schema.js';
 import * as Default from '../lib/constants.js';
+import { DataControl } from '../../common/control/nested.js';
 
 const EmailSenders = Type.Array(Type.String({
     maxLength: 128,
@@ -39,6 +40,8 @@ const EmailSenders = Type.Array(Type.String({
 });
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
+
     const alarm = new Alarm(config.StackName);
     const layerControl = new LayerControl(config);
 
@@ -352,15 +355,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
                 if (data.mission_diff && parseInt(String(await config.models.LayerIncoming.count({
                     where: eq(LayerIncoming.data, req.body.data),
                 }))) + 1 > Default.DataSyncLayersMax) {
                     throw new Err(400, null, `Only ${Default.DataSyncLayersMax} layers can be added to a DataSync with Mission Diff Enabled`);
-                }
-
-                if (data.connection !== req.params.connectionid) {
-                    throw new Err(400, null, 'Layer cannot reference a Data Sync that is not part of the current connection');
                 }
             }
 
@@ -381,7 +380,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
 
                 try {
                     // Handle Potential Renames
@@ -441,7 +440,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
 
                 const modifier = layer.incoming.data === req.body.data ? 0 : 1;
 
@@ -449,10 +448,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     where: eq(LayerIncoming.data, req.body.data),
                 }))) + modifier > Default.DataSyncLayersMax) {
                     throw new Err(400, null, `Only ${Default.DataSyncLayersMax} layers can be added to a DataSync with Mission Diff Enabled`);
-                }
-
-                if (data.connection !== req.params.connectionid) {
-                    throw new Err(400, null, 'Layer cannot reference a Data Sync that is not part of the current connection');
                 }
 
                 try {
@@ -510,7 +505,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await config.hub.eventSet(layer.id, incoming.cron && !Schedule.is_aws(incoming.cron) && layer.enabled ? incoming.cron : null);
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
 
                 try {
                     // Handle Potential Renames

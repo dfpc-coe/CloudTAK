@@ -8,6 +8,7 @@ import Auth from '../../common/auth.js';
 import type { CoreFormColumn } from '../../common/schema.js';
 import type ConfigStateless from '../config.js';
 import BoardControl from '../lib/control/board.js';
+import FormControl from '../lib/control/form.js';
 import * as Default from '../lib/constants.js';
 
 function attachmentResponse(
@@ -26,6 +27,7 @@ function attachmentResponse(
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const boardControl = new BoardControl(config);
+    const formControl = new FormControl(config);
 
     await schema.get('/board/column/:column/form', {
         name: 'List Column Forms',
@@ -116,7 +118,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const { column, board } = await boardControl.columnAccess(user, req.params.column);
 
-            const form = await config.models.CoreForm.augmented_from(req.body.form);
+            const form = await formControl.fromUnchecked(req.body.form);
 
             if (!form.channels.map(c => Number(c)).includes(Number(board.channel))) {
                 throw new Err(400, null, 'The Form is not shared with the Board\'s Channel');

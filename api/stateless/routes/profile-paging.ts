@@ -9,8 +9,11 @@ import { ProfilePaging_Type } from '../../common/enums.js';
 import { generateSecret, generateCode, verifyCode, sendCode } from '../../common/paging.js';
 import { sql } from 'drizzle-orm';
 import * as Default from '../lib/constants.js';
+import { ProfilePagingControl } from '../../common/control/personal.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const pagingControl = new ProfilePagingControl(config);
+
     await schema.get('/profile/paging', {
         name: 'List Paging Sources',
         group: 'ProfilePaging',
@@ -98,7 +101,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const paging = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
+            const paging = await pagingControl.from(user, req.params.pagingid);
 
             res.json(paging);
         } catch (err) {
@@ -123,7 +126,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const existing = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
+            const existing = await pagingControl.from(user, req.params.pagingid);
 
             let updates: Record<string, unknown> = {};
 
@@ -174,7 +177,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const paging = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
+            const paging = await pagingControl.from(user, req.params.pagingid);
 
             if (paging.verified) {
                 throw new Err(400, null, 'Paging source is already verified');
@@ -207,7 +210,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const paging = await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
+            const paging = await pagingControl.from(user, req.params.pagingid);
 
             if (paging.verified) {
                 throw new Err(400, null, 'Paging source is already verified');
@@ -235,7 +238,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            await config.models.ProfilePaging.fromOwned(user, req.params.pagingid);
+            await pagingControl.from(user, req.params.pagingid);
 
             await config.models.ProfilePaging.delete(req.params.pagingid);
 

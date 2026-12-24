@@ -13,6 +13,7 @@ import ProfileControl from '../lib/control/profile.js';
 import UserControl from '../lib/control/user.js';
 import Provider from '../lib/provider.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
+import { ProfileSessionControl } from '../../common/control/nested.js';
 
 const UserResponse = Type.Composite([
     ProfileResponse,
@@ -47,6 +48,7 @@ type UserPatchBodyType = Static<typeof UserPatchBody>;
 type UserPatchValue = UserPatchBodyType[keyof UserPatchBodyType];
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const sessionControl = new ProfileSessionControl(config);
     const profileControl = new ProfileControl(config);
     const userControl = new UserControl(config);
 
@@ -158,10 +160,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await userControl.disable(username, profileBody.disabled);
             }
 
-            const { auth, oidc_sub } = await config.models.Profile.from(username);
+            const { auth, oidc_sub } = await profileControl.from(user, username);
 
             res.json({
-                ...await profileControl.from(username),
+                ...await profileControl.augmented_from(user, username),
                 oidc_sub,
                 certificate: Provider.certificate(auth?.cert),
             });
@@ -182,9 +184,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
-            const profile = await profileControl.from(username);
+            const user = await Auth.as_user(config, req);
+            const profile = await profileControl.augmented_from(user, username);
 
-            const { auth, oidc_sub } = await config.models.Profile.from(username);
+            const { auth, oidc_sub } = await profileControl.from(user, username);
             const cert = auth?.cert;
             const certificate = Provider.certificate(cert);
 
@@ -243,7 +246,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'A System Administrator cannot erase their own account');
             }
 
-            await config.models.Profile.from(username);
+            await profileControl.from(user, username);
 
             await userControl.erase(username);
 
@@ -382,8 +385,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             userControl.ensureSessionAccess(user, username, 'terminate');
 
-            const session = await config.models.ProfileSession.from(req.params.session);
-            if (session.username !== username) throw new Err(404, null, 'Session not found');
+            const session = await sessionControl.from(username, req.params.session);
 
             await revokeSessions(config, [session.id]);
 

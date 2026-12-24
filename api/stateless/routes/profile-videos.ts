@@ -10,8 +10,10 @@ import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import ECSVideoControl from '../lib/control/video-service.js';
 import * as Default from '../lib/constants.js';
+import { ProfileVideoControl } from '../../common/control/personal.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileVideoControl = new ProfileVideoControl(config);
     const videoControl = new ECSVideoControl(config);
 
     await schema.get('/profile/video', {
@@ -184,9 +186,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const video = await config.models.ProfileVideo.from(sql`
-                id = ${req.params.id} AND username = ${user.email}
-            `);
+            const video = await profileVideoControl.from(user, req.params.id);
 
             const updated = await config.models.ProfileVideo.commit(video.id, {
                 ...req.body,
@@ -242,9 +242,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const video = await config.models.ProfileVideo.from(sql`
-                id = ${req.params.id} AND username = ${user.email}
-            `);
+            const video = await profileVideoControl.from(user, req.params.id);
 
             res.json(video);
         } catch (err) {

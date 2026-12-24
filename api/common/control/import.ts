@@ -5,6 +5,7 @@ import S3 from '../aws/s3.js';
 import { Static } from '@sinclair/typebox';
 import type { HubClient } from '../hub/index.js';
 import type { ImportResponse } from '../types.js';
+import type { Denied } from './model.js';
 
 // Import control runs on both sides (connection pool ingest + routes), so it
 // accepts either config class - anything carrying the base Config plus a hub
@@ -44,17 +45,33 @@ export default class ImportControl {
         return !(auth instanceof AuthUser) || isOwnerOrAdmin(auth, imported);
     }
 
-    ensureAccess(auth: AuthUser | AuthResource, imported: { username: string }): void {
-        if (!this.canAccess(auth, imported)) {
-            throw new Err(400, null, 'You did not create this import');
-        }
-    }
-
     /** Only the user that created an Import may upload to it or change its status */
     ensureOwner(auth: AuthUser | AuthResource, imported: { username: string }): void {
         if (auth instanceof AuthUser && !isOwner(auth, imported)) {
             throw new Err(400, null, 'You did not create this import');
         }
+    }
+
+    async from(auth: AuthUser | AuthResource, id: string, denied?: Denied): Promise<Static<typeof ImportResponse>> {
+        const imported = await this.config.models.Import.augmented_from(id);
+
+        if (!this.canAccess(auth, imported)) {
+            throw new Err(denied?.status ?? 400, null, denied?.message ?? 'You did not create this import');
+        }
+
+        return imported;
+    }
+
+    async fromOwned(auth: AuthUser | AuthResource, id: string): Promise<Static<typeof ImportResponse>> {
+        const imported = await this.config.models.Import.augmented_from(id);
+
+        this.ensureOwner(auth, imported);
+
+        return imported;
+    }
+
+    async fromUnchecked(id: string): Promise<Static<typeof ImportResponse>> {
+        return await this.config.models.Import.augmented_from(id);
     }
 
     async fail(id: string, error: unknown): Promise<void> {

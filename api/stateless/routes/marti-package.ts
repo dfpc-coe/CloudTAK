@@ -29,6 +29,8 @@ import TAKServerControl, { profileUid } from '../../common/control/takserver.js'
 import MissionControl from '../lib/control/mission.js';
 import BasemapControl from '../lib/control/basemap.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
+import { ProfileConfigControl } from '../../common/control/personal.js';
+import ProfileFileControl from '../../common/control/profile-file.js';
 
 /** Names of the active channels a list of channels can send to */
 function activeChannelNames(channels: Channel[]): Set<string> {
@@ -123,6 +125,8 @@ function packageExpirationForUpdate(value: string | number | null | undefined): 
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileFileControl = new ProfileFileControl(config);
+    const profileConfigControl = new ProfileConfigControl(config);
     const takserver = new TAKServerControl(config);
     const missionControl = new MissionControl(config);
     const basemapControl = new BasemapControl(config);
@@ -335,9 +339,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             for (const basemapid of req.body.basemaps) {
-                const basemap = await config.models.Basemap.from(basemapid);
-
-                basemapControl.assertAccess(user, basemap);
+                const basemap = await basemapControl.from(user, basemapid);
 
                 const xml: string = (new BasemapParser({
                     customMapSource: {
@@ -359,7 +361,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             for (const asset of req.body.assets) {
-                const file = await config.models.ProfileFile.fromOwned(user, asset.id, {
+                const file = await profileFileControl.fromOwned(user, asset.id, {
                     status: 400,
                     message: 'You can only attach your own files',
                 });
@@ -420,7 +422,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 && (await config.hub.connectionStatus([profile.username]))[profile.username] !== 'unknown'
             ) {
                 const url = new URL(config.server.api);
-                const configs = await config.models.ProfileConfig.from(profile.username);
+                const configs = await profileConfigControl.from(user, profile.username);
 
                 const cot = new FileShare({
                     filename: id,
