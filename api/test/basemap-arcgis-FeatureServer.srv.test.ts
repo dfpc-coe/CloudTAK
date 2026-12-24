@@ -155,4 +155,34 @@ test('TileJSON: ArcGIS Feature Server', async () => {
     }
 });
 
+test('POST: api/basemap/1/feature - ArcGIS Feature Server Query', async () => {
+    const res = await flight.fetch('/api/basemap/1/feature', {
+        method: 'POST',
+        auth: {
+            bearer: flight.token.admin,
+        },
+        body: {
+            polygon: {
+                type: 'Polygon',
+                coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]],
+            },
+        },
+    }, true);
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.type, 'FeatureCollection');
+    assert.ok(res.body.features.length > 0);
+    assert.equal(res.body.features[0].geometry.type, 'Point');
+
+    const feat = await flight.fetch(`/api/basemap/1/feature/${res.body.features[0].id}`, {
+        method: 'GET',
+        auth: {
+            bearer: flight.token.admin,
+        },
+    }, true);
+
+    assert.equal(feat.status, 200);
+    assert.deepEqual(feat.body.geometry, res.body.features[0].geometry);
+});
+
 flight.landing();
