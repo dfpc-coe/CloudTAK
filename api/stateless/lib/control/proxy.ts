@@ -1,6 +1,6 @@
 import Err from '@openaddresses/batch-error';
-import { fetch, Headers, Response } from 'undici';
-import { isSafeUrl } from '@tak-ps/node-safeurl';
+import { Headers, Response } from 'undici';
+import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
 import type ConfigStateless from '../../config.js';
 import * as Default from '../constants.js';
 import { FullConfigDefaults } from '../../../common/defaults.js';
@@ -325,11 +325,12 @@ export async function fetchProxyImage(config: ConfigStateless, raw: string): Pro
     const { safe, reason } = await isSafeUrl(parsed.href, { allow });
     if (!safe) throw new Err(403, null, `Blocked proxy URL: ${reason}`);
 
-    const upstream = await fetch(parsed, {
+    const upstream = await safeFetch(parsed, {
         method: 'GET',
         headers: { accept: 'image/*' },
         redirect: 'manual',
-        signal: AbortSignal.timeout(Default.ProxyTimeoutMs),
+        timeout: Default.ProxyTimeoutMs,
+        safeUrlAllow: allow,
     });
 
     if (!upstream.ok) {
