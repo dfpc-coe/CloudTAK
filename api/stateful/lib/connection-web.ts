@@ -10,12 +10,14 @@ import { profileCallsign } from '../../common/control/takserver.js';
 import LegacyChatControl from '../../common/chat/legacy.js';
 import { sourceOf, toSecondary } from './location-arbiter.js';
 import { rawDataToString } from '../../common/stringify.js';
+import type { WebSocketOwner } from '../../common/hub/index.js';
 
 export class ConnectionWebSocket {
     ws: WebSocket;
     format: string;
     events: WebSocket_Event[];
     session?: string;
+    owner: WebSocketOwner;
     client?: ConnectionClient;
 
     constructor(
@@ -24,11 +26,13 @@ export class ConnectionWebSocket {
         events: WebSocket_Event[] = [WebSocket_Event.MAP],
         client?: ConnectionClient,
         session?: string,
+        owner: WebSocketOwner = {},
     ) {
         this.ws = ws;
         this.format = format;
         this.events = events.length ? [...new Set(events)] : [WebSocket_Event.MAP];
         this.session = session;
+        this.owner = { session, ...owner };
 
         if (client) {
             this.client = client;

@@ -11,6 +11,7 @@ import { StandardResponse, CreateConnectionTokenResponse, ConnectionTokenRespons
 import * as Default from '../lib/constants.js';
 import LayerControl from '../../common/control/layer.js';
 import { ConnectionTokenControl } from '../../common/control/nested.js';
+import { revokeTokens } from '../lib/user/session.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
     const tokenControl = new ConnectionTokenControl(config);
@@ -153,6 +154,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const token = await tokenControl.from(req.params.connectionid, sql`id = ${req.params.id}::INT`);
 
             await config.models.ConnectionToken.delete(sql`id = ${token.id}::INT`);
+
+            await revokeTokens(config, [token.token]);
 
             res.json({ status: 200, message: 'Connection Token Deleted' });
         } catch (err) {

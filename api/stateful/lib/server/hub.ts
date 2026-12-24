@@ -15,6 +15,7 @@ import { WebSocket_Event } from '../../../common/enums.js';
 import type ConfigStateful from '../../config.js';
 import ProfileControl from '../../../common/control/profile.js';
 import { ConnectionTokenControl } from '../../../common/control/nested.js';
+import { tokenHash, type WebSocketOwner } from '../../../common/hub/index.js';
 
 export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSocketServer {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,6 +58,12 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
 
             const auth = await tokenParser(config, parsedParams.token, config.SigningSecret);
 
+            const owner: WebSocketOwner = { token: tokenHash(auth.token) };
+            if (auth instanceof AuthUser) {
+                owner.username = auth.email;
+                owner.session = auth.session;
+            }
+
             if (!config.wsClients.has(parsedParams.connection)) config.wsClients.set(parsedParams.connection, []);
 
             if (!config.conns) throw new Error('Server not configured with Connection Pool');
@@ -81,7 +88,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
 
                 let webClients = config.wsClients.get(parsedParams.connection);
                 if (!webClients) webClients = [];
-                webClients.push(new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events));
+                webClients.push(new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, undefined, undefined, owner));
                 config.wsClients.set(parsedParams.connection, webClients);
                 ws.send(JSON.stringify({ type: 'connected' }));
             } else if (parsedParams.connection === 'admin') {
@@ -105,7 +112,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
                     client = config.conns.get(0) as ConnectionClient;
                 }
 
-                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session);
+                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session, owner);
 
                 let webClients = config.wsClients.get('admin');
                 if (!webClients) webClients = [];
@@ -146,7 +153,7 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
                 const client: ConnectionClient = await config.conns.add(new ProfileConnConfig(config, parsedParams.connection, profile.auth));
                 const created = client !== existing;
 
-                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session);
+                const connClient = new ConnectionWebSocket(ws, parsedParams.format, parsedParams.events, client, auth.session, owner);
                 if (auth.session && parsedParams.label) {
                     config.locationArbiter.label(parsedParams.connection, auth.session, parsedParams.label);
                 }

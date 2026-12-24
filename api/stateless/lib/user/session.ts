@@ -8,7 +8,7 @@ import { AuthUserAccessType, accessFor, type AuthUserAccess, type AnyRequest } f
 import type { Profile } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
 import type Config from '../../../common/config.js';
-import type { HubClient } from '../../../common/hub/index.js';
+import { tokenHash, type HubClient, type WebSocketRevoke } from '../../../common/hub/index.js';
 import Provider from '../provider.js';
 import ProfileControl from '../../../common/control/profile.js';
 
@@ -56,12 +56,25 @@ export async function revokeSessions(config: Config & { hub?: HubClient }, sessi
 
     await config.models.ProfileSession.deleteMany(sessions);
 
+    await revokeWebSockets(config, { sessions });
+}
+
+/**
+ * Tell any WebSocket clients opened with the given API tokens to log out
+ */
+export async function revokeTokens(config: Config & { hub?: HubClient }, tokens: string[]): Promise<void> {
+    if (!tokens.length) return;
+
+    await revokeWebSockets(config, { tokens: tokens.map(tokenHash) });
+}
+
+export async function revokeWebSockets(config: Config & { hub?: HubClient }, revoke: WebSocketRevoke): Promise<void> {
     if (!config.hub) return;
 
     try {
-        await config.hub.wsRevoke(sessions);
+        await config.hub.wsRevoke(revoke);
     } catch (err) {
-        console.error('Error: Failed to close WebSocket clients of revoked sessions:', err);
+        console.error('Error: Failed to close revoked WebSocket clients:', err);
     }
 }
 

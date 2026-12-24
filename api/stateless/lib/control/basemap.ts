@@ -221,7 +221,7 @@ export default class BasemapControl {
 
     /** An ArcGIS MapServer layer is Vector if it reports a geometry type */
     async mapServerType(url: string): Promise<Basemap_Type> {
-        if (process.env.StackName !== 'test') {
+        if (!this.config.nosafeurl) {
             const { safe, reason } = await isSafeUrl(url);
             if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
         }
@@ -229,7 +229,7 @@ export default class BasemapControl {
         const metaURL = new URL(url);
         metaURL.searchParams.set('f', 'json');
         const metaRes = await safeFetch(metaURL, {
-            safeUrl: process.env.StackName !== 'test',
+            safeUrl: !this.config.nosafeurl,
             maxBytes: Default.ExternalResponseBytes,
         });
         const meta = await metaRes.json() as { geometryType?: string };
@@ -291,7 +291,7 @@ export default class BasemapControl {
             throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid URL');
         }
 
-        if (process.env.StackName !== 'test') {
+        if (!this.config.nosafeurl) {
             const { safe, reason } = await isSafeUrl(cleanURL);
             if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
         }
@@ -319,7 +319,7 @@ export default class BasemapControl {
         }
 
         const tjres = await safeFetch(url, {
-            safeUrl: process.env.StackName !== 'test',
+            safeUrl: !this.config.nosafeurl,
             maxBytes: Default.ExternalResponseBytes,
         });
         if (!tjres.ok) {
@@ -354,7 +354,7 @@ export default class BasemapControl {
     async #importStyle(doc: StyleDocument, url: URL): Promise<Static<typeof OptionalTileJSON>> {
         const load = async (target: string): Promise<Buffer> => {
             const res = await safeFetch(target, {
-                safeUrl: process.env.StackName !== 'test',
+                safeUrl: !this.config.nosafeurl,
                 maxBytes: Default.ExternalResponseBytes,
             });
 

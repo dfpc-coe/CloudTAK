@@ -327,13 +327,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const integration = await integrationControl.from(await Auth.as_user(config, req), req.params.integrationid);
 
             if (integration.readme) {
-                // Skip isSafeUrl check when StackName=test (test mode)
-                if (process.env.StackName !== 'test') {
+                if (!config.nosafeurl) {
                     const { safe, reason } = await isSafeUrl(integration.readme);
                     if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
                 }
                 const readmeres = await safeFetch(integration.readme, {
-                    safeUrl: process.env.StackName !== 'test',
+                    safeUrl: !config.nosafeurl,
                     maxBytes: Default.ExternalReadmeBytes,
                 });
                 res.json({

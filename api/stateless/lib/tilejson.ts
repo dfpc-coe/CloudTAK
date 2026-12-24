@@ -64,15 +64,14 @@ export async function basemapTileJSON(
         if (url.hostname === pmtilesHost) {
             url.searchParams.set('token', opts.upstreamToken);
         } else {
-            // Skip isSafeUrl check when StackName=test (test mode)
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(basemap.tilejson);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
         }
 
         const tj = await safeFetch(url, {
-            safeUrl: url.hostname !== pmtilesHost && process.env.StackName !== 'test',
+            safeUrl: url.hostname !== pmtilesHost && !config.nosafeurl,
             maxBytes: Default.ExternalResponseBytes,
         });
 
