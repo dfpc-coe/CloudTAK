@@ -24,6 +24,11 @@
 
 ### Pending Release
 
+### v14.21.1 - 2026-12-23
+
+- :bug: An Agency Admin could read, edit, take ownership of or delete the private Basemap of any user - a private Basemap is now limited to its owner and System Admins, including its tiles and adding it to a Data Package - Credit @beartester34
+- :bug: An Agency Admin could read or delete the private Iconset of any user - a private Iconset is now limited to its owner and System Admins - Credit @beartester34
+- :bug: The Video Lease list returned Leases assigned to a Channel that were not shared, including their stream credentials - the list now only returns Leases of other users when they are shared with a Channel the user is a member of - Credit @beartester34
 - :bug: Sign in with SSO & Renew with SSO show a "Redirecting to SSO..." spinner while the browser waits for the Identity Provider - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2199
 
 ### v14.21.0 - 2026-12-23
