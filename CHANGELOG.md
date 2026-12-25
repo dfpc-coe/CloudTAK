@@ -24,6 +24,12 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.9 - 2026-12-24
+
+- :bug: `PATCH /api/marti/package/:uid` allowed any user sharing an active channel with a Data Package to change its keywords, channels & expiration. It is now limited to the submitter of the Data Package or a System Admin, as `DELETE` already was - #1576 - BTY-2026-12-24-Data-Package-Non-Owner-Metadata-Edit
+- :bug: The attribution of a Basemap was written to the map as HTML - it is now reduced to text & `http(s)` links - Credit @Pig-Tail - BTY-2026-12-23-Basemap-Attribution-Stored-XSS
+- :bug: `GET /api/core/entity/:entity/blob/:blob/raw` returned the `Content-Type` chosen by the uploader, allowing an uploaded file to be loaded as a same-origin script. Anything other than a PNG, JPEG, WebP or GIF image is now returned as `application/octet-stream` - Credit @Pig-Tail - BTY-2026-12-23-Basemap-Attribution-Stored-XSS
+
 ### v14.21.8 - 2026-12-24
 
 - :bug: Data Package uploads, and the attachments added when a Data Package or Mission Package is built, were read into memory in full - a logged in user could exhaust the memory of the API with a large file. They are now streamed to disk or directly from storage - Credit @ferinode - BTY-2026-12-23-Upload-Size-Limits

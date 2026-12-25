@@ -26,6 +26,7 @@ import AtlasWorker from '../workers/atlas.ts?worker&url';
 import COT from '../base/cot.ts';
 import GeolocateControl from '../lib/geolocate/main.ts';
 import { syncPushToken } from '../base/push.ts';
+import { attributionNodes } from '../utils/attribution.ts';
 import { normalizePointType } from '../utils/point-type.ts';
 import { WorkerMessageType, LocationState } from '../utils/events.ts';
 import { checkServiceWorkerUpdate } from '../utils/service-worker.ts';
@@ -1966,7 +1967,7 @@ export const useMapStore = defineStore('cloudtak', {
 
             const attributionContainer = document.querySelector('.maplibregl-ctrl-attrib-inner');
             if (attributionContainer && attributions.length > 0) {
-                attributionContainer.innerHTML = attributions.join(' | ');
+                attributionContainer.replaceChildren(attributionNodes(attributions));
             }
         },
 

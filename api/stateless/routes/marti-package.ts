@@ -625,6 +625,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const latest = current.items[current.items.length - 1];
 
             if (!user.is_admin()) {
+                if (!latest.SubmissionUser || canonicalUsername(latest.SubmissionUser) !== user.email) {
+                    throw new Err(403, null, 'Insufficient Access to update Package');
+                }
+
                 const profile = await authenticatedProfile(config, user.email);
                 const userApi = await takserver.withAuth(profile.auth);
 

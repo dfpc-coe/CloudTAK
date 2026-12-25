@@ -279,6 +279,8 @@ const canEditPackage = computed(() => {
 
     if (profile.value.system_admin) return true;
 
+    if (profile.value.username !== pkg.value.username?.trim().toLowerCase()) return false;
+
     return pkg.value.channels.some((channel) => activeChannels.value.includes(channel));
 });
 
