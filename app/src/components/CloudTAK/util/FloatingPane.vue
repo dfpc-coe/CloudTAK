@@ -296,7 +296,7 @@ function touchEnd() {
 /* Near-fullscreen modal on small screens; the status bar inset is subtracted twice
  * to keep the centered modal's top edge clear of the transparent native status bar. */
 .floating-pane-modal-frame {
-    height: calc(100dvh - 2rem - 2 * var(--status-bar-height, 0px));
-    max-height: calc(100dvh - 2rem - 2 * var(--status-bar-height, 0px));
+    height: var(--cloudtak-modal-frame-height);
+    max-height: var(--cloudtak-modal-frame-height);
 }
 </style>

@@ -23,6 +23,9 @@ t CHANGELOG
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :bug: On a phone held sideways the Android status bar height is read again when the phone rotates, so the stale portrait height no longer takes a quarter of the screen
+- :rocket: On a phone held sideways the top bar is shorter, the left controls and bars keep clear of the camera cutout, the controls column shows when it scrolls, and dialogs and the search panel fit the visible height above the keyboard
+- :white_check_mark: Tests for the native inset watchers and the controls scroll cue
 
 ### v14.21.13 - 2026-12-25
 
