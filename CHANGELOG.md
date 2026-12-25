@@ -24,6 +24,10 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.5 - 2026-12-24
+
+- :bug: The PMTiles task log recorded the full request URL, including the `token` query parameter of tile requests. The value of `token` is no longer written to the log - Credit @takwerx-agent - BTY-2026-11-29-Request-Log-Login-Tokens
+
 ### v14.21.4 - 2026-12-24
 
 - :rocket: Index Board placements by Event - updating an Event looks up the Boards it sits on, which scanned the table
