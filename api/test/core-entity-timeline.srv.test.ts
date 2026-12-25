@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import jwt from 'jsonwebtoken';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import Flight from './flight.js';
 
 const flight = new Flight();
@@ -677,6 +678,115 @@ test('POST: api/core/entity/:entity/timeline - connection token cannot reach an 
         assert.equal(res.body.message, 'You do not have permission to access this Event');
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+const channelSeven = async (request: IncomingMessage, response: ServerResponse): Promise<boolean> => {
+    if (request.method !== 'GET' || request.url !== '/Marti/api/groups/all?useCache=true') return false;
+
+    response.setHeader('Content-Type', 'application/json');
+    response.write(JSON.stringify({
+        version: '3',
+        type: 'com.bbn.marti.remote.groups.Group',
+        data: ['IN', 'OUT'].map(direction => ({ name: 'SAR', direction, created: '2026-01-01', type: 'SYSTEM', bitpos: 7, active: true, description: '' })),
+    }));
+    response.end();
+    return true;
+};
+
+test('Timeline - a token cannot change the entries of other authors on a shared Event', async () => {
+    try {
+        flight.tak.mockMarti.unshift(channelSeven);
+        await flight.refreshChannels(1);
+
+        const shared = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { ...EVENT, name: 'Shared Event' },
+        }, true);
+
+        const url = `/api/core/entity/${shared.body.id}/timeline`;
+
+        const note = await flight.fetch(url, {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { body: 'Dispatcher note', external_id: 'note-1' },
+        }, true);
+
+        const patch = await flight.fetch(`${url}/${note.body.id}`, {
+            method: 'PATCH',
+            auth: { bearer: scopedToken },
+            body: { body: 'Rewritten' },
+        }, false);
+
+        assert.equal(patch.status, 403);
+        assert.equal(patch.body.message, 'Only the author of a Timeline entry may change it');
+
+        const upsert = await flight.fetch(url, {
+            method: 'PUT',
+            auth: { bearer: scopedToken },
+            body: { entries: [{ author: 'Intruder', body: 'Rewritten', external_id: 'note-1' }] },
+        }, false);
+
+        assert.equal(upsert.status, 403);
+        assert.equal(upsert.body.message, 'Only the author of a Timeline entry may change it');
+
+        const del = await flight.fetch(`${url}/${note.body.id}`, {
+            method: 'DELETE',
+            auth: { bearer: scopedToken },
+        }, false);
+
+        assert.equal(del.status, 403);
+
+        const kept = await flight.fetch(`${url}/${note.body.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.equal(kept.body.body, 'Dispatcher note');
+        assert.equal(kept.body.username, 'admin@example.com');
+
+        const layer = await flight.config!.models.Layer.generate({
+            name: 'Timeline Layer',
+            task: 1,
+            version: '1.0.0',
+            connection: 1,
+            permissions: ['event:read', 'timeline:create', 'timeline:update', 'timeline:delete'],
+        });
+
+        const layerToken = 'etl.' + jwt.sign({ access: 'layer', id: layer.id, internal: true }, 'coe-wildland-fire');
+
+        const own = await flight.fetch(url, {
+            method: 'PUT',
+            auth: { bearer: layerToken },
+            body: { entries: [{ author: 'CAD', body: 'Unit dispatched', external_id: 'cad-1' }] },
+        }, true);
+
+        const again = await flight.fetch(url, {
+            method: 'PUT',
+            auth: { bearer: layerToken },
+            body: { entries: [{ author: 'CAD', body: 'Unit on scene', external_id: 'cad-1' }] },
+        }, true);
+
+        assert.equal(again.body.items[0].id, own.body.items[0].id);
+        assert.equal(again.body.items[0].body, 'Unit on scene');
+
+        const sibling = await flight.fetch(`${url}/${own.body.items[0].id}`, {
+            method: 'PATCH',
+            auth: { bearer: scopedToken },
+            body: { body: 'Unit cleared' },
+        }, true);
+
+        assert.equal(sibling.body.body, 'Unit cleared');
+
+        await flight.fetch(`${url}/${own.body.items[0].id}`, {
+            method: 'DELETE',
+            auth: { bearer: layerToken },
+        }, true);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(channelSeven), 1);
     }
 });
 

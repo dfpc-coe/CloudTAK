@@ -36,7 +36,7 @@
         "@turf/helpers": "^7.3.5",
         "@types/mapbox__tile-cover": "^3.0.4",
         "cors": "^2.8.5",
-        "esri-dump": "^6.6.0",
+        "esri-dump": "^6.8.0",
         "express": "^5.0.0",
         "jsonwebtoken": "^9.0.0",
         "pbf": "^5.0.0",

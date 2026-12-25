@@ -393,10 +393,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 bounds,
             });
 
-            if (req.body.sharing_enabled !== undefined) {
-                if (req.body.sharing_enabled) {
+            const rescoped = username !== existing.username;
+
+            if (req.body.sharing_enabled !== undefined || rescoped) {
+                if (basemap.sharing_enabled) {
                     basemap = await config.models.Basemap.commit(basemap.id, {
-                        sharing_token: basemap.sharing_token || basemapControl.sharingToken(basemap.id),
+                        sharing_token: (!rescoped && basemap.sharing_token) || basemapControl.sharingToken(basemap.id),
                     });
                 } else {
                     basemap = await config.models.Basemap.commit(basemap.id, {

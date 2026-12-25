@@ -4,6 +4,7 @@ import { Static, Type } from '@sinclair/typebox';
 import { BasemapStyle, BasemapImportIconset, TileJSON } from '../../common/types.js';
 import { Basemap_Format, Basemap_Type, Basemap_Scheme } from '../../common/enums.js';
 import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
+import type { FetchInit } from '@tak-ps/node-safeurl';
 import { ESRILayerList } from './esri/types.js';
 import {
     DefaultLayerPoints,
@@ -523,12 +524,15 @@ class EsriProxyLayer {
     async #dump(): Promise<EsriDump> {
         const url = `${this.esri.base}${this.esri.postfix}`;
 
-        // esri-dump fetches with the global fetch, so guard the URL here
         const { safe, reason } = await isSafeUrl(url);
         if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
 
         return new EsriDump(url, {
             headers: this.esri.standardHeaderObject(),
+            fetch: ((input: string | URL, init?: FetchInit) => fetch(input, {
+                ...init,
+                maxBytes: Default.ExternalResponseBytes,
+            })) as unknown as typeof globalThis.fetch,
         });
     }
 

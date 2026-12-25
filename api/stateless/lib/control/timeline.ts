@@ -6,10 +6,10 @@ import type { GenericListInput } from '@openaddresses/batch-generic';
 import { AuthUser, AuthResourceAccess } from '../../../common/auth.js';
 import type { AuthResource } from '../../../common/auth.js';
 import type { CoreEntityTimeline } from '../../../common/schema.js';
+import type { TimelineAuthor } from '../../../common/models/CoreEntityTimeline.js';
 import { CoreEntityTimeline_Type } from '../../../common/enums.js';
 import type { CoreEntityTimelineResponse, CoreEntityTimelineCounts, CoreEntityTimelineInput, CoreEntityTimelinePatch } from '../../../common/types.js';
 import EntityKindControl from './entity-kind.js';
-import { isOwnerOrAdmin } from '../../../common/access.js';
 import { uniqueViolation } from '../pg-error.js';
 
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
@@ -25,13 +25,31 @@ export default class TimelineControl extends EntityKindControl {
         return loaded;
     }
 
-    /** Users may only change their own entries unless they are an admin */
+    /**
+     * Whose entries the requester may change - undefined when any: an admin or
+     * a token of the Connection that created the Entity. Other users are limited
+     * to their own entries and other tokens to those of their Connection's Layers
+     */
+    async #author(auth: AuthUser | AuthResource, id: string): Promise<TimelineAuthor | undefined> {
+        if (auth instanceof AuthUser) {
+            return auth.is_admin() ? undefined : { username: auth.email };
+        }
+
+        const { entity, control, connection } = await this.entity(auth, id);
+        if (control.isCreator(auth, entity, connection)) return undefined;
+
+        return { layers: connection === null ? [] : await this.config.models.Layer.idsOfConnection(connection) };
+    }
+
     async ensureAuthor(auth: AuthUser | AuthResource, entity: string, entry: string): Promise<void> {
         const loaded = await this.#entry(entity, entry);
+        const author = await this.#author(auth, entity);
 
-        if (auth instanceof AuthUser && !isOwnerOrAdmin(auth, loaded)) {
-            throw new Err(403, null, 'Only the author of a Timeline entry may change it');
-        }
+        if (!author) return;
+        if ('username' in author && loaded.username === author.username) return;
+        if ('layers' in author && loaded.layer !== null && author.layers.includes(loaded.layer)) return;
+
+        throw new Err(403, null, 'Only the author of a Timeline entry may change it');
     }
 
     /** Users are recorded by username, Layer tokens by their Layer, Connection tokens only by the display name they supply */
@@ -101,13 +119,13 @@ export default class TimelineControl extends EntityKindControl {
         return await this.#hydrateOne(entry);
     }
 
-    /** Entries with an external_id already present on the Entity are updated in place - users may only update entries they wrote */
+    /** Entries with an external_id already present on the Entity are updated in place - only those the requester may change */
     async upsert(auth: AuthUser | AuthResource, entity: string, entries: Array<Static<typeof CoreEntityTimelineInput>>): Promise<Array<Entry>> {
         const items = await this.config.models.CoreEntityTimeline.upsertMany(entries.map(entry => ({
             ...entry,
             ...this.#attribution(auth, entry.author),
             entity,
-        })), auth instanceof AuthUser && !auth.is_admin() ? auth.email : undefined);
+        })), await this.#author(auth, entity));
 
         return await this.#hydrate(items);
     }

@@ -201,6 +201,28 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }
     });
 
+    await schema.get('/video/proxy', {
+        name: 'Proxy Allow List',
+        group: 'VideoLease',
+        description: 'Internal addresses the Media Server is permitted to use as a Lease proxy source',
+        res: Type.Object({
+            allow: Type.Array(Type.String()),
+        }),
+        security: Auth.security({ resources: [AuthResourceAccess.LEASE] }),
+    }, async (req, res) => {
+        try {
+            const auth = await Auth.is_auth(config, req);
+
+            if (!(auth instanceof AuthResource) && !(auth instanceof AuthUser && auth.is_admin())) {
+                throw new Err(403, null, 'Only the Media Server or a System Admin can list proxy sources');
+            }
+
+            res.json({ allow: await videoControl.proxyAllow() });
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
     await schema.get('/video/lease', {
         name: 'List Leases',
         group: 'VideoLease',

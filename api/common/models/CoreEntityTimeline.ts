@@ -1,12 +1,15 @@
 import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { sql, eq } from 'drizzle-orm';
+import { sql, eq, inArray } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
-import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
+import type { InferInsertModel, InferSelectModel, SQL } from 'drizzle-orm';
 import { CoreEntityTimeline } from '../schema.js';
 import type { CoreEntityTimeline_Type } from '../enums.js';
 
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
+
+/** Whose entries an upsert may update in place - those of a user, or those written by any of the given Layers */
+export type TimelineAuthor = { username: string } | { layers: number[] };
 
 export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTimeline> {
     constructor(
@@ -45,9 +48,16 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
 
     /**
      * Insert entries in one transaction - those with an external_id already present on their Entity are updated in place.
-     * `author` limits the update to entries written by that user
+     * `author` limits the update to entries written by that author
      */
-    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>, author?: string): Promise<Array<Row>> {
+    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>, author?: TimelineAuthor): Promise<Array<Row>> {
+        let setWhere: SQL | undefined;
+        if (author && 'username' in author) {
+            setWhere = eq(CoreEntityTimeline.username, author.username);
+        } else if (author) {
+            setWhere = author.layers.length ? inArray(CoreEntityTimeline.layer, author.layers) : sql`False`;
+        }
+
         return await this.pool.transaction(async (tx) => {
             const written: Array<Row> = [];
 
@@ -68,7 +78,7 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
                             body: sql`excluded.body`,
                             metadata: sql`excluded.metadata`,
                         },
-                        setWhere: author === undefined ? undefined : eq(CoreEntityTimeline.username, author),
+                        setWhere,
                     })
                     .returning();
 

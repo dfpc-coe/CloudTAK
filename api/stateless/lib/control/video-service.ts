@@ -612,14 +612,23 @@ export default class VideoServiceControl {
     }
 
     /**
+     * Internal addresses a proxy source is permitted to use
+     */
+    async proxyAllow(media?: string): Promise<string[]> {
+        if (!media) media = (await this.url())?.href;
+
+        return [
+            ...(media ? [new URL(media).hostname] : []),
+            ...(await this.config.models.Setting.typed('media::proxy::allow', [])).value,
+        ];
+    }
+
+    /**
      * The media server pulls a proxy source itself, so it has to be a supported
      * stream URL that does not resolve to an internal address
      */
     async ensureProxy(source: string, media: string): Promise<{ proxy: URL; allow: string[] }> {
-        const allow = [
-            new URL(media).hostname,
-            ...(await this.config.models.Setting.typed('media::proxy::allow', [])).value,
-        ];
+        const allow = await this.proxyAllow(media);
 
         let proxy: URL;
         try {
@@ -630,6 +639,8 @@ export default class VideoServiceControl {
 
         if (!ProxyProtocols.includes(proxy.protocol)) {
             throw new Err(400, null, `Unsupported Video Stream Protocol: ${proxy.protocol}`);
+        } else if (!source.startsWith(proxy.protocol)) {
+            throw new Err(400, null, 'Video Stream URL must start with a lowercase protocol');
         }
 
         if (!this.config.nosafeurl) {
@@ -708,12 +719,24 @@ export default class VideoServiceControl {
         }
     }
 
-    /** Publish credentials are only returned to the owner and to users who can send to the channel the lease is shared with */
+    /**
+     * Publish credentials and the proxy source are only returned to the owner and to users who can send
+     * to the channel the lease is shared with - other readers are given the protocol of the source alone
+     */
     redact<T extends Static<typeof VideoLeaseResponse>>(lease: T, username: string, channels: Channel[]): T {
         if (lease.username === username) return lease;
         if (lease.channel && writableNames(channels).has(lease.channel)) return lease;
 
-        return { ...lease, stream_user: null, stream_pass: null };
+        let proxy: string | null = null;
+        if (lease.proxy) {
+            try {
+                proxy = new URL(lease.proxy).protocol;
+            } catch {
+                proxy = 'unknown:';
+            }
+        }
+
+        return { ...lease, stream_user: null, stream_pass: null, proxy };
     }
 
     async fromUnchecked(id: number | string): Promise<Static<typeof VideoLeaseResponse>> {
