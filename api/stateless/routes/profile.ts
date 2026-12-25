@@ -6,6 +6,7 @@ import { ProfileResponse, ProfilePatchBody } from '../../common/types.js';
 import type ConfigStateless from '../config.js';
 import { sql } from 'drizzle-orm';
 import ProfileControl from '../lib/control/profile.js';
+import { isTimeZone } from '../../common/time-zone.js';
 
 type ProfilePatchBodyType = Static<typeof ProfilePatchBody>;
 type ProfilePatchValue = ProfilePatchBodyType[keyof ProfilePatchBodyType];
@@ -42,6 +43,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const user = await Auth.as_user(config, req);
 
             const profileBody = req.body as ProfilePatchBodyType;
+            if (profileBody.display_time_zone !== undefined && !isTimeZone(profileBody.display_time_zone)) {
+                throw new Err(400, null, `Unknown time zone: ${profileBody.display_time_zone}`);
+            }
             const profile_config: Record<string, ProfilePatchValue> = {};
             for (const key of Object.keys(profileBody) as Array<keyof ProfilePatchBodyType>) {
                 profile_config[String(key).replace('_', '::')] = profileBody[key];

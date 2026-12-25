@@ -6,6 +6,7 @@ import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { FullConfig } from '../../common/types.js';
+import { isTimeZone } from '../../common/time-zone.js';
 import { PublicConfigKeys, UserConfigKeys, GeofenceConfigKeys } from '../../common/defaults.js';
 import { vpcAddresses } from '../lib/aws/lambda.js';
 import process from 'node:process';
@@ -74,6 +75,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             }
 
+            const timeZone = req.body['display::time_zone'];
+            if (timeZone !== undefined && !isTimeZone(timeZone)) {
+                throw new Err(400, null, `Unknown time zone: ${timeZone}`);
+            }
             if (req.body['map::basemap'] !== undefined && req.body['map::basemap'] !== null) {
                 let basemap;
                 try {

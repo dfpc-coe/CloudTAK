@@ -145,7 +145,10 @@
                         <div class='small text-muted text-truncate'>
                             <span v-text='item.username || "Unknown User"' />
                             <span class='mx-1'>&middot;</span>
-                            <TablerEpoch :date='item.created' />
+                            <Time
+                                :date='item.created'
+                                format='short'
+                            />
                         </div>
                     </div>
                     <div
@@ -217,7 +220,6 @@ import PropertySection from '../util/PropertySection.vue';
 import {
     TablerNone,
     TablerAlert,
-    TablerEpoch,
     TablerInput,
     TablerSchema,
     TablerDelete,
@@ -226,6 +228,7 @@ import {
     TablerIconButton,
     TablerRefreshButton,
 } from '@tak-ps/vue-tabler';
+import Time from '../../util/Time.vue';
 import {
     IconPlus,
     IconForms,

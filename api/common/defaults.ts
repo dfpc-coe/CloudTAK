@@ -1,6 +1,7 @@
 import { Static } from '@sinclair/typebox';
 import fs from 'node:fs';
-import { Profile_Style, Profile_Radiation_Dose, Profile_Area } from './enums.js';
+import { Profile_Style, Profile_Radiation_Dose, Profile_Area, Profile_Clock } from './enums.js';
+import { DEVICE_TIME_ZONE } from './time-zone.js';
 import { FullConfig } from './types.js';
 
 export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
@@ -32,6 +33,8 @@ export const FullConfigDefaults: Partial<Static<typeof FullConfig>> = {
     'display::style': Profile_Style.SYSTEM_DEFAULT,
     'display::radiation_dose': Profile_Radiation_Dose.SIEVERTS,
     'display::area': Profile_Area.ACRE,
+    'display::time_zone': DEVICE_TIME_ZONE,
+    'display::clock': Profile_Clock.DEVICE,
     'proxy::enabled': false,
     'scim::enabled': false,
     'scim::agency::enabled': false,

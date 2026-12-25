@@ -94,7 +94,10 @@
                                 />
                             </td>
                             <td>
-                                <TablerEpoch :date='plugin.updated' />
+                                <Time
+                                    :date='plugin.updated'
+                                    format='short'
+                                />
                             </td>
                             <td>
                                 <TablerToggle
@@ -129,7 +132,6 @@ import {
     TablerAlert,
     TablerBytes,
     TablerDelete,
-    TablerEpoch,
     TablerIconButton,
     TablerInlineAlert,
     TablerLoading,
@@ -137,6 +139,7 @@ import {
     TablerRefreshButton,
     TablerToggle,
 } from '@tak-ps/vue-tabler';
+import Time from '../util/Time.vue';
 import { IconUpload } from '@tabler/icons-vue';
 
 const error = ref<Error | undefined>();

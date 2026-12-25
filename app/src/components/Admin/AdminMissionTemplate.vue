@@ -211,7 +211,10 @@
                                                 <Keywords :keywords='log.keywords' />
                                             </td>
                                             <td>
-                                                <TablerEpoch :date='log.created' />
+                                                <Time
+                                                    :date='log.created'
+                                                    format='short'
+                                                />
                                             </td>
                                         </tr>
                                     </tbody>
@@ -259,7 +262,10 @@
                                             <td v-text='p.name' />
                                             <td v-text='p.type' />
                                             <td>
-                                                <TablerEpoch :date='p.created' />
+                                                <Time
+                                                    :date='p.created'
+                                                    format='short'
+                                                />
                                             </td>
                                         </tr>
                                     </tbody>
@@ -286,10 +292,10 @@ import {
     TablerDelete,
     TablerIconButton,
     TablerLoading,
-    TablerEpoch,
     TablerNone,
     TablerUploadLogo
 } from '@tak-ps/vue-tabler';
+import Time from '../util/Time.vue';
 import {
     IconCircleArrowLeft,
     IconPencil,
