@@ -24,6 +24,11 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.11 - 2026-12-24
+
+- :bug: The Tile Server read a hosted file directly from storage when a `hosted` Basemap pointing at it was used for a composite, hillshade or slope tile, without checking that the file could be opened by the requester - a logged in user who knew the owner & ID of another user's file could read its tiles. A file is now only read when the Basemap URL carries a token issued for that file - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-Hosted-Basemap-Ownership-Check
+- :bug: A GeoChat announcing the deletion of a Chat Group was trusted by the sender UID it carried, allowing a TAK client using the UID of the owner to delete a Group owned by a CloudTAK user. A Group owned by a user of the server is now only deleted through `DELETE /api/chatroom/:chatroom` - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-GeoChat-Group-Delete-Sender-Not-Verified
+
 ### v14.21.10 - 2026-12-24
 
 - :bug: `POST /api/connection/:connectionid/video/lease` allowed a Connection or Layer token to create a permanent Video Lease. Permanent Leases are now limited to System Admins, as they already were when editing a Lease - Credit @jodzskuy - BTY-2026-12-24-Connection-Token-Permanent-Video-Lease
