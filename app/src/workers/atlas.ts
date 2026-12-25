@@ -134,6 +134,7 @@ export default class Atlas {
         if (this.suspended) return;
         this.suspended = true;
 
+        this.conn.pauseHeartbeat();
         this.profile.pauseTimer();
         suspendDatabase();
     }
@@ -143,6 +144,7 @@ export default class Atlas {
         this.suspended = false;
 
         resumeDatabase();
+        this.conn.resumeHeartbeat();
 
         if (!this.initialized) return;
 
