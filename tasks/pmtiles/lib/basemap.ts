@@ -180,14 +180,19 @@ export default class Basemap {
         if (config.tilejson && (config.tilejson.startsWith('http://') || config.tilejson.startsWith('https://'))) {
             const url = new URL(config.tilejson);
 
-            if (url.hostname === new URL(Basemap.pmtilesUrl()).hostname) {
+            const hosted = url.hostname === new URL(Basemap.pmtilesUrl()).hostname;
+
+            if (hosted) {
                 url.searchParams.set('token', opts.upstreamToken);
             } else if (process.env.StackName !== 'test') {
                 const { safe, reason } = await isSafeUrl(config.tilejson);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
 
-            const tj = await globalThis.fetch(url);
+            const tj = await fetch(url, {
+                safeUrl: process.env.StackName !== 'test',
+                safeUrlAllow: hosted ? [Basemap.pmtilesUrl()] : [],
+            });
             if (!tj.ok) {
                 throw new Err(400, null, 'Unable to fetch TileJSON from hosted basemap');
             }

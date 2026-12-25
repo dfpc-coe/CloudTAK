@@ -1702,6 +1702,13 @@
       "when": 1797911120940,
       "tag": "0243_profile_oidc_sub",
       "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "7",
+      "when": 1798142402043,
+      "tag": "0244_core_entity_board_event_event_idx",
+      "breakpoints": true
     }
   ]
 }
