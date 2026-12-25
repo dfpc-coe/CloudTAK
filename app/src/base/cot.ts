@@ -1,4 +1,5 @@
 import { v4 as randomUUID } from 'uuid';
+import { isEmbeddedIcon } from '../utils/embedded-icon.ts';
 import Type2525 from '@tak-ps/node-cot/2525';
 import { server } from '../std.ts';
 import { db, isDatabaseSuspended, deferFeaturePersist, liveQuery, type DBTaxonomy } from '../database.ts';
@@ -133,7 +134,8 @@ export function renderedIconImage(properties: Feature["properties"]): string | u
     if (!icon) return undefined;
 
     const color = properties['marker-color'];
-    if (typeof color !== 'string' || icon.startsWith('2525')) return icon;
+    // Symbols and embedded images carry their own colours
+    if (typeof color !== 'string' || icon.startsWith('2525') || isEmbeddedIcon(icon)) return icon;
 
     return `${icon}-colored-${color.slice(1)}`;
 }

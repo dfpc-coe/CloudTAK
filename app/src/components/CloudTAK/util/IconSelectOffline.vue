@@ -223,6 +223,7 @@
 <script setup lang="ts">
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue';
 import Icon from '../../../base/icon.ts';
+import { isEmbeddedIcon } from '../../../utils/embedded-icon.ts';
 import { useIconsetIcons } from '../../../utils/iconset-icons.ts';
 import type { DBIcon } from '../../../database.ts';
 import {
@@ -324,6 +325,7 @@ async function fetchSelected(): Promise<void> {
     if (
         !props.modelValue
         || props.modelValue.startsWith('2525')
+        || isEmbeddedIcon(props.modelValue)
         || (
             !props.modelValue.includes(':')
             && props.modelValue.split('/').length < 3
