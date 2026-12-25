@@ -24,6 +24,10 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.10 - 2026-12-24
+
+- :bug: `POST /api/connection/:connectionid/video/lease` allowed a Connection or Layer token to create a permanent Video Lease. Permanent Leases are now limited to System Admins, as they already were when editing a Lease - Credit @jodzskuy - BTY-2026-12-24-Connection-Token-Permanent-Video-Lease
+
 ### v14.21.9 - 2026-12-24
 
 - :bug: `PATCH /api/marti/package/:uid` allowed any user sharing an active channel with a Data Package to change its keywords, channels & expiration. It is now limited to the submitter of the Data Package or a System Admin, as `DELETE` already was - #1576 - BTY-2026-12-24-Data-Package-Non-Owner-Metadata-Edit

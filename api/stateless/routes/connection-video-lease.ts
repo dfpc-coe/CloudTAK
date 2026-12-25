@@ -224,6 +224,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (!isAdmin && req.body.duration > 60 * 60 * 24) {
                 throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
+            } else if (!isAdmin && req.body.permanent) {
+                throw new Err(400, null, 'Only Administrators can request permanent leases');
             }
 
             const lease = await videoControl.generate({
