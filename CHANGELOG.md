@@ -24,6 +24,10 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.7 - 2026-12-24
+
+- :bug: The passwords of a secure Video Lease were 6 characters from `Math.random()` - short enough to guess against the unauthenticated `POST /api/video/auth` for anyone knowing the path & ID of the Lease. They are now 24 characters from a cryptographic source. The credentials of existing Leases are unchanged until rotated - Credit leviabdul03 - BTY-2026-12-23-Secure-Lease-Weak-Credentials
+
 ### v14.21.6 - 2026-12-24
 
 - :bug: `GET /api/video/active` returned the `proxy` source of a Video Lease to any logged in user holding its read URL - for a camera source this is the camera address, including any username & password in it, and the user did not have to own the Lease or be a member of its channel. The source is no longer returned, `metadata.proxy` is replaced by `metadata.source_hls`, which the player uses to pick its default protocol - Credit @beartester34 - BTY-2026-12-22-View-Only-Video-Link-Camera-Credentials

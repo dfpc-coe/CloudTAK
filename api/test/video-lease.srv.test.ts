@@ -644,6 +644,9 @@ test('Video Lease publish credentials are withheld from receive-only channel mem
             body: { name: 'Secure Shared', duration: 3600, secure: true, share: true, channel: 'SAR' },
         }, true);
         assert.ok(shared.body.stream_pass);
+        assert.match(shared.body.stream_pass, /^[0-9a-f]{24}$/);
+        assert.match(shared.body.read_pass, /^[0-9a-f]{24}$/);
+        assert.notEqual(shared.body.stream_pass, shared.body.read_pass);
 
         const read = await flight.fetch(`/api/video/lease/${shared.body.id}`, {
             method: 'GET',

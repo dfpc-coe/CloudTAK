@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import Err from '@openaddresses/batch-error';
 import jwt from 'jsonwebtoken';
 import Config from '../../../common/config.js';
@@ -471,14 +472,14 @@ export default class VideoServiceControl {
         if (secure && (!lease.stream_user || !lease.stream_pass || !lease.read_user || !lease.read_pass)) {
             await this.config.models.VideoLease.commit(lease.id, {
                 stream_user: `write${lease.id}`,
-                stream_pass: Math.random().toString(20).substr(2, 6),
+                stream_pass: randomBytes(12).toString('hex'),
                 read_user: `read${lease.id}`,
-                read_pass: Math.random().toString(20).substr(2, 6),
+                read_pass: randomBytes(12).toString('hex'),
             });
         } else if (secure && rotate) {
             await this.config.models.VideoLease.commit(lease.id, {
                 read_user: `read${lease.id}`,
-                read_pass: Math.random().toString(20).substr(2, 6),
+                read_pass: randomBytes(12).toString('hex'),
             });
         } else if (!secure && (lease.stream_user || lease.stream_pass || lease.read_user || lease.read_pass)) {
             await this.config.models.VideoLease.commit(lease.id, {
