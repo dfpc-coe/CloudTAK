@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: A video with MISB 0601 (KLV) metadata now shows the camera's ground footprint on the map while its window is open, and a new `Show on map` button draws the live picture inside it (WebRTC playback only) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2220
+
 ### v14.21.13 - 2026-12-25
 
 - :bug: With an external User Provider configured, a Passkey login and `POST /api/login/refresh` issued a session with the role stored at the last password or SSO login, so a removed System Administrator role was kept for as long as the session was refreshed or a Passkey was used. Both now read the current role from the User Provider - BTY-2026-12-25-Removed-Admin-Role-Survives-Passkey-And-Refresh
