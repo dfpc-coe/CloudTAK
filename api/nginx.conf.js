@@ -95,7 +95,12 @@ http {
     include /etc/nginx/mime.types;
     default_type application/octet-stream;
 
-    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+    map $request_uri $log_uri {
+        "~*^(?<log_path>[^?]*)\\?(.*&)?token=" "$log_path?[REDACTED]";
+        default $request_uri;
+    }
+
+    log_format main '$remote_addr - $remote_user [$time_local] "$request_method $log_uri $server_protocol" '
         '$status $body_bytes_sent "$http_referer" '
         '"$http_user_agent" "$http_x_forwarded_for"';
 

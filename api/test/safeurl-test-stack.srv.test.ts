@@ -125,6 +125,38 @@ test('TileJSON: internal TileJSON address is refused', async () => {
     assert.deepEqual(requests, []);
 });
 
+test('TileJSON: tile server hostname on another port never receives the user token', async () => {
+    const res = await flight.fetch('/api/basemap', {
+        method: 'POST',
+        auth: {
+            bearer: flight.token.user,
+        },
+        body: {
+            name: 'Tile Server Other Port',
+            url: 'https://tiles.example.com/{z}/{x}/{y}.png',
+            tilejson: `${internalOrigin}/tilejson`,
+            protocol: 'zxy',
+            type: 'raster',
+            format: 'png',
+        },
+    }, false);
+
+    assert.equal(res.status, 200);
+
+    const basemap = await flight.config!.models.Basemap.from(res.body.id);
+
+    const PMTILES_URL = flight.config!.PMTILES_URL;
+    flight.config!.PMTILES_URL = 'http://127.0.0.1:1';
+
+    try {
+        await assert.rejects(basemapTileJSON(flight.config!, basemap, { upstreamToken: flight.token.user }));
+    } finally {
+        flight.config!.PMTILES_URL = PMTILES_URL;
+    }
+
+    assert.deepEqual(requests, []);
+});
+
 test('stop internal service', async () => {
     await new Promise<void>((resolve) => internal.close(() => resolve()));
 });

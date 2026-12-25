@@ -8,6 +8,7 @@ import Schema from '@openaddresses/batch-schema';
 import '../../../common/error.js';
 import { StandardResponse } from '../../../common/types.js';
 import { identityOf, securityHandlers, SECURITY_SCHEMES } from '../../../common/auth.js';
+import { redactURL } from '../../../common/log.js';
 import type Config from '../../../common/config.js';
 
 export default async function buildApi(config: Config): Promise<express.Application> {
@@ -17,6 +18,7 @@ export default async function buildApi(config: Config): Promise<express.Applicat
     app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
     morgan.token('remote-user', req => identityOf(req));
+    morgan.token('url', (req: express.Request) => redactURL(req.originalUrl || req.url || ''));
 
     const schema = new Schema(express.Router(), {
         prefix: '/api',

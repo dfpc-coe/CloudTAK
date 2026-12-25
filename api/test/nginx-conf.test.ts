@@ -341,3 +341,13 @@ test('nginx.conf: SPA entrypoints and API proxy', async () => {
     assert.ok(stdout.includes('proxy_read_timeout 600s;'));
     assert.ok(stdout.includes(`proxy_set_header Connection "Upgrade";`));
 });
+
+test('nginx.conf: access log never records a token query parameter', async () => {
+    const { stdout } = await exec(process.execPath, [SCRIPT], {
+        env: { ...process.env, API_URL: 'https://map.example.com' },
+    });
+
+    assert.ok(stdout.includes('"~*^(?<log_path>[^?]*)\\?(.*&)?token=" "$log_path?[REDACTED]";'));
+    assert.ok(stdout.includes('"$request_method $log_uri $server_protocol"'));
+    assert.ok(!stdout.includes('"$request"'));
+});

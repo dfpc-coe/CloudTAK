@@ -24,7 +24,11 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.4 - 2026-12-24
+
 - :rocket: Index Board placements by Event - updating an Event looks up the Boards it sits on, which scanned the table
+- :bug: The API request log and the nginx access log recorded the full request URL, including the `token` query parameter used by the WebSocket, download links & tiles - anyone able to read the container log could reuse a login token until it expired. The value of `token` is no longer written to either log - Credit @takwerx-agent - BTY-2026-11-29-Request-Log-Login-Tokens
+
 ### v14.21.3 - 2026-12-24
 
 - :bug: Layer Filter, Style & Mapping queries were evaluated with no limit - an Agency Admin, or a Connection or Layer token for a Connection with an Outgoing Layer, could save a filter that never finishes or a slow regular expression and stop the service evaluating it for every user. Queries are now limited to 100ms, a bounded recursion depth & sequence length, and their regular expressions are matched in linear time. A filter that exceeds a limit is suspended and its features withheld until restart. Regular expressions using lookarounds or backreferences are no longer supported and are rejected on save - Credit @beartester34 - BTY-2026-12-24-Layer-Filter-Query-Hub-Freeze

@@ -19,7 +19,7 @@
         "@aws-sdk/client-s3": "^3.787.0",
         "@aws-sdk/lib-storage": "^3.787.0",
         "@aws-sdk/node-http-handler": "^3.370.0",
-        "@tak-ps/node-cot": "^14.66.2",
+        "@tak-ps/node-cot": "^14.67.0",
         "@tak-ps/node-safeurl": "^1.11.0",
         "@tak-ps/xml-js": "^3.0.0",
         "jsonwebtoken": "^9.0.2",
