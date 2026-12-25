@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: Draw icons embedded in a CoT `usericon` as `base64://` URL-safe PNGs, as sent by ATAK and TAKX, on live and Data Sync features - #2183
+
 ### v14.21.11 - 2026-12-24
 
 - :bug: The Tile Server read a hosted file directly from storage when a `hosted` Basemap pointing at it was used for a composite, hillshade or slope tile, without checking that the file could be opened by the requester - a logged in user who knew the owner & ID of another user's file could read its tiles. A file is now only read when the Basemap URL carries a token issued for that file - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-Hosted-Basemap-Ownership-Check
