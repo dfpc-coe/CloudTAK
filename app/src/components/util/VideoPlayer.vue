@@ -100,6 +100,7 @@ import { LiveVideoPlayerElement } from '@videojs/html/live-video';
 import Hls from 'hls.js';
 import WhepReader from './video/WhepReader.ts';
 import {
+    isHlsSource,
     playbackOrder,
     protocolName,
     splitCredentials,
@@ -841,14 +842,14 @@ async function requestUrlStream(url: string): Promise<void> {
         message?: string;
         metadata?: VideoPlayerMetadata & {
             protocols: VideoLeaseMetadata["protocols"];
-            proxy?: string | null;
+            source_hls: boolean;
         };
     };
 
     if (active.metadata) {
         videoProtocols.value = active.metadata.protocols;
         // The lease source decides the default - the requested URL is only how it is served
-        protocolQueue.value = playbackOrder(active.metadata.protocols, active.metadata.proxy, WhepReader.isSupported());
+        protocolQueue.value = playbackOrder(active.metadata.protocols, active.metadata.source_hls, WhepReader.isSupported());
         emit('metadata', active.metadata);
         loading.value = false;
     } else if (active.leasable) {
@@ -873,7 +874,7 @@ async function requestUrlStream(url: string): Promise<void> {
 
         videoLease.value = lease;
         videoProtocols.value = protocols;
-        protocolQueue.value = playbackOrder(protocols, lease.proxy, WhepReader.isSupported());
+        protocolQueue.value = playbackOrder(protocols, isHlsSource(lease.proxy), WhepReader.isSupported());
 
         loading.value = false;
     } else {
@@ -924,7 +925,7 @@ async function requestLeaseStream(leaseId: number): Promise<void> {
     const metadata = await fetchLeaseMetadata(lease.path);
 
     videoProtocols.value = metadata.protocols;
-    protocolQueue.value = playbackOrder(metadata.protocols, lease.proxy, WhepReader.isSupported());
+    protocolQueue.value = playbackOrder(metadata.protocols, isHlsSource(lease.proxy), WhepReader.isSupported());
 
     emit('metadata', {
         name: lease.name,

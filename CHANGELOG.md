@@ -24,6 +24,11 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.6 - 2026-12-24
+
+- :bug: `GET /api/video/active` returned the `proxy` source of a Video Lease to any logged in user holding its read URL - for a camera source this is the camera address, including any username & password in it, and the user did not have to own the Lease or be a member of its channel. The source is no longer returned, `metadata.proxy` is replaced by `metadata.source_hls`, which the player uses to pick its default protocol - Credit @beartester34 - BTY-2026-12-22-View-Only-Video-Link-Camera-Credentials
+- :bug: Remove Board placements of Events that are not shared with the channel of the Board
+
 ### v14.21.5 - 2026-12-24
 
 - :bug: The PMTiles task log recorded the full request URL, including the `token` query parameter of tile requests. The value of `token` is no longer written to the log - Credit @takwerx-agent - BTY-2026-11-29-Request-Log-Login-Tokens
