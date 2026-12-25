@@ -12,6 +12,7 @@ import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
 import TAKServerControl from '../../../common/control/takserver.js';
 import { userChannelList, connectionChannelList, ensureWriteChannelNames, readableNames, writableNames } from '../../../common/control/tak-channels.js';
 import type { Channel } from '../../../common/control/tak-channels.js';
+import { segment } from '@tak-ps/node-tak/lib/utils/segment';
 
 export enum ProtocolPopulation {
     TEMPLATE,
@@ -840,7 +841,7 @@ export default class VideoServiceControl {
         try {
             await this.path(lease.path);
 
-            const url = new URL(`/path/${lease.path}`, video.url);
+            const url = new URL(`/path/${segment(lease.path)}`, video.url);
             url.port = '9997';
 
             const headers = this.headers(video.token);
@@ -895,7 +896,7 @@ export default class VideoServiceControl {
 
         const headers = this.headers(video.token);
 
-        const url = new URL(`/path/${pathid}`, video.url);
+        const url = new URL(`/path/${segment(pathid)}`, video.url);
         url.port = '9997';
 
         const res = await fetch(url, {
@@ -917,7 +918,7 @@ export default class VideoServiceControl {
 
         const headers = this.headers(video.token);
 
-        const url = new URL(`/v3/recordings/get/${path}`, video.url);
+        const url = new URL(`/v3/recordings/get/${segment(path)}`, video.url);
         url.port = '9997';
 
         const res = await fetch(url, {
@@ -965,7 +966,7 @@ export default class VideoServiceControl {
 
         await this.config.models.VideoLease.delete(leaseid);
 
-        const url = new URL(`/path/${lease.path}`, video.url);
+        const url = new URL(`/path/${segment(lease.path)}`, video.url);
         url.port = '9997';
 
         await fetch(url, {

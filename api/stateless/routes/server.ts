@@ -112,11 +112,21 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await config.serverSync();
 
-            if (config.server.auth.key && config.server.auth.cert) {
+            if (!config.server) throw new Err(400, null, 'Cannot patch a server that hasn\'t been created');
+
+            const configured = Boolean(config.server.auth.key || config.server.auth.cert);
+
+            if (configured) {
                 await Auth.as_user(config, req, { admin: true });
+            } else if (!req.body.username || !req.body.password) {
+                throw new Err(400, null, 'Initial configuration must include valid TAK Username & Password to set System Administrator');
+            } else if (!req.body.auth) {
+                throw new Err(400, null, 'Initial configuration must include the Admin Certificate & Key');
             }
 
-            if (!config.server) throw new Err(400, null, 'Cannot patch a server that hasn\'t been created');
+            if (req.body.auth && (!req.body.auth.cert || !req.body.auth.key)) {
+                throw new Err(400, null, 'Admin Certificate & Key must both be provided');
+            }
 
             if (req.body.auth) {
                 const api = await TAKAPI.init(
@@ -131,14 +141,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             // An unconfigured server will set the first successful username/pass as a CloudTAK System Admin
-            if (!config.server.auth.key && !config.server.auth.cert && req.body.username && req.body.password) {
+            if (!configured && req.body.username && req.body.password) {
                 const auth = new APIAuthPassword(req.body.username, req.body.password);
                 const api = await TAKAPI.init(new URL(req.body.webtak), auth);
 
                 const certs = await api.Credentials.generate();
 
                 await config.serverReload();
-                if (config.server.auth.key && config.server.auth.cert) {
+                if (config.server.auth.key || config.server.auth.cert) {
                     throw new Err(401, null, 'Server has already been configured');
                 }
 
@@ -147,8 +157,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     username: req.body.username,
                     system_admin: true,
                 });
-            } else if (!config.server.auth.key && !config.server.auth.cert && (!req.body.username || !req.body.password)) {
-                throw new Err(400, null, 'Initial configuration must include valid TAK Username & Password to set System Administrator');
             }
 
             // Otherwise just toggle the admin connection (connection 0) like a regular connection enable/disable.

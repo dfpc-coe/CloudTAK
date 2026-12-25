@@ -6,6 +6,7 @@ import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest
 import type { WebSocket_Event } from '../../../common/enums.js';
 import type { Channel } from '../../../common/control/tak-channels.js';
 import type Config from '../../../common/config.js';
+import { segment } from '@tak-ps/node-tak/lib/utils/segment';
 
 const DEFAULT_TIMEOUT_MS = 10 * 1000;
 
@@ -182,7 +183,7 @@ export default class RemoteHub implements HubClient {
     }
 
     async coreEntitySubmit(entity: string): Promise<void> {
-        await this.#call(`/core/entity/${encodeURIComponent(entity)}`, {});
+        await this.#call(`/core/entity/${segment(entity)}`, {});
     }
 
     async groupSync(): Promise<void> {

@@ -346,6 +346,10 @@ test('PATCH: api/server - Configured while initial setup is in flight - No Auth'
                 webtak: `http://localhost:${port}`,
                 username: 'held@example.com',
                 password: 'held',
+                auth: {
+                    cert: String(fs.readFileSync(flight.tak.keys.cert)),
+                    key: String(fs.readFileSync(flight.tak.keys.key)),
+                },
             },
         }, false);
 
@@ -368,6 +372,85 @@ test('PATCH: api/server - Configured while initial setup is in flight - No Auth'
         assert.ifError(err);
     } finally {
         slow.close();
+    }
+});
+
+test('PATCH: api/server - Unconfigured - Username/Password without Admin Certificate', async () => {
+    try {
+        flight.config!.server = await flight.config!.models.Server.commit(1, {
+            auth: {},
+        });
+
+        const res = await flight.fetch('/api/server', {
+            method: 'PATCH',
+            body: {
+                name: 'Hijacked Server',
+                url: `ssl://localhost:${flight.tak.ports.streaming}`,
+                api: `https://localhost:${flight.tak.ports.marti}`,
+                webtak: `http://localhost:${flight.tak.ports.webtak}`,
+                username: 'nocert@example.com',
+                password: 'nocert',
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'Initial configuration must include the Admin Certificate & Key');
+        assert.notEqual((await flight.config!.models.Server.from(1)).name, 'Hijacked Server');
+        assert.equal(await flight.config!.models.Profile.optional('nocert@example.com'), undefined);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/server - Unconfigured - Half of Admin Certificate', async () => {
+    try {
+        const res = await flight.fetch('/api/server', {
+            method: 'PATCH',
+            body: {
+                name: 'Hijacked Server',
+                url: `ssl://localhost:${flight.tak.ports.streaming}`,
+                api: `https://localhost:${flight.tak.ports.marti}`,
+                webtak: `http://localhost:${flight.tak.ports.webtak}`,
+                username: 'halfcert@example.com',
+                password: 'halfcert',
+                auth: {
+                    cert: String(fs.readFileSync(flight.tak.keys.cert)),
+                    key: '',
+                },
+            },
+        }, false);
+
+        assert.equal(res.status, 400);
+        assert.equal(res.body.message, 'Admin Certificate & Key must both be provided');
+        assert.equal(await flight.config!.models.Profile.optional('halfcert@example.com'), undefined);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('PATCH: api/server - Half Configured - No Auth', async () => {
+    try {
+        flight.config!.server = await flight.config!.models.Server.commit(1, {
+            auth: {
+                cert: String(fs.readFileSync(flight.tak.keys.cert)),
+                key: '',
+            },
+        });
+
+        const res = await flight.fetch('/api/server', {
+            method: 'PATCH',
+            body: {
+                name: 'Hijacked Server',
+                url: 'ssl://attacker.example.com:8089',
+                api: 'https://attacker.example.com:8443',
+                webtak: 'https://attacker.example.com',
+            },
+        }, false);
+
+        assert.equal(res.status, 401);
+        assert.notEqual((await flight.config!.models.Server.from(1)).name, 'Hijacked Server');
+    } catch (err) {
+        assert.ifError(err);
     }
 });
 

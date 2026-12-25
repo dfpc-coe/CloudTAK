@@ -14,6 +14,7 @@ import {
 import { esriIconset } from './esri/iconset.js';
 import { stringify } from '../../common/stringify.js';
 import * as Default from './constants.js';
+import { segment } from '@tak-ps/node-tak/lib/utils/segment';
 
 type EsriErrorResponse = { message: string; details?: unknown };
 
@@ -395,7 +396,7 @@ class EsriProxyPortal {
 
         // TODO: Check if meta allows Service Creation
 
-        const url = new URL(this.esri.base + `/content/users/${meta.username}/createService`);
+        const url = new URL(this.esri.base + `/content/users/${segment(meta.username)}/createService`);
         url.searchParams.append('f', 'json');
 
         const headerObj = this.esri.standardHeaderObject();

@@ -160,6 +160,9 @@ export async function refreshSession(
         throw new Err(401, null, 'Session has expired');
     }
 
+    const provided = await providerProfile(config, session.username);
+    if (Object.keys(provided).length) await config.models.Profile.commit(session.username, provided);
+
     const profile = await new ProfileControl(config).fromUnchecked(session.username);
     if (profile.disabled) throw new Err(401, null, 'User is disabled');
 
@@ -184,6 +187,32 @@ export async function refreshSession(
 }
 
 /**
+ * The Profile fields owned by the external User Provider, empty when none is
+ * configured or it cannot be reached
+ */
+async function providerProfile(
+    config: ConfigStateless,
+    username: string,
+): Promise<Partial<InferSelectModel<typeof Profile>>> {
+    const cotak = config.user?.get('cotak');
+    if (!cotak || !cotak.configured) return {};
+
+    try {
+        // `phone` is stored as a profile setting rather than a Profile column
+        const { phone, ...profile } = await cotak.login(username);
+
+        if (phone !== undefined) {
+            await config.models.ProfileConfig.commit(username, { 'tak::phone': String(phone ?? '') });
+        }
+
+        return profile;
+    } catch (err) {
+        console.error(err);
+        return {};
+    }
+}
+
+/**
  * Stamp a login on the Profile, refreshing it from the external User
  * Provider when one is configured
  */
@@ -191,26 +220,8 @@ export async function recordLogin(
     config: ConfigStateless,
     username: string,
 ): Promise<InferSelectModel<typeof Profile>> {
-    let provided = {};
-
-    const cotak = config.user?.get('cotak');
-    if (cotak && cotak.configured) {
-        try {
-            // `phone` is stored as a profile setting rather than a Profile column
-            const { phone, ...profile } = await cotak.login(username);
-
-            if (phone !== undefined) {
-                await config.models.ProfileConfig.commit(username, { 'tak::phone': String(phone ?? '') });
-            }
-
-            provided = profile;
-        } catch (err) {
-            console.error(err);
-        }
-    }
-
     return await config.models.Profile.commit(username, {
-        ...provided,
+        ...await providerProfile(config, username),
         last_login: new Date().toISOString(),
     });
 }

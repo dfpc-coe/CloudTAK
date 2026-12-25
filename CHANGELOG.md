@@ -24,6 +24,16 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.13 - 2026-12-25
+
+- :bug: With an external User Provider configured, a Passkey login and `POST /api/login/refresh` issued a session with the role stored at the last password or SSO login, so a removed System Administrator role was kept for as long as the session was refreshed or a Passkey was used. Both now read the current role from the User Provider - BTY-2026-12-25-Removed-Admin-Role-Survives-Passkey-And-Refresh
+- :bug: A Plugin loaded on a device kept running after the device was wiped for a different user, until the app was next restarted. Wiping the device now unloads every loaded Plugin, and the app reloads after `Not Me` or once a different user signs in - Credit Jodi Patricia - BTY-2026-12-25-Plugin-Keeps-Running-After-User-Switch
+- :arrow_up: Update `@tak-ps/node-tak` to v12.48.1, which encodes every identifier placed in the path of a TAK Server request as a single segment and refuses `.`, `..` & empty values - BTY-2026-12-25-Unencoded-Values-In-Request-Paths
+- :bug: `PUT /api/ldap/user/:email` placed the `email` parameter into the path of its request to the external User Provider without encoding it, so a logged in user could use `..\` or `../` to have the API request a different path of the Provider with its own credentials, and read the reply out of the error returned. Every value placed in the path of a request to the User Provider, the Media Server, the Hub or an ArcGIS Portal, and of the Import task's requests to the API, is now encoded as a single segment, and `.`, `..` & empty values are refused - Credit Mas Bolo - BTY-2026-12-25-Unencoded-Values-In-Request-Paths
+- :rocket: `GET /api/marti/missions/:guid/log?format=csv` wrote Mission Log content to the CSV as written, so an entry starting with `=`, `+`, `-` or `@` was read as a formula by a spreadsheet. Such cells are now prefixed with `'` so they are shown as text - Credit Jodi Patricia - BTY-2026-12-25-Mission-Log-CSV-Formula-Cells
+- :bug: `PATCH /api/server` on a server that has not been set up created the System Administrator when the request left out the Admin Certificate, and left the server open to another first setup. A server holding only half of the Admin Certificate & Key accepted changes without a login. First setup now requires the Admin Certificate & Key, half of a pair is refused, and a half configured server requires a System Administrator - Credit Jodi Patricia - BTY-2026-12-25-First-Setup-Repeatable-Without-Admin-Certificate
+- :bug: A CoT whose UID contains a space or a non-ASCII character was never delivered to Outgoing Layers, as SQS does not accept such a Message Group and the rejection was not read. Such groups are now replaced by a digest, and every message SQS rejects is logged - Credit Jodi Patricia - BTY-2026-12-25-Outgoing-Layer-Messages-Dropped-For-Some-UIDs
+
 ### v14.21.12 - 2026-12-25
 
 - :bug: `GET /api/connection/:connectionid/data` & `GET /api/data` returned the `mission_token` of each Data Sync, the token CloudTAK holds for its TAK Server Mission, which the single Data Sync routes already left out. It is no longer returned - Credit @ferinode - BTY-2026-12-25-Data-Sync-List-Returns-Mission-Token

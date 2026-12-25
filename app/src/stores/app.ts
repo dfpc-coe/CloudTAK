@@ -6,6 +6,7 @@ import KV from '../base/kv.ts';
 import { db, liveQuery } from '../database.ts';
 import { withTimeout } from '../utils/async.ts';
 import { clearPluginFiles } from '../utils/plugin-store.ts';
+import { unloadPlugins } from '../plugin-loader.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
@@ -86,6 +87,7 @@ export const useAppStore = defineStore('cloudtak-app', {
         resolvedTheme: ResolvedThemeMode;
         loading: boolean;
         loadingStage: string;
+        reloadRequired: boolean;
         certificate: { required: boolean; expired: boolean; dismissed: boolean };
     } => ({
         tokenExpiry: null,
@@ -98,6 +100,7 @@ export const useAppStore = defineStore('cloudtak-app', {
         resolvedTheme: 'dark',
         loading: true,
         loadingStage: '',
+        reloadRequired: false,
         certificate: { required: false, expired: false, dismissed: false },
     }),
     getters: {
@@ -226,6 +229,12 @@ export const useAppStore = defineStore('cloudtak-app', {
                 sessionStorage.clear();
             } catch (err) {
                 console.warn('Browser storage cleanup did not complete', err);
+            }
+
+            try {
+                if (await unloadPlugins()) this.reloadRequired = true;
+            } catch (err) {
+                console.warn('Plugin unload did not complete', err);
             }
 
             await clearPluginFiles().catch((err) => {
