@@ -20,6 +20,8 @@ import BasemapControl from '../lib/control/basemap.js';
 import IconsetControl from '../../common/control/iconset.js';
 import * as Default from '../lib/constants.js';
 
+const BASEMAP_XML_MAX_BYTES = 1024 * 1024;
+
 export default async function router(schema: Schema, config: ConfigStateless) {
     const basemapControl = new BasemapControl(config);
     const iconsetControl = new IconsetControl(config);
@@ -53,7 +55,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contentType = req.headers['content-type'];
 
             if (contentType && contentType.startsWith('multipart/form-data')) {
-                const files = await readMultipart(req, { files: 1 }, file => stream2buffer(file.body));
+                const files = await readMultipart(req, { files: 1, fileSize: BASEMAP_XML_MAX_BYTES }, file => stream2buffer(file.body));
 
                 if (!files.length) throw new Err(400, null, 'No XML file received');
 

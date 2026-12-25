@@ -160,19 +160,7 @@ export async function readUpload(req: IncomingMessage): Promise<PluginBundle> {
             throw new Err(400, null, 'Only .tar.gz bundles can be uploaded');
         }
 
-        let limited = false;
-        file.body.on('limit', () => {
-            limited = true;
-        });
-
-        try {
-            const bundle = await readBundle(file.body);
-            if (limited) throw new Err(400, null, `Bundle exceeds ${BUNDLE_MAX_BYTES} bytes`);
-            return bundle;
-        } catch (err) {
-            if (limited) throw new Err(400, null, `Bundle exceeds ${BUNDLE_MAX_BYTES} bytes`);
-            throw err;
-        }
+        return await readBundle(file.body);
     });
 
     if (!bundles.length) throw new Err(400, null, 'No Bundle Provided');

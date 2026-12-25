@@ -24,6 +24,12 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.21.8 - 2026-12-24
+
+- :bug: Data Package uploads, and the attachments added when a Data Package or Mission Package is built, were read into memory in full - a logged in user could exhaust the memory of the API with a large file. They are now streamed to disk or directly from storage - Credit @ferinode - BTY-2026-12-23-Upload-Size-Limits
+- :bug: The TAK XML upload of `PUT /api/basemap` had no size limit - it is now limited to 1MB
+- :rocket: A multipart upload larger than its size limit now returns a `413` instead of a truncated file - Plugin Bundle uploads over the limit return `413` where they returned `400`
+
 ### v14.21.7 - 2026-12-24
 
 - :bug: The passwords of a secure Video Lease were 6 characters from `Math.random()` - short enough to guess against the unauthenticated `POST /api/video/auth` for anyone knowing the path & ID of the Lease. They are now 24 characters from a cryptographic source. The credentials of existing Leases are unchanged until rotated - Credit leviabdul03 - BTY-2026-12-23-Secure-Lease-Weak-Credentials

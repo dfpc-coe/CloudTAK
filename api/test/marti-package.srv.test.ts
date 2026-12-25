@@ -509,7 +509,7 @@ test('PUT api/marti/package - mission destination attaches files by hash before 
             LastModified: new Date(),
             ETag: '"abc"',
         }]);
-        Sinon.stub(S3, 'get').resolves(Readable.from([Buffer.from('jpg-bytes')]));
+        Sinon.stub(S3, 'get').callsFake(async () => Readable.from([Buffer.from('jpg-bytes')]));
 
         flight.tak.mockMarti.unshift(async (request: IncomingMessage, response: ServerResponse) => {
             if (!request.method || !request.url) return false;
