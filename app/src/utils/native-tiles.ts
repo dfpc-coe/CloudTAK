@@ -10,7 +10,7 @@ import { CapacitorDownloader } from '@capgo/capacitor-downloader';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { stdurl, getRuntimeToken } from '../std.ts';
 import type { ProfileFile } from '../types.ts';
-import { offlineTilesFileName, pmtilesSize } from './offline-tiles.ts';
+import { offlineTilesFileName, isOfflineTilesFileName, pmtilesSize } from './offline-tiles.ts';
 
 // Capacitor's Android file server addresses byte ranges with a signed 32 bit int
 const ANDROID_MAX_BYTES = 2 ** 31 - 1;
@@ -45,9 +45,13 @@ export function supportsNativeTiles(size?: number): boolean {
 
 // Documents on iOS and the app's external files on Android, both of which
 // the user can browse from the device
+function directory(): Directory {
+    return isIOS() ? Directory.Documents : Directory.External;
+}
+
 function location(assetId: string): { directory: Directory; path: string } {
     return {
-        directory: isIOS() ? Directory.Documents : Directory.External,
+        directory: directory(),
         path: `${NATIVE_TILES_DIR}/${offlineTilesFileName(assetId)}`
     };
 }
@@ -86,6 +90,28 @@ export async function removeNativeTiles(assetId: string): Promise<void> {
 
     await CapacitorDownloader.stop({ id: assetId }).catch(() => undefined);
     await Filesystem.deleteFile({ directory, path }).catch(() => undefined);
+}
+
+/**
+ * Stop the given transfers and delete every archive, including any left
+ * without a profile_file row
+ */
+export async function clearNativeTiles(assetIds: Iterable<string>): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+
+    for (const id of assetIds) {
+        await CapacitorDownloader.stop({ id }).catch(() => undefined);
+    }
+
+    const { files } = await Filesystem.readdir({ directory: directory(), path: NATIVE_TILES_DIR })
+        .catch(() => ({ files: [] }));
+
+    for (const file of files) {
+        if (!isOfflineTilesFileName(file.name)) continue;
+
+        await Filesystem.deleteFile({ directory: directory(), path: `${NATIVE_TILES_DIR}/${file.name}` })
+            .catch(() => undefined);
+    }
 }
 
 /**

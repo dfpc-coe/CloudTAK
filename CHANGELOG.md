@@ -24,6 +24,9 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.22.0 - 2026-12-26
+
+- :bug: Logging out, `Not Me`, a different user signing in or switching servers cleared the device but left downloaded offline map archives behind, which on iOS & Android sit in a folder the device owner can browse. The device wipe now cancels any offline download in progress and deletes every offline archive, including ones left by an earlier logout - Credit Fisher - BTY-2026-12-25-Logout-Leaves-Offline-Map-Files-On-Device
 - :bug: A `<style>` block in remarks was kept by the Markdown filter and applied to the whole page, and attachment images were requested with the session token in their address, so a style rule could read the token of anyone who opened an Event and send it out through `GET /api/proxy/image`. Attachment, Mission file, link thumbnail and feature description images are now requested with the token in a header, and the Markdown filter change ships with the next `@tak-ps/vue-tabler` release - Credit @JuanAlfonsus - BTY-2026-12-26-Style-In-Remarks-Leaks-Viewer-Session
 - :bug: The Content Security Policy sets `form-action 'self'` and `base-uri 'self'` so HTML in remarks cannot submit a form to another site. Additional sources can be added with `NGINX_CSP_FORM_ACTION` and `NGINX_CSP_BASE_URI`
 - :bug: `POST /api/core/form/:form/response` and `PATCH /api/core/form/:form/response/:response` only required being able to see an Event to add a Response to it, so a read-only Channel member, or anyone on an Event whose creator had disabled editing, could add one. Adding a Response to an Event now requires being able to edit the Event. A user who can edit an Event can also complete a Form they cannot otherwise see when it is tied to that Event - it already has a Response to the Form, or the Form is attached to a Column of one of the Event's Boards - Credit arilineline@gmail.com & @jodzskuy - BTY-2026-12-25-Form-Response-Added-To-Locked-Event

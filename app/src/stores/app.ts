@@ -7,6 +7,7 @@ import { db, liveQuery } from '../database.ts';
 import { withTimeout } from '../utils/async.ts';
 import { clearPluginFiles } from '../utils/plugin-store.ts';
 import { unloadPlugins } from '../plugin-loader.ts';
+import { clearOfflineTiles } from './modules/offline-tiles.ts';
 import Config from '../base/config.ts';
 import ServerManager from '../base/server.ts';
 import router from '../router.ts';
@@ -239,6 +240,10 @@ export const useAppStore = defineStore('cloudtak-app', {
 
             await clearPluginFiles().catch((err) => {
                 console.warn('Plugin cleanup did not complete', err);
+            });
+
+            await clearOfflineTiles().catch((err) => {
+                console.warn('Offline map cleanup did not complete', err);
             });
 
             await db.delete();
