@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.22.1 - 2026-12-26
+
 - :bug: Import Worker: the conversion tools of every import ran as the same unprivileged user in working directories that user could write to, so a tool taken over by an uploaded file could read or replace the files of another user's import, or leave a link for the worker to read a file of its own through. Each concurrent import now runs its tools as its own user in a working directory no other import can enter and in which the tools cannot replace the worker's files, and the worker only reads tool output from regular files, never through a symbolic link
 - :bug: Import Worker: a KMZ was extracted into the working directory its tools can write to. It is now extracted into a directory only the worker can write to
 - :rocket: Import Worker: KML icons are resized in an unprivileged process instead of in the worker
