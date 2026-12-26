@@ -113,6 +113,15 @@ http {
 
     access_log  /var/log/nginx/access.log  main;
 
+    # The API returns uncompressed JSON (a long overlay list is over 100 KB, about 12% of that gzipped) and mobile
+    # clients are often on slow links. Tiles, images, archives and WebSocket traffic are left out
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_types application/json application/geo+json application/javascript application/xml image/svg+xml text/css text/plain text/xml;
+
     server {
         listen 5000;
         listen [::]:5000;
