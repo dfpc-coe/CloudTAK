@@ -24,9 +24,13 @@ t CHANGELOG
 
 ### Pending Release
 
-- :rocket: Import Worker: each concurrent import runs its conversion tools as its own unprivileged user, counted up from `CHILD_RUN_AS`, in a working directory no other import can enter and in which the tools cannot replace the worker's files. Tool output is only read from regular files, never through a symbolic link, KMZ archives are extracted into a directory the tools cannot write to, and KML icons are resized in an unprivileged process instead of in the worker
+- :bug: Import Worker: the conversion tools of every import ran as the same unprivileged user in working directories that user could write to, so a tool taken over by an uploaded file could read or replace the files of another user's import, or leave a link for the worker to read a file of its own through. Each concurrent import now runs its tools as its own user in a working directory no other import can enter and in which the tools cannot replace the worker's files, and the worker only reads tool output from regular files, never through a symbolic link
+- :bug: Import Worker: a KMZ was extracted into the working directory its tools can write to. It is now extracted into a directory only the worker can write to
+- :rocket: Import Worker: KML icons are resized in an unprivileged process instead of in the worker
 - :rocket: Import Worker: a conversion tool is stopped after two hours, and any process a tool leaves behind is stopped when its import ends
 - :bug: Import Worker: an import whose worker thread crashed stayed `Running` and held its slot in the pool until the service restarted. It is now marked `Fail` and the slot is released
+- :rocket: Import Worker: `CHILD_RUN_AS` is now the name or uid of the first of a range of users, one per concurrent import, and no longer accepts `user:group`. The `gdal` user in the Docker image moved to uid `20000` to keep the range clear of other users - an install that sets `CHILD_RUN_AS` itself needs a free range as large as the worker count
+- :white_check_mark: Import Worker: the test suite also runs in the Docker image with the conversion tools dropped to `CHILD_RUN_AS` - `npm run test:sandbox`
 
 ### v14.22.0 - 2026-12-26
 
