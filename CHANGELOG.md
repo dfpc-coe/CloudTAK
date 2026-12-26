@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: A WebRTC stream in the video player showed a play button over the playing video and no controls (pause, mute, fullscreen) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2218
+
 ### v14.21.13 - 2026-12-25
 
 - :bug: With an external User Provider configured, a Passkey login and `POST /api/login/refresh` issued a session with the role stored at the last password or SSO login, so a removed System Administrator role was kept for as long as the session was refreshed or a Passkey was used. Both now read the current role from the User Provider - BTY-2026-12-25-Removed-Admin-Role-Survives-Passkey-And-Refresh
