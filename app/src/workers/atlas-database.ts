@@ -17,6 +17,7 @@ import FeatureOutbox, { OutboxState, isPendingFeature } from '../base/feature-ou
 import ContactManager from '../base/contact.ts';
 import { camera, type Correction } from '../components/util/video/camera.ts';
 import { SEARCH_REACH, type SightedPoint } from '../components/util/video/marker-layout.ts';
+import { markerLook } from '../components/util/video/marker-look.ts';
 import type { LngLat, Telemetry } from '../components/util/video/klv.ts';
 import TAKNotification, { NotificationType } from '../base/notification.ts';
 import { WorkerMessageType } from '../utils/events.ts';
@@ -601,7 +602,7 @@ export default class AtlasDatabase {
             const point: LngLat = [geometry.coordinates[0], geometry.coordinates[1]];
             const at = project(point);
             if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > SEARCH_REACH) return;
-            seen.set(id, { id, callsign: properties.callsign || '', path, mission, point });
+            seen.set(id, { id, callsign: properties.callsign || '', path, mission, point, ...markerLook(properties) });
         };
 
         for (const cot of this.cots.values()) {

@@ -43,7 +43,27 @@ describe('AtlasDatabase: points around what a video sees', () => {
         const seen = await database.inView(TELEMETRY, 16 / 9, []);
 
         expect(seen.map((p) => p.id)).toEqual(['centre']);
-        expect(seen[0]).toEqual({ id: 'centre', callsign: 'centre', path: '/', mission: undefined, point: [174, -41] });
+        expect(seen[0]).toEqual({
+            id: 'centre', callsign: 'centre', path: '/', mission: undefined, point: [174, -41],
+            icon: undefined, color: '#00FF00'
+        });
+    });
+
+    it('says how the map draws each point', async () => {
+        const database = setup(
+            feature('unit', [174, -41], { type: 'a-f-G-U-C' }),
+            feature('member', [174.0001, -41], { type: 'a-f-G-U-C', group: { name: 'Cyan' } }),
+            feature('spot', [174.0002, -41], { type: 'u-d-p', 'marker-color': '#FF0000' }),
+        );
+
+        const seen = await database.inView(TELEMETRY, 16 / 9, []);
+        const look = Object.fromEntries(seen.map((p) => [p.id, { icon: p.icon, color: p.color }]));
+
+        expect(look).toEqual({
+            unit: { icon: 'a-f-G-U-C', color: '#00FF00' },
+            member: { icon: undefined, color: '#00FFFF' },
+            spot: { icon: undefined, color: '#FF0000' },
+        });
     });
 
     it('looks where the alignment says the camera looks', async () => {
