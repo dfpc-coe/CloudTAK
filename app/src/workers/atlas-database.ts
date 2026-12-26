@@ -15,6 +15,9 @@ import { coordEach } from '@turf/meta'
 import COT, { OriginMode } from '../base/cot.ts';
 import FeatureOutbox, { OutboxState, isPendingFeature } from '../base/feature-outbox.ts';
 import ContactManager from '../base/contact.ts';
+import { camera } from '../components/util/video/camera.ts';
+import { EDGE_REACH, type ViewedPoint } from '../components/util/video/marker-layout.ts';
+import type { Telemetry } from '../components/util/video/klv.ts';
 import TAKNotification, { NotificationType } from '../base/notification.ts';
 import { WorkerMessageType } from '../utils/events.ts';
 import { entityLink, entityLabel } from '../utils/core-entity.ts';
@@ -566,6 +569,57 @@ export default class AtlasDatabase {
         } else {
             return cots;
         }
+    }
+
+    /** Data Sync markers, kept a moment as a video asks for them twice a second */
+    private viewable = new Map<string, { at: number; features: Feature[] }>();
+
+    /**
+     * The points a video's camera sees, or nearly sees: those on the map and
+     * those of the given Data Syncs. Aircraft the map draws at their height are
+     * left out, as they are not on the ground the camera model assumes
+     */
+    async inView(
+        telemetry: Telemetry,
+        aspect: number | undefined,
+        missions: string[]
+    ): Promise<ViewedPoint[]> {
+        const project = camera(telemetry, aspect);
+        if (!project) return [];
+
+        const seen = new Map<string, ViewedPoint>();
+        const consider = (
+            id: string,
+            path: string,
+            feature: { geometry: Feature['geometry']; properties: Feature['properties'] },
+            mission?: string
+        ) => {
+            const { geometry, properties } = feature;
+            if (geometry.type !== 'Point' || seen.has(id)) return;
+            if (COT.renderedElevation(feature) !== undefined) return;
+            const at = project([geometry.coordinates[0], geometry.coordinates[1]]);
+            if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > EDGE_REACH) return;
+            seen.set(id, { id, callsign: properties.callsign || '', path, mission, ...at });
+        };
+
+        for (const cot of this.cots.values()) {
+            if (cot.is_self || this.pendingDelete.has(cot.id)) continue;
+            consider(cot.id, cot.path || '/', cot);
+        }
+
+        for (const guid of missions) {
+            let cached = this.viewable.get(guid);
+            if (!cached || Date.now() - cached.at > 5000) {
+                const sub = await Subscription.from(guid, { subscribed: true });
+                cached = { at: Date.now(), features: sub ? await sub.feature.list() : [] };
+                this.viewable.set(guid, cached);
+            }
+            for (const feat of cached.features) {
+                consider(feat.id, feat.path || '/', feat, guid);
+            }
+        }
+
+        return Array.from(seen.values());
     }
 
     /**

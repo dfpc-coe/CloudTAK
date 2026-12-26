@@ -103,6 +103,17 @@
             </span>
 
             <TablerIconButton
+                v-if='markers.available.value || markers.shown.value'
+                :title='markers.shown.value ? "Hide markers" : "Show markers"'
+                :class='{ "video-markers-on": markers.shown.value }'
+                @click='markers.setShown(!markers.shown.value)'
+            >
+                <IconMapPins
+                    :size='24'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <TablerIconButton
                 v-if='canShowOnMap'
                 title='Show on map'
                 @click='floatStore.videoOnMap = uid'
@@ -148,7 +159,15 @@
                 @metadata='metadata = $event'
                 @telemetry='onTelemetry'
                 @protocol='onProtocol'
-            />
+            >
+                <template #overlay>
+                    <VideoMarkers
+                        v-if='markers.shown.value && !onMap'
+                        :video='player?.videoElement()'
+                        :points='markers.points.value'
+                    />
+                </template>
+            </VideoPlayer>
         </div>
     </FloatingPane>
 </template>
@@ -165,7 +184,11 @@ import StatusDot from './../../util/StatusDot.vue';
 import VideoLeaseSourceType from './VideoLeaseSourceType.vue';
 import FloatingPane from './FloatingPane.vue';
 import VideoPlayer from '../../util/VideoPlayer.vue';
+import VideoMarkers from '../../util/video/VideoMarkers.vue';
+import { useVideoMarkers } from '../../util/video/use-video-markers.ts';
 import { useVideoOnMap } from '../../../utils/video-on-map.ts';
+import type { Telemetry } from '../../util/video/klv.ts';
+import type { PlaybackProtocol } from '../../util/video/protocol.ts';
 import type { VideoPlayerMetadata } from '../../util/VideoPlayer.vue';
 import { notifyVideoWall } from '../../../lib/video-wall.ts';
 import { isNativePlatform } from '../../../utils/capacitor.ts';
@@ -173,6 +196,7 @@ import { useFloatStore } from '../../../stores/float.ts';
 import type { Pane, PaneVideoConfig } from '../../../stores/float.ts';
 import {
     IconCast,
+    IconMapPins,
     IconMapShare,
     IconPictureInPicture,
     IconUsersGroup,
@@ -215,11 +239,24 @@ const title = computed(() => {
 });
 
 const player = useTemplateRef<InstanceType<typeof VideoPlayer>>('player');
-const { onMap, canShowOnMap, opacity, follow, onTelemetry, onProtocol } = useVideoOnMap({
+const markers = useVideoMarkers(() => player.value?.videoElement());
+const videoMap = useVideoOnMap({
     uid: props.uid,
     element: () => player.value?.videoElement(),
     sourceType: () => metadata.value?.source_type
 });
+const { onMap, canShowOnMap, opacity, follow } = videoMap;
+
+function onTelemetry(telemetry: Telemetry): void {
+    markers.onTelemetry(telemetry);
+    videoMap.onTelemetry(telemetry);
+}
+
+function onProtocol(protocol: PlaybackProtocol): void {
+    videoMap.onProtocol(protocol);
+    // HLS carries no KLV
+    if (protocol !== 'webrtc') markers.clear();
+}
 
 /**
  * Save the stream to the user's Video Wall & focus the wall - opening
@@ -258,6 +295,11 @@ async function pushToWall(): Promise<void> {
 <style>
 .video-container {
     container-type: inline-size;
+}
+
+.video-markers-on {
+    background: rgba(28, 126, 214, 0.45) !important;
+    border-radius: 6px;
 }
 
 .video-map-bar {
