@@ -19,6 +19,10 @@ export default async function buildApi(config: Config): Promise<express.Applicat
 
     morgan.token('remote-user', req => identityOf(req));
     morgan.token('url', (req: express.Request) => redactURL(req.originalUrl || req.url || ''));
+    morgan.token('referrer', (req: express.Request) => {
+        const referrer = req.headers.referer || req.headers.referrer;
+        return referrer ? redactURL(String(referrer)) : undefined;
+    });
 
     const schema = new Schema(express.Router(), {
         prefix: '/api',

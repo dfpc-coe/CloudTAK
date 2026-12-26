@@ -23,7 +23,7 @@ export interface Transform {
 export type Message = {
     api: string;
     bucket: string;
-    secret: string;
+    token: string;
     job: Import;
 };
 

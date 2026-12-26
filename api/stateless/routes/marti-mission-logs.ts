@@ -11,7 +11,7 @@ import {
 import MissionControl from '../lib/control/mission.js';
 
 /** Quoted CSV cell - a leading formula character is prefixed so a spreadsheet shows it as text */
-function csvCell(value: unknown): string {
+function csvCell(value: string | number | null | undefined): string {
     let cell = String(value ?? '');
     if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
     return `"${cell.replace(/"/g, '""')}"`;

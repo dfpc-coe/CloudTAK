@@ -613,6 +613,23 @@ export default class VideoServiceControl {
     }
 
     /**
+     * Expiration of a requested lease - null when permanent, undefined when no duration is given.
+     * Only Administrators may request more than 24 hours or a permanent lease
+     */
+    static expiration(req: { duration?: number; permanent?: boolean }, admin: boolean): string | null | undefined {
+        if (!admin && req.duration && req.duration > 60 * 60 * 24) {
+            throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
+        } else if (!admin && req.permanent) {
+            throw new Err(400, null, 'Only Administrators can request permanent leases');
+        }
+
+        if (req.permanent) return null;
+        if (req.duration === undefined) return undefined;
+
+        return new Date(Date.now() + req.duration * 1000).toISOString();
+    }
+
+    /**
      * Internal addresses a proxy source is permitted to use
      */
     async proxyAllow(media?: string): Promise<string[]> {

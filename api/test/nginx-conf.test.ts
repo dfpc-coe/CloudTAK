@@ -78,7 +78,9 @@ test('nginx.conf: https subdomain produces full CSP with wildcard parent domain'
         + `worker-src 'self' blob:; `
         + `style-src-elem 'self' 'unsafe-inline'; `
         + `style-src-attr 'unsafe-inline'; `
-        + `connect-src 'self' map.example.com:* *.example.com:*;`
+        + `connect-src 'self' map.example.com:* *.example.com:*; `
+        + `form-action 'self'; `
+        + `base-uri 'self';`
         + `upgrade-insecure-requests;" always;`,
     );
 });
@@ -350,4 +352,8 @@ test('nginx.conf: access log never records a token query parameter', async () =>
     assert.ok(stdout.includes('"~*^(?<log_path>[^?]*)\\?(.*&)?token=" "$log_path?[REDACTED]";'));
     assert.ok(stdout.includes('"$request_method $log_uri $server_protocol"'));
     assert.ok(!stdout.includes('"$request"'));
+
+    assert.ok(stdout.includes('"~*^(?<log_referer_path>[^?]*)\\?(.*&)?token=" "$log_referer_path?[REDACTED]";'));
+    assert.ok(stdout.includes('"$log_referer"'));
+    assert.ok(!stdout.includes('"$http_referer"'));
 });

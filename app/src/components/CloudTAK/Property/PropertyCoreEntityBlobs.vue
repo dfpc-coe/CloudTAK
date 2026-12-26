@@ -57,13 +57,13 @@
                     :title='canPreview(blob) ? "View File" : "Download File"'
                     @click='open(blob)'
                 >
-                    <img
+                    <AuthImage
                         v-if='isImage(blob)'
                         class='blob-thumb rounded me-2 flex-shrink-0'
-                        loading='lazy'
+                        :lazy='true'
                         :src='rawURL(blob)'
                         :alt='blob.name'
-                    >
+                    />
                     <div
                         v-else
                         class='blob-thumb rounded me-2 flex-shrink-0 d-flex align-items-center justify-content-center'
@@ -123,7 +123,6 @@
  * through the parent's PATCH
  */
 import { ref, watch, onMounted } from 'vue';
-import { Preferences } from '@capacitor/preferences';
 import { server, std, stdurl } from '../../../std.ts';
 import type { CoreBlob, CoreBlobList } from '../../../types.ts';
 import { useFloatStore } from '../../../stores/float.ts';
@@ -131,6 +130,7 @@ import { loadProfileIdentity } from '../../../utils/entity-access.ts';
 import type { ProfileIdentity } from '../../../utils/entity-access.ts';
 import { formatBytes } from '../../../utils/bytes.ts';
 import PropertySection from '../util/PropertySection.vue';
+import AuthImage from '../util/AuthImage.vue';
 import Upload from '../../util/Upload.vue';
 import {
     TablerNone,
@@ -171,7 +171,6 @@ const upload = ref(false);
 const error = ref<Error | undefined>();
 const blobs = ref<Array<CoreBlob>>([]);
 const total = ref(0);
-const token = ref<string | null>(null);
 const profile = ref<ProfileIdentity>({});
 
 watch(total, () => emit('change', total.value));
@@ -183,7 +182,6 @@ watch(() => props.entity, async () => {
 });
 
 onMounted(async () => {
-    token.value = (await Preferences.get({ key: 'token' })).value;
     profile.value = await loadProfileIdentity();
     await refresh();
 });
@@ -290,9 +288,7 @@ async function uploadComplete(): Promise<void> {
 }
 
 function rawURL(blob: CoreBlob): string {
-    const url = stdurl(`/api/core/entity/${props.entity}/blob/${blob.id}/raw`);
-    if (token.value) url.searchParams.set('token', token.value);
-    return url.toString();
+    return stdurl(`/api/core/entity/${props.entity}/blob/${blob.id}/raw`).toString();
 }
 
 async function open(blob: CoreBlob): Promise<void> {

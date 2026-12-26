@@ -1,5 +1,4 @@
 import { Type } from '@sinclair/typebox';
-import moment from 'moment';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
@@ -222,16 +221,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 isAdmin = profile ? profile.system_admin : false;
             }
 
-            if (!isAdmin && req.body.duration > 60 * 60 * 24) {
-                throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
-            } else if (!isAdmin && req.body.permanent) {
-                throw new Err(400, null, 'Only Administrators can request permanent leases');
-            }
-
             const lease = await videoControl.generate({
                 name: req.body.name,
                 channel: req.body.channel,
-                expiration: req.body.permanent ? null : moment().add(req.body.duration, 'seconds').toISOString(),
+                expiration: ECSVideoControl.expiration(req.body, isAdmin) ?? null,
                 ephemeral: false,
                 source_id: req.body.source_id,
                 source_type: req.body.source_type,
@@ -316,31 +309,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 isAdmin = profile ? profile.system_admin : false;
             }
 
-            if (!isAdmin && req.body.duration && req.body.duration > 60 * 60 * 24) {
-                throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
-            } else if (!isAdmin && req.body.permanent) {
-                throw new Err(400, null, 'Only Administrators can request permanent leases');
-            }
-
             if (req.body.secure === false && req.body.secure_rotate) {
                 throw new Err(400, null, 'Secure_Rotate infers Secure: true');
             }
 
             if (req.body.secure_rotate) req.body.secure = true;
 
-            let expiration: null | string | undefined = undefined;
-            if (req.body.permanent) {
-                expiration = null;
-            } else if (req.body.duration) {
-                expiration = moment().add(req.body.duration, 'seconds').toISOString();
-            }
-
             const lease = await videoControl.commit(req.params.lease, {
                 name: req.body.name,
                 channel: req.body.channel ? req.body.channel : null,
                 secure: req.body.secure,
                 secure_rotate: req.body.secure_rotate,
-                expiration,
+                expiration: ECSVideoControl.expiration(req.body, isAdmin),
                 recording: req.body.recording,
                 share: req.body.share,
                 publish: req.body.publish,

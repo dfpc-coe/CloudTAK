@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
-import jwt from 'jsonwebtoken';
 import { randomUUID } from 'node:crypto';
 import type { Message, LocalMessage, Asset, AssetNode } from './types.ts';
 import s3client from './s3.ts';
@@ -79,7 +78,7 @@ export default class DataTransform {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({
                     id: childId,
@@ -109,7 +108,7 @@ export default class DataTransform {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({
                     uid: iconset,
@@ -157,7 +156,7 @@ export default class DataTransform {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                            'Authorization': `Bearer ${this.msg.token}`,
                         },
                         body: JSON.stringify({
                             name: icon.name,
@@ -174,7 +173,7 @@ export default class DataTransform {
                     safeUrlAllow: [this.msg.api],
                     method: 'POST',
                     headers: {
-                        Authorization: `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        Authorization: `Bearer ${this.msg.token}`,
                     },
                 });
 
@@ -187,7 +186,7 @@ export default class DataTransform {
                     method: 'PATCH',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        'Authorization': `Bearer ${this.msg.token}`,
                     },
                     body: JSON.stringify({ iconset }),
                 });
@@ -275,7 +274,7 @@ export default class DataTransform {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({ artifacts }),
             });
@@ -352,7 +351,7 @@ export default class DataTransform {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                'Authorization': `Bearer ${this.msg.token}`,
             },
             body: JSON.stringify({ artifacts }),
         });

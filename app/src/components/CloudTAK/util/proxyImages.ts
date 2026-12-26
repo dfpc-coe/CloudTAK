@@ -1,10 +1,12 @@
-import { stdurl } from '../../../std.ts';
+import { stdurl, bearer, getRuntimeToken } from '../../../std.ts';
 
 /**
  * Rewrite a remote image URL to load through the CloudTAK image proxy so it
  * is permitted by the Content-Security-Policy - same-origin URLs pass through
+ *
+ * The result carries no token - request it with fetchImage
  */
-export function proxyImageUrl(src: string, token?: string | null): string | null {
+export function proxyImageUrl(src: string): string | null {
     let url: URL;
     try {
         url = new URL(src);
@@ -17,9 +19,33 @@ export function proxyImageUrl(src: string, token?: string | null): string | null
 
     const proxied = stdurl('/api/proxy/image');
     proxied.searchParams.set('url', url.href);
-    if (token) proxied.searchParams.set('token', token);
 
     return proxied.href;
+}
+
+/**
+ * Request an image of the CloudTAK API with the session token in a header
+ */
+export async function fetchImage(src: string | URL): Promise<Blob> {
+    const url = stdurl(src);
+    if (url.origin !== stdurl('/').origin) throw new Error('Image is not served by CloudTAK');
+
+    const res = await fetch(url, {
+        headers: bearer(await getRuntimeToken())
+    });
+
+    if (!res.ok) throw new Error(`Image request failed: ${res.status}`);
+
+    return await res.blob();
+}
+
+function dataUrl(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error ?? new Error('Failed to read image'));
+        reader.readAsDataURL(blob);
+    });
 }
 
 const IMAGE_EXTENSIONS = /\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i;
@@ -39,9 +65,11 @@ export function isImageLink(link: { url?: string; mime?: string }): boolean {
 }
 
 /**
- * Rewrite remote <img> sources in an HTML fragment through the image proxy
+ * Inline the remote <img> sources of an HTML fragment as data URLs, loaded through the image proxy
+ *
+ * An image that can't be loaded loses its source
  */
-export function proxyHtmlImages(html: string, token?: string | null): string {
+export async function inlineHtmlImages(html: string): Promise<string> {
     if (!/<img\b/i.test(html)) return html;
 
     // A template preserves head-only elements (style, meta, title) that a
@@ -49,10 +77,16 @@ export function proxyHtmlImages(html: string, token?: string | null): string {
     const template = document.createElement('template');
     template.innerHTML = html;
 
-    for (const img of template.content.querySelectorAll('img[src]')) {
-        const proxied = proxyImageUrl(img.getAttribute('src') || '', token);
-        if (proxied) img.setAttribute('src', proxied);
-    }
+    await Promise.all(Array.from(template.content.querySelectorAll('img[src]')).map(async (img) => {
+        const proxied = proxyImageUrl(img.getAttribute('src') || '');
+        if (!proxied || !new URL(proxied).pathname.endsWith('/api/proxy/image')) return;
+
+        try {
+            img.setAttribute('src', await dataUrl(await fetchImage(proxied)));
+        } catch {
+            img.removeAttribute('src');
+        }
+    }));
 
     return template.innerHTML;
 }

@@ -61,14 +61,14 @@
                 class='attachment-thumb cloudtak-hover position-relative rounded overflow-hidden flex-shrink-0'
                 :title='file.name'
             >
-                <img
+                <AuthImage
                     v-if='isImage(file)'
                     class='w-100 h-100 cursor-pointer'
                     style='object-fit: cover;'
                     :src='downloadAssetUrl(file)'
                     :alt='file.name'
                     @click='attachmentPane(file)'
-                >
+                />
                 <div
                     v-else
                     class='w-100 h-100 d-flex align-items-center justify-content-center cursor-pointer'
@@ -111,11 +111,11 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
-import { Preferences } from '@capacitor/preferences';
 import { server, std, stdurl } from '../../../std.ts';
 import { useFloatStore } from '../../../stores/float.ts';
 import Upload from '../../util/Upload.vue';
 import PropertySection from '../util/PropertySection.vue';
+import AuthImage from '../util/AuthImage.vue';
 import Subscription from '../../../base/subscription.ts';
 import type { Attachment } from '../../../types.ts';
 import {
@@ -154,7 +154,6 @@ const upload = ref(false);
 const loading = ref(true);
 const error = ref<Error | undefined>(undefined);
 const files = ref<Attachment[]>([]);
-const token = ref<string | null>(null);
 
 watch(() => props.modelValue, async (newVal, oldVal) => {
     if (newVal.length === oldVal.length && newVal.every((h, i) => h === oldVal[i])) return;
@@ -172,7 +171,6 @@ watch(files, () => {
 });
 
 onMounted(async () => {
-    token.value = (await Preferences.get({ key: 'token' })).value;
     await refresh();
 });
 
@@ -259,9 +257,7 @@ function uploadURL(): URL {
 }
 
 function downloadAssetUrl(file: Attachment): string {
-    const url = stdurl(`/api/attachment/${file.hash}`);
-    if (token.value) url.searchParams.set('token', token.value);
-    return url.toString();
+    return stdurl(`/api/attachment/${file.hash}`).toString();
 }
 
 async function downloadAsset(file: Attachment): Promise<void> {
