@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import dns from 'node:dns';
 import http from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import Flight from './flight.js';
 
 const flight = new Flight();
@@ -726,6 +728,50 @@ test('GET api/proxy/image blocks unsafe origins that are not whitelisted', async
         assert.equal(image.body.message, 'Blocked proxy URL: blocked IP address: 127.0.0.1');
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+test('GET api/proxy/image blocks a hostname that resolves to a private address on connect', async (t) => {
+    const port = new URL(upstreamOrigin).port;
+    const realLookup = dns.lookup;
+    const realPromiseLookup = dns.promises.lookup;
+    const lookups: string[] = [];
+
+    t.mock.method(dns.promises, 'lookup', (hostname: string, options: dns.LookupAllOptions) => {
+        if (hostname !== 'rebind.test') return realPromiseLookup(hostname, options);
+        lookups.push('check');
+        return Promise.resolve([{ address: '93.184.216.34', family: 4 }]);
+    });
+
+    t.mock.method(dns, 'lookup', (
+        hostname: string,
+        options: dns.LookupAllOptions,
+        callback: (err: Error | null, addresses: dns.LookupAddress[]) => void,
+    ) => {
+        if (hostname !== 'rebind.test') return realLookup(hostname, options, callback);
+        lookups.push('connect');
+        callback(null, [{ address: '127.0.0.1', family: 4 }]);
+    });
+
+    syncBuiltinESMExports();
+
+    try {
+        const image = await flight.fetch(`/api/proxy/image?url=${encodeURIComponent(`http://rebind.test:${port}/image.png`)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.user,
+            },
+        }, false);
+
+        assert.equal(image.status, 403);
+        assert.match(image.body.message, /hostname resolves to blocked IP: 127\.0\.0\.1/);
+        assert.ok(lookups.includes('check'));
+        assert.ok(lookups.includes('connect'));
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
     }
 });
 

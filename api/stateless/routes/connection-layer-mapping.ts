@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import jsonata from 'jsonata';
+import { validateQuery as validateJSONata } from '../../common/query.js';
 import { sql, eq, ne, and, isNull } from 'drizzle-orm';
 import { GenericListOrder } from '@openaddresses/batch-generic';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
@@ -14,6 +14,8 @@ import { connectionWriteChannels, ensureWriteChannels } from '../../common/contr
 import { uniqueViolation } from '../lib/pg-error.js';
 import LayerControl from '../lib/control/layer.js';
 import * as Default from '../lib/constants.js';
+import { LayerMappingControl } from '../../common/control/nested.js';
+import ConnectionControl from '../../common/control/connection.js';
 
 const MappingQuery = Type.Union([Type.Null(), Type.String({ minLength: 1 })], {
     description: 'JSONata query evaluated against each record - null matches every record',
@@ -27,7 +29,7 @@ function validateQuery(query: string | null | undefined): void {
     if (!query) return;
 
     try {
-        jsonata(query);
+        validateJSONata(query);
     } catch (err) {
         throw new Err(400, null, `Invalid JSONata query: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -43,15 +45,11 @@ const MappingParams = Type.Composite([LayerParams, Type.Object({
 })]);
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const mappingControl = new LayerMappingControl(config);
     const layerControl = new LayerControl(config);
 
     async function layerAccess(req: Parameters<typeof Auth.is_connection>[1], connectionid: number, layerid: number) {
-        const { connection } = await Auth.is_connection(config, req, {
-            resources: [
-                { access: AuthResourceAccess.CONNECTION, id: connectionid },
-                { access: AuthResourceAccess.LAYER, id: layerid },
-            ],
-        }, connectionid);
+        const { connection } = await Auth.is_connection(config, req, connectionid, { layer: layerid });
 
         const layer = await layerControl.from(connection, layerid);
 
@@ -68,18 +66,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         const channels = Array.isArray(field) ? field : (field as { value?: unknown } | undefined)?.value;
         if (!Array.isArray(channels) || !channels.length) return;
 
-        const allowed = await connectionWriteChannels(config, await config.models.Connection.from(connectionid));
+        const allowed = await connectionWriteChannels(config, await ConnectionControl.fromUnchecked(config, connectionid));
         ensureWriteChannels(allowed, channels.map(Number), 'the Connection is');
-    }
-
-    async function mappingFrom(layerid: number, mappingid: number) {
-        const mapping = await config.models.LayerMapping.from(mappingid);
-
-        if (mapping.layer !== layerid) {
-            throw new Err(404, null, 'Mapping does not belong to this layer');
-        }
-
-        return mapping;
     }
 
     const DEFAULT_EXISTS = 'A default Mapping already exists for this schema & destination';
@@ -191,7 +179,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             await layerAccess(req, req.params.connectionid, req.params.layerid);
 
-            res.json(await mappingFrom(req.params.layerid, req.params.mappingid));
+            res.json(await mappingControl.from(req.params.layerid, req.params.mappingid));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -214,7 +202,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             await layerAccess(req, req.params.connectionid, req.params.layerid);
-            const existing = await mappingFrom(req.params.layerid, req.params.mappingid);
+            const existing = await mappingControl.from(req.params.layerid, req.params.mappingid);
 
             validateQuery(req.body.query);
             Mapping.validate(req.body.destination ?? existing.destination, req.body.mapping ?? existing.mapping);
@@ -248,7 +236,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             await layerAccess(req, req.params.connectionid, req.params.layerid);
-            await mappingFrom(req.params.layerid, req.params.mappingid);
+            await mappingControl.from(req.params.layerid, req.params.mappingid);
 
             await config.models.LayerMapping.delete(req.params.mappingid);
 

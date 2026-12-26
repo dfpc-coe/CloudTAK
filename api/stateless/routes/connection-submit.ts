@@ -85,12 +85,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         };
 
         try {
-            const { connection, layer } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            const { connection, layer } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (!req.headers['content-type']) throw new Err(400, null, 'Content-Type not set');
             ConnectionControl.assertWritable(connection);

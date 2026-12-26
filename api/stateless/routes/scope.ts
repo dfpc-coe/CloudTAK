@@ -1,11 +1,10 @@
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
-import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
+import Err from '@openaddresses/batch-error';
 import { PERMISSIONS } from '../../common/control/layer.js';
-import type ConfigStateless from '../config.js';
 
-export default async function router(schema: Schema, config: ConfigStateless) {
+export default async function router(schema: Schema) {
     await schema.get('/scope', {
         name: 'List Scopes',
         group: 'Scope',
@@ -18,10 +17,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 scopes: Type.Array(Type.String(), { description: 'Grantable `<resource>:<level>` strings including the `<resource>:*` wildcard' }),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const items = Object.keys(PERMISSIONS).map((resource) => {
                 const levels = PERMISSIONS[resource];
                 return {

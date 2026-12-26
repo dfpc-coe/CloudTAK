@@ -412,6 +412,27 @@ test('DELETE: api/marti/missions/:guid/log/:log - layer token without mission-lo
     }
 });
 
+test('Mission log & layer identifiers cannot carry a path', async () => {
+    try {
+        const log = await flight.fetch(`/api/marti/missions/${GUID}/log/..%2F..%2F${GUID}`, {
+            method: 'DELETE',
+            auth: { bearer: flight.token.admin },
+        }, false);
+
+        assert.equal(log.status, 400);
+
+        const layer = await flight.fetch(`/api/marti/missions/${GUID}/layer/..%2Frole`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Renamed' },
+        }, false);
+
+        assert.equal(layer.status, 400);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
 test('DELETE: api/marti/missions/:guid/upload/:hash - layer token without mission-file:delete', async () => {
     try {
         const res = await flight.fetch(`/api/marti/missions/${GUID}/upload/abc123`, {
@@ -722,6 +743,38 @@ test('DELETE: api/marti/missions/:guid/invite - layer token without mission-user
 
         assert.equal(res.status, 403);
         assert.equal(res.body.message, 'Layer token does not have the mission-user:delete permission');
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('GET: api/marti/missions/:guid/layer/:layerid - layer ID stays a single TAK Server path segment', async () => {
+    const layer = await flight.config!.models.Layer.generate({
+        name: 'Layer Reader',
+        task: 1,
+        version: '1.0.0',
+        connection: 1,
+        permissions: ['mission:read', 'mission-layer:read'],
+    });
+
+    const calls: Array<Call> = [];
+    mockMissions(calls);
+
+    const layerid = '..%2F..%2F..%2Fvictim-mission%2Frole%3FclientUid%3DEVIL%26role%3DMISSION_OWNER%26x%3D';
+
+    try {
+        await flight.fetch(`/api/marti/missions/${GUID}/layer/${layerid}`, {
+            method: 'GET',
+            auth: { bearer: layerToken(layer.id) },
+        }, false);
+
+        const escaped = calls.filter((call) => !call.url.pathname.startsWith(`/Marti/api/missions/guid/${GUID}`));
+        assert.deepEqual(escaped.map((call) => `${call.method} ${call.url.pathname}`), []);
+
+        const layers = calls.filter((call) => call.url.pathname.includes('/layers/'));
+        assert.deepEqual(layers.map((call) => `${call.method} ${call.url.pathname}${call.url.search}`), [
+            `GET /Marti/api/missions/guid/${GUID}/layers/${layerid}`,
+        ]);
     } finally {
         flight.tak.reset();
     }

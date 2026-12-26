@@ -2,6 +2,7 @@ import express from 'express';
 import Schema from '@openaddresses/batch-schema';
 import { Type } from '@sinclair/typebox';
 import cors from 'cors';
+import { logFormat } from './lib/log.js';
 import serverless from '@tak-ps/serverless-http';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import fs from 'node:fs';
@@ -64,7 +65,7 @@ const ErrorResponse = Type.Object({
 });
 
 const schema = new Schema(express.Router(), {
-    logging: true,
+    logging: { format: logFormat },
     limit: 50,
     error: {
         400: ErrorResponse,

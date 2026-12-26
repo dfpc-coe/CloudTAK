@@ -1,5 +1,6 @@
 import Err from '@openaddresses/batch-error';
-import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-generic';
+import Modeler from '@openaddresses/batch-generic';
+import type { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import { Static } from '@sinclair/typebox';
 import { ProfileFileResponse } from '../types.js';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';

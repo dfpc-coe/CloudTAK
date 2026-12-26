@@ -10,6 +10,7 @@ import { splitDevice } from '../../../common/models/CoreDevice.js';
 import { ensureWriteChannels } from '../../../common/control/tak-channels.js';
 import { ETLEventAction } from '../../../common/etl-events.js';
 import { notifyCoreEvent } from '../core-event.js';
+import BoardControl from './board.js';
 import { notifyCoreDevice } from '../core-device.js';
 import type ConfigStateless from '../../config.js';
 
@@ -67,7 +68,8 @@ export default class SubmitControl {
 
         const action = inserted ? ETLEventAction.Create : ETLEventAction.Update;
 
-        this.config.models.CoreEntity.augmented_from(id).then((event) => {
+        this.config.models.CoreEntity.augmented_from(id).then(async (event) => {
+            if (!inserted) await new BoardControl(this.config).unshare(event);
             notifyCoreEvent(this.config, action, event);
         }).catch((err) => {
             console.error(`not ok - failed to notify ${action} of Core Event ${id}:`, err);

@@ -13,6 +13,7 @@ import ProfileControl from '../lib/control/profile.js';
 import UserControl from '../lib/control/user.js';
 import Provider from '../lib/provider.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
+import { ProfileSessionControl } from '../../common/control/nested.js';
 
 const UserResponse = Type.Composite([
     ProfileResponse,
@@ -47,6 +48,7 @@ type UserPatchBodyType = Static<typeof UserPatchBody>;
 type UserPatchValue = UserPatchBodyType[keyof UserPatchBodyType];
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const sessionControl = new ProfileSessionControl(config);
     const profileControl = new ProfileControl(config);
     const userControl = new UserControl(config);
 
@@ -74,8 +76,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.Profile.listUsers({
                 filter: req.query.filter,
                 disabled: req.query.disabled,
@@ -160,10 +160,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await userControl.disable(username, profileBody.disabled);
             }
 
-            const { auth, oidc_sub } = await config.models.Profile.from(username);
+            const { auth, oidc_sub } = await profileControl.from(user, username);
 
             res.json({
-                ...await profileControl.from(username),
+                ...await profileControl.augmented_from(user, username),
                 oidc_sub,
                 certificate: Provider.certificate(auth?.cert),
             });
@@ -184,11 +184,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
-            await Auth.as_user(config, req);
+            const user = await Auth.as_user(config, req);
+            const profile = await profileControl.augmented_from(user, username);
 
-            const profile = await profileControl.from(username);
-
-            const { auth, oidc_sub } = await config.models.Profile.from(username);
+            const { auth, oidc_sub } = await profileControl.from(user, username);
             const cert = auth?.cert;
             const certificate = Provider.certificate(cert);
 
@@ -247,7 +246,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'A System Administrator cannot erase their own account');
             }
 
-            await config.models.Profile.from(username);
+            await profileControl.from(user, username);
 
             await userControl.erase(username);
 
@@ -291,14 +290,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 push: Type.Boolean({ description: 'The device of this session receives push notifications' }),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
             const user = await Auth.as_user(config, req);
 
-            if (!user.is_admin() && username !== user.email) {
-                throw new Err(403, null, 'Only a System Administrator can list login sessions for another user');
-            }
+            userControl.ensureSessionAccess(user, username, 'list');
 
             const list = await config.models.ProfileSession.listFor(username, {
                 limit: req.query.limit,
@@ -345,6 +343,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             ], { description: 'Firebase Cloud Messaging registration token of the device, which receives push notifications until the session ends' }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
@@ -378,17 +377,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             session: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const username = canonicalUsername(req.params.username);
             const user = await Auth.as_user(config, req);
 
-            if (!user.is_admin() && username !== user.email) {
-                throw new Err(403, null, 'Only a System Administrator can terminate login sessions for another user');
-            }
+            userControl.ensureSessionAccess(user, username, 'terminate');
 
-            const session = await config.models.ProfileSession.from(req.params.session);
-            if (session.username !== username) throw new Err(404, null, 'Session not found');
+            const session = await sessionControl.from(username, req.params.session);
 
             await revokeSessions(config, [session.id]);
 

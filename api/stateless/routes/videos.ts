@@ -16,8 +16,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const configuration = await videoControl.configuration();
 
             res.json(configuration);
@@ -39,8 +37,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             res.json({
                 path: await videoControl.path(req.params.path),
             });

@@ -10,6 +10,7 @@ RUN apk add --no-cache gcompat
 
 COPY tasks/pmtiles/package*.json ./
 COPY api/derived-types.d.ts $APP_ROOT/api/derived-types.d.ts
+COPY api/common/access.ts $APP_ROOT/api/common/access.ts
 
 RUN npm install
 

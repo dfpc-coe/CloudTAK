@@ -22,12 +22,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
             const layer = await layerControl.from(connection, req.params.layerid);
 
@@ -59,12 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
             const layer = await layerControl.from(connection, req.params.layerid);
 

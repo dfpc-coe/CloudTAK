@@ -2,7 +2,7 @@ import { Type } from '@sinclair/typebox';
 import moment from 'moment';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthResourceAccess } from '../../common/auth.js';
+import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import ConnectionControl from '../../common/control/connection.js';
 import { sql } from 'drizzle-orm';
@@ -43,12 +43,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection, layer } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: undefined },
-                    ],
-                }, req.params.connectionid);
+                const { connection, layer } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 if (layer && layer.connection !== connection.id) {
                     throw new Err(400, null, 'Layer does not belong to this connection');
@@ -86,12 +81,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await Auth.as_user(config, req, { admin: true });
                 isAdmin = true;
             } else {
-                const { profile, connection, layer } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: undefined },
-                    ],
-                }, req.params.connectionid);
+                const { profile, connection, layer } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 if (layer && layer.connection !== connection.id) {
                     throw new Err(400, null, 'Layer does not belong to this connection');
@@ -140,12 +130,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await Auth.as_user(config, req, { admin: true });
                 isAdmin = true;
             } else {
-                const { profile, connection, layer } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: undefined },
-                    ],
-                }, req.params.connectionid);
+                const { profile, connection, layer } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
 
@@ -225,12 +210,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await Auth.as_user(config, req, { admin: true });
                 isAdmin = true;
             } else {
-                const { connection, layer: connLayer, profile } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: undefined },
-                    ],
-                }, req.params.connectionid);
+                const { connection, layer: connLayer, profile } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
 
@@ -244,6 +224,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (!isAdmin && req.body.duration > 60 * 60 * 24) {
                 throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
+            } else if (!isAdmin && req.body.permanent) {
+                throw new Err(400, null, 'Only Administrators can request permanent leases');
             }
 
             const lease = await videoControl.generate({
@@ -323,12 +305,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await Auth.as_user(config, req, { admin: true });
                 isAdmin = true;
             } else {
-                const { connection, layer, profile } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: undefined },
-                    ],
-                }, req.params.connectionid);
+                const { connection, layer, profile } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
 
@@ -402,12 +379,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await Auth.as_user(config, req, { admin: true });
                 isAdmin = true;
             } else {
-                const { connection, layer, profile } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: undefined },
-                    ],
-                }, req.params.connectionid);
+                const { connection, layer, profile } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
 

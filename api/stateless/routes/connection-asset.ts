@@ -27,9 +27,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
             }
@@ -62,11 +60,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    ],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
             }
@@ -106,11 +100,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    ],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
             }
@@ -152,11 +142,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    ],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
             }

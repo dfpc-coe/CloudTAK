@@ -29,6 +29,7 @@ import { Layer_Config } from '../../common/models/Layer.js';
 import { Layer_Priority } from '../../common/enums.js';
 import { Layer } from '../../common/schema.js';
 import * as Default from '../lib/constants.js';
+import { DataControl } from '../../common/control/nested.js';
 
 const EmailSenders = Type.Array(Type.String({
     maxLength: 128,
@@ -39,6 +40,8 @@ const EmailSenders = Type.Array(Type.String({
 });
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
+
     const alarm = new Alarm(config.StackName);
     const layerControl = new LayerControl(config);
 
@@ -50,8 +53,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             let page = 0;
             let list;
             do {
@@ -86,8 +87,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const items = await layerControl.listUpdates();
 
             res.json({
@@ -134,14 +133,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const resources = [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }];
-
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources,
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
                 ConnectionControl.assertWritable(connection);
             }
 
@@ -268,9 +263,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const user = await Auth.as_user(config, req, { admin: true });
                 username = user.email;
             } else {
-                const { connection, auth } = await Auth.is_connection(config, req, {
-                    resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-                }, req.params.connectionid);
+                const { connection, auth } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
 
@@ -348,12 +341,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'Layer is not an admin layer');
                 }
             } else {
-                const auth = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                    ],
-                }, req.params.connectionid);
+                const auth = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
                 connection = auth.connection;
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -367,15 +355,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
                 if (data.mission_diff && parseInt(String(await config.models.LayerIncoming.count({
                     where: eq(LayerIncoming.data, req.body.data),
                 }))) + 1 > Default.DataSyncLayersMax) {
                     throw new Err(400, null, `Only ${Default.DataSyncLayersMax} layers can be added to a DataSync with Mission Diff Enabled`);
-                }
-
-                if (data.connection !== req.params.connectionid) {
-                    throw new Err(400, null, 'Layer cannot reference a Data Sync that is not part of the current connection');
                 }
             }
 
@@ -396,7 +380,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
 
                 try {
                     // Handle Potential Renames
@@ -446,12 +430,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'Layer is not an admin layer');
                 }
             } else {
-                const auth = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                    ],
-                }, req.params.connectionid);
+                const auth = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
                 connection = auth.connection;
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -461,7 +440,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
 
                 const modifier = layer.incoming.data === req.body.data ? 0 : 1;
 
@@ -469,10 +448,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     where: eq(LayerIncoming.data, req.body.data),
                 }))) + modifier > Default.DataSyncLayersMax) {
                     throw new Err(400, null, `Only ${Default.DataSyncLayersMax} layers can be added to a DataSync with Mission Diff Enabled`);
-                }
-
-                if (data.connection !== req.params.connectionid) {
-                    throw new Err(400, null, 'Layer cannot reference a Data Sync that is not part of the current connection');
                 }
 
                 try {
@@ -530,7 +505,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             await config.hub.eventSet(layer.id, incoming.cron && !Schedule.is_aws(incoming.cron) && layer.enabled ? incoming.cron : null);
 
             if (req.body.data) {
-                const data = await config.models.Data.from(req.body.data);
+                const data = await dataControl.from(req.params.connectionid, req.body.data);
 
                 try {
                     // Handle Potential Renames
@@ -572,12 +547,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'Layer is not an admin layer');
                 }
             } else {
-                const auth = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                    ],
-                }, req.params.connectionid);
+                const auth = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
                 connection = auth.connection;
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -632,12 +602,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'Layer is not an admin layer');
                 }
             } else {
-                const auth = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                    ],
-                }, req.params.connectionid);
+                const auth = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
                 connection = auth.connection;
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -697,12 +662,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'Layer is not an admin layer');
                 }
             } else {
-                const auth = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                    ],
-                }, req.params.connectionid);
+                const auth = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
                 connection = auth.connection;
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -763,12 +723,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'Layer is not an admin layer');
                 }
             } else {
-                const auth = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                        { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                    ],
-                }, req.params.connectionid);
+                const auth = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
                 connection = auth.connection;
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -862,11 +817,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             CommonLayerControl.validatePermissions(req.body.permissions);
 
-            const resources = [
-                { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-            ];
-
             let connection = null;
             let layer;
             if (req.params.connectionid === 0) {
@@ -876,9 +826,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(400, null, 'Layer is not an admin layer');
                 }
             } else {
-                const auth = await Auth.is_connection(config, req, {
-                    resources,
-                }, req.params.connectionid);
+                const auth = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
                 if (req.body.permissions !== undefined && auth.layer) {
                     throw new Err(403, null, 'Layer tokens cannot modify Layer permissions');
@@ -1007,20 +955,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER], token: true }),
     }, async (req, res) => {
         try {
-            const resources = [
-                { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-            ];
-
             let layer;
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources,
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { layer: req.params.layerid });
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -1064,19 +1005,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const resources = [
-                { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-            ];
-
             let layer;
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources,
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -1111,18 +1046,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const resources = [
-                { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-            ];
-
             let layer;
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources,
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
                 layer = await layerControl.from(connection, req.params.layerid);
             }
 

@@ -2,6 +2,7 @@ import type ConfigStateless from '../../config.js';
 import { ETLEventAction } from '../../../common/etl-events.js';
 import { placementResponse } from '../control/board.js';
 import type { RetentionTask, RetentionTaskResult } from '../retention.js';
+import EntityControl from '../control/entity.js';
 
 const task: RetentionTask = {
     name: 'event',
@@ -13,7 +14,7 @@ const task: RetentionTask = {
 
         let deleted = 0;
         for (const id of await config.models.CoreEntity.endedBefore(cutoff.toISOString())) {
-            const event = await config.models.CoreEntity.augmented_from(id);
+            const event = await new EntityControl(config, 'Event').fromUnchecked(id);
             const placements = await config.models.CoreEventBoardEvent.placements(id);
 
             await config.models.CoreEntity.delete(id);

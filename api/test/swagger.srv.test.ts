@@ -31,7 +31,8 @@ test('GET: api/openapi - operation level security', async () => {
             auth: { bearer: flight.token.admin },
         }, true);
 
-        assert.deepEqual(res.body.security, [{ bearerAuth: [] }]);
+        assert.equal(res.body.security, undefined);
+        assert.deepEqual(res.body.paths['/api/profile'].get.security, [{ bearerAuth: [] }]);
         assert.ok(res.body.components.securitySchemes.layerAuth);
         assert.ok(res.body.components.securitySchemes.connectionAuth);
         assert.deepEqual(res.body.paths['/api/core/device'].get.security, [

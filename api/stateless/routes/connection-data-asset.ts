@@ -13,8 +13,10 @@ import { InferSelectModel } from 'drizzle-orm';
 import type { Data } from '../../common/schema.js';
 import { StandardResponse, AssetResponse } from '../../common/types.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import { DataControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
     const takserver = new TAKServerControl(config);
     await schema.get('/connection/:connectionid/data/:dataid/asset', {
         name: 'List Assets',
@@ -34,14 +36,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(connection.id, req.params.dataid);
 
             const list = await assetList(config, `data/${String(req.params.dataid)}/`);
 
@@ -78,18 +77,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         let data: InferSelectModel<typeof Data>;
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
             const contentType = req.headers['content-type'];
 
             ConnectionControl.assertWritable(connection);
 
-            data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            data = await dataControl.from(connection.id, req.params.dataid);
 
             if (!contentType) throw new Err(400, null, 'Missing Content-Type Header');
 
@@ -152,18 +145,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.DATA, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
             ConnectionControl.assertWritable(connection);
 
             const api = await takserver.asConnection(connection);
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(connection.id, req.params.dataid);
 
             const file = `${req.params.asset}.${req.params.ext}`;
             try {
@@ -217,17 +204,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.DATA, AuthResourceAccess.CONNECTION], token: true }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
             ConnectionControl.assertWritable(connection);
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            await dataControl.from(connection.id, req.params.dataid);
 
             const stream = await S3.get(`data/${req.params.dataid}/${req.params.asset}.${req.params.ext}`);
 

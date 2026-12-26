@@ -151,6 +151,7 @@ export const CoreEventBoardEvent = pgTable('core_entity_board_event', {
     position: integer().notNull().default(0),
 }, table => ({
     board_event_idx: unique().on(table.board, table.event),
+    event_idx: index('core_entity_board_event_event_idx').on(table.event),
 }));
 
 /** A person assigned to manage a Core Event in some capacity - ie: IC, JAG */

@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth from '../../common/auth.js';
+import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { isSafeUrl } from '@tak-ps/node-safeurl';
 import { EsriType, EsriBase, EsriProxyPortal, EsriProxyServer, EsriProxyLayer } from '../lib/esri.js';
@@ -30,11 +30,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 expires: Type.Integer(),
             })),
         }),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             let url;
             try {
                 url = new URL(req.body.url);
@@ -42,7 +40,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, err instanceof Error ? err.message : String(err));
             }
 
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(url.href);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -81,12 +79,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Optional(Type.Integer()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -121,12 +117,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             title: Type.Optional(Type.String()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -165,12 +159,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             name: Type.String(),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -205,12 +197,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             servers: Type.Array(Type.Any()),
         }),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.portal);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -243,12 +233,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Optional(Type.Integer()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -285,12 +273,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Integer(),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -321,12 +307,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Integer(),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.server);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
@@ -363,12 +347,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Optional(Type.Integer()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(req.query.layer);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }

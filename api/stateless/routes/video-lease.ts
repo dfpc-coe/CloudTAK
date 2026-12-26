@@ -3,14 +3,13 @@ import jwt from 'jsonwebtoken';
 import moment from 'moment';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess, AuthUser, AuthResource, AuthResourceAccess } from '../../common/auth.js';
+import Auth, { AuthUser, AuthResource, AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { StandardResponse, VideoLeaseResponse } from '../../common/types.js';
 import { VideoLease_SourceType, AllBoolean, AllBooleanCast } from '../../common/enums.js';
 import { VideoLease } from '../../common/schema.js';
-import { eq } from 'drizzle-orm';
 import ECSVideoControl, { Action, Protocols, PathListItem, ProtocolPopulation } from '../lib/control/video-service.js';
 import * as Default from '../lib/constants.js';
 import { userChannelList, readableNames } from '../../common/control/tak-channels.js';
@@ -54,7 +53,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     throw new Err(401, new Error(String(err)), 'Invalid Token');
                 }
             } else if ([Action.PUBLISH, Action.READ, Action.PLAYBACK].includes(req.body.action)) {
-                const lease = await config.models.VideoLease.from(eq(VideoLease.path, req.body.path));
+                const lease = await videoControl.fromUnchecked(req.body.path);
 
                 if (req.body.action === Action.PUBLISH && lease.stream_user && lease.stream_pass) {
                     if (req.body.user !== lease.stream_user || req.body.password !== lease.stream_pass) {
@@ -116,10 +115,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 source_id: Type.Optional(Type.Union([Type.Null(), Type.String()])),
                 source_type: Type.Enum(VideoLease_SourceType),
                 source_model: Type.String(),
-                proxy: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+                source_hls: Type.Boolean({ description: 'The lease source is an HLS stream' }),
                 protocols: Protocols,
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -147,7 +147,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 });
             } else {
                 const lease = await videoControl.from(uuid[0], {
-                    admin: user.access === AuthUserAccess.ADMIN,
+                    admin: user.is_admin(),
                 });
 
                 const path = await videoControl.path(lease.path);
@@ -160,7 +160,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     source_id: lease.source_id,
                     source_type: lease.source_type,
                     source_model: lease.source_model || '',
-                    proxy: lease.proxy,
+                    source_hls: !!lease.proxy && /^https?:/i.test(lease.proxy),
                 };
 
                 const protocols = await videoControl.protocols(lease, ProtocolPopulation.READ);
@@ -197,6 +197,28 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 Err.respond(new Err(400, null, 'Invalid URL'), res);
             }
 
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.get('/video/proxy', {
+        name: 'Proxy Allow List',
+        group: 'VideoLease',
+        description: 'Internal addresses the Media Server is permitted to use as a Lease proxy source',
+        res: Type.Object({
+            allow: Type.Array(Type.String()),
+        }),
+        security: Auth.security({ resources: [AuthResourceAccess.LEASE] }),
+    }, async (req, res) => {
+        try {
+            const auth = await Auth.is_auth(config, req);
+
+            if (!(auth instanceof AuthResource) && !(auth instanceof AuthUser && auth.is_admin())) {
+                throw new Err(403, null, 'Only the Media Server or a System Admin can list proxy sources');
+            }
+
+            res.json({ allow: await videoControl.proxyAllow() });
+        } catch (err) {
             Err.respond(err, res);
         }
     });
@@ -261,16 +283,17 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             } else {
                 const user = await Auth.as_user(config, req);
 
-                const groups = [...readableNames(await userChannelList(config, user.email))];
+                const channels = await userChannelList(config, user.email);
+                const groups = [...readableNames(channels)];
 
-                res.json(await withActive(await config.models.VideoLease.list({
+                const list = await config.models.VideoLease.list({
                     limit: req.query.limit,
                     page: req.query.page,
                     order: req.query.order,
                     sort: req.query.sort,
                     where: sql`
                         name ~* ${req.query.filter}
-                        AND (username = ${user.email} OR ${groups.length ? sql`channel IN ${groups}` : sql`FALSE`})
+                        AND (username = ${user.email} OR ${groups.length ? sql`(share IS True AND channel IN ${groups})` : sql`FALSE`})
                         AND (${ephemeral}::BOOLEAN IS NULL OR ephemeral = ${ephemeral})
                         AND (
                             ${expired}::BOOLEAN IS NULL
@@ -278,7 +301,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                             OR (${expired}::BOOLEAN IS False AND expiration > Now())
                         )
                     `,
-                })));
+                });
+
+                res.json(await withActive({
+                    total: list.total,
+                    items: user.is_admin() ? list.items : list.items.map(lease => videoControl.redact(lease, user.email, channels)),
+                }));
             }
         } catch (err) {
             Err.respond(err, res);
@@ -336,8 +364,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 lease = await videoControl.from(req.params.lease, {
                     username: user.email,
-                    admin: user.access === AuthUserAccess.ADMIN,
+                    admin: user.is_admin(),
                 });
+
+                if (!user.is_admin() && lease.username !== user.email) {
+                    lease = videoControl.redact(lease, user.email, await userChannelList(config, user.email));
+                }
             } else {
                 throw new Err(401, null, 'Unauthorized');
             }
@@ -374,7 +406,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 lease = await videoControl.from(req.params.lease, {
                     username: user.email,
-                    admin: user.access === AuthUserAccess.ADMIN,
+                    admin: user.is_admin(),
                 });
             } else {
                 throw new Err(401, null, 'Unauthorized');
@@ -440,13 +472,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             proxy: Type.Optional(Type.String()),
         }),
         res: VideoLeaseResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            if (user.access !== AuthUserAccess.ADMIN && req.body.duration > 60 * 60 * 24) {
+            if (!user.is_admin() && req.body.duration > 60 * 60 * 24) {
                 throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
-            } else if (user.access !== AuthUserAccess.ADMIN && req.body.permanent) {
+            } else if (!user.is_admin() && req.body.permanent) {
                 throw new Err(400, null, 'Only Administrators can request permanent leases');
             }
 
@@ -465,7 +498,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 secure: req.body.secure,
                 username: user.email,
                 proxy: req.body.proxy,
-                admin: user.access === AuthUserAccess.ADMIN,
+                admin: user.is_admin(),
             });
 
             res.json(lease);
@@ -508,13 +541,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             proxy: Type.Optional(Type.String()),
         }),
         res: VideoLeaseResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            if (user.access !== AuthUserAccess.ADMIN && req.body.duration && req.body.duration > 60 * 60 * 24) {
+            if (!user.is_admin() && req.body.duration && req.body.duration > 60 * 60 * 24) {
                 throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
-            } else if (user.access !== AuthUserAccess.ADMIN && req.body.permanent) {
+            } else if (!user.is_admin() && req.body.permanent) {
                 throw new Err(400, null, 'Only Administrators can request permanent leases');
             }
 
@@ -532,7 +566,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 proxy: req.body.proxy,
             }, {
                 username: user.email,
-                admin: user.access === AuthUserAccess.ADMIN,
+                admin: user.is_admin(),
             });
 
             res.json(lease);
@@ -549,13 +583,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             lease: Type.Integer(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
             await videoControl.delete(req.params.lease, {
                 username: user.email,
-                admin: user.access === AuthUserAccess.ADMIN,
+                admin: user.is_admin(),
             });
 
             res.json({

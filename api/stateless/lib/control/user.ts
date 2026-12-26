@@ -8,8 +8,11 @@ import { ProfileConfigDefaults } from './profile.js';
 import { profileUid } from '../../../common/control/takserver.js';
 import VideoServiceControl from './video-service.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
-import { revokeSessions } from '../user/session.js';
+import { revokeSessions, revokeWebSockets } from '../user/session.js';
 import { canonicalUsername } from '../../../common/models/Profile.js';
+import Err from '@openaddresses/batch-error';
+import type { AuthUser } from '../../../common/auth.js';
+import { isOwnerOrAdmin } from '../../../common/access.js';
 
 export default class UserControl {
     config: Config;
@@ -74,7 +77,8 @@ export default class UserControl {
 
     /**
      * Disable or re-enable a user - a disabled user retains their Profile and data
-     * but can no longer authenticate and all of their login sessions are removed
+     * but can no longer authenticate, all of their login sessions are removed and
+     * every WebSocket they hold is closed, however it was authenticated
      */
     async disable(username: string, disabled: boolean): Promise<InferSelectModel<typeof Profile>> {
         const profile = await this.config.models.Profile.commit(username, {
@@ -82,13 +86,22 @@ export default class UserControl {
             updated: new Date().toISOString(),
         });
 
-        if (disabled) await this.revokeSessions(username);
+        if (disabled) await this.revokeAccess(profile.username);
 
         return profile;
     }
 
-    async revokeSessions(username: string): Promise<void> {
+    /** Login sessions are open to the user they belong to and System Admins */
+    ensureSessionAccess(user: AuthUser, username: string, action: string): void {
+        if (!isOwnerOrAdmin(user, { username })) {
+            throw new Err(403, null, `Only a System Administrator can ${action} login sessions for another user`);
+        }
+    }
+
+    /** Remove the login sessions of a user and close every WebSocket they hold */
+    async revokeAccess(username: string): Promise<void> {
         await revokeSessions(this.config, await this.config.models.ProfileSession.idsFor(username));
+        await revokeWebSockets(this.config, { usernames: [username] });
     }
 
     /**

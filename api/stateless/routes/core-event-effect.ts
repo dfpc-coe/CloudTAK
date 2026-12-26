@@ -9,12 +9,14 @@ import { CoreEventEffect_Status } from '../../common/enums.js';
 import type ConfigStateless from '../config.js';
 import EntityControl from '../lib/control/entity.js';
 import * as Default from '../lib/constants.js';
+import { CoreEventEffectControl } from '../../common/control/nested.js';
 
 /**
  * Devices acting on a Core Event - a token needs both the Event scope and
  * the Effect scope for an operation
  */
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const effectControl = new CoreEventEffectControl(config);
     const eventControl = new EntityControl(config, 'Event');
     const deviceControl = new EntityControl(config, 'Device');
 
@@ -26,13 +28,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         event: Type.String({ format: 'uuid' }),
         effect: Type.String({ format: 'uuid' }),
     });
-
-    /** Load an Effect, ensuring it belongs to the Event in the URL */
-    async function loadEffect(event: string, effect: string) {
-        const loaded = await config.models.CoreEventEffect.from(effect);
-        if (loaded.event !== event) throw new Err(404, null, 'Effect does not belong to this Event');
-        return loaded;
-    }
 
     await schema.get('/core/event/:event/effect', {
         name: 'List Effects',
@@ -66,8 +61,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureAccess(auth, event, connection);
+            await eventControl.from(auth, req.params.event, connection);
 
             const status = req.query.status === undefined ? sql`True` : sql`status = ${req.query.status}`;
             const device = req.query.device === undefined ? sql`True` : sql`device = ${req.query.device}`;
@@ -103,10 +97,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureAccess(auth, event, connection);
+            await eventControl.from(auth, req.params.event, connection);
 
-            res.json(await loadEffect(req.params.event, req.params.effect));
+            res.json(await effectControl.from(req.params.event, req.params.effect));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -149,11 +142,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureEditable(auth, event, connection);
+            await eventControl.fromEditable(auth, req.params.event, connection);
 
-            const device = await config.models.CoreDevice.augmented_from(req.body.device);
-            await deviceControl.ensureAccess(auth, device, connection);
+            await deviceControl.from(auth, req.body.device, connection);
 
             const effect = await config.models.CoreEventEffect.generate({
                 ...req.body,
@@ -191,10 +182,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureEditable(auth, event, connection);
+            await eventControl.fromEditable(auth, req.params.event, connection);
 
-            await loadEffect(req.params.event, req.params.effect);
+            await effectControl.from(req.params.event, req.params.effect);
 
             const effect = await config.models.CoreEventEffect.commit(req.params.effect, {
                 ...req.body,
@@ -219,10 +209,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureEditable(auth, event, connection);
+            await eventControl.fromEditable(auth, req.params.event, connection);
 
-            await loadEffect(req.params.event, req.params.effect);
+            await effectControl.from(req.params.event, req.params.effect);
 
             await config.models.CoreEventEffect.delete(req.params.effect);
 

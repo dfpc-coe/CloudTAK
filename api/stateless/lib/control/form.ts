@@ -10,7 +10,7 @@ import type { CoreFormResponse, CoreFormResponseResponse } from '../../../common
 import type ConfigStateless from '../../config.js';
 import { userChannels, userWriteChannels, ensureWriteChannels } from '../../../common/control/tak-channels.js';
 import EntityControl from './entity.js';
-import type { SharedEntity } from './entity.js';
+import { isOwner, isOwnerOrAdmin } from '../../../common/access.js';
 
 const regExp = Object.assign((pattern: string) => {
     const re = RE2JS.compile(pattern);
@@ -43,7 +43,7 @@ function compile(schema: Record<string, unknown>): { ajv: Ajv; validate: Validat
  */
 export default class FormControl {
     config: ConfigStateless;
-    eventControl: EntityControl;
+    eventControl: EntityControl<'Event'>;
 
     constructor(config: ConfigStateless) {
         this.config = config;
@@ -52,7 +52,7 @@ export default class FormControl {
 
     /** Is the requester the author of the Form - the user that created it or a System Admin */
     isFormAuthor(user: AuthUser, form: Static<typeof CoreFormResponse>): boolean {
-        return user.is_admin() || form.username === user.email;
+        return isOwnerOrAdmin(user, form);
     }
 
     /** List the Forms visible to the requester - all for System Admins, otherwise their own and those shared with their active channels */
@@ -97,13 +97,32 @@ export default class FormControl {
         throw new Err(403, null, 'You do not have permission to access this Form');
     }
 
-    /** Resolve a Form and check the caller may see it */
-    async formAccess(user: AuthUser, id: string): Promise<Static<typeof CoreFormResponse>> {
+    /** A Form the requester may see */
+    async from(user: AuthUser, id: string): Promise<Static<typeof CoreFormResponse>> {
         const form = await this.config.models.CoreForm.augmented_from(id);
 
         await this.ensureFormAccess(user, form);
 
         return form;
+    }
+
+    /** A Form for its author alone - `action` names what only they may do */
+    async fromAuthored(user: AuthUser, id: string, action: string): Promise<Static<typeof CoreFormResponse>> {
+        const form = await this.config.models.CoreForm.augmented_from(id);
+
+        if (!this.isFormAuthor(user, form)) {
+            throw new Err(403, null, `Only the Form author can ${action} this Form`);
+        }
+
+        return form;
+    }
+
+    async fromUnchecked(id: string): Promise<Static<typeof CoreFormResponse>> {
+        return await this.config.models.CoreForm.augmented_from(id);
+    }
+
+    async responseFromUnchecked(id: string): Promise<Static<typeof CoreFormResponseResponse>> {
+        return await this.config.models.CoreFormResponse.augmented_from(id);
     }
 
     /**
@@ -114,7 +133,7 @@ export default class FormControl {
         form: Static<typeof CoreFormResponse>;
         response: Static<typeof CoreFormResponseResponse>;
     }> {
-        const f = await this.formAccess(user, form);
+        const f = await this.from(user, form);
 
         const response = await this.config.models.CoreFormResponse.augmented_from(id);
 
@@ -127,16 +146,7 @@ export default class FormControl {
 
     /** May the requester edit or delete a Response - the submitter, the Form author, or a System Admin */
     canEditResponse(user: AuthUser, form: Static<typeof CoreFormResponse>, response: Static<typeof CoreFormResponseResponse>): boolean {
-        return this.isFormAuthor(user, form) || response.username === user.email;
-    }
-
-    /**
-     * An Event's Responses are visible under the same rule as the Event
-     * itself - its creator, System Admins, and any user with an active
-     * channel the Event has been shared with
-     */
-    async ensureEventAccess(user: AuthUser, event: SharedEntity): Promise<void> {
-        await this.eventControl.ensureAccess(user, event, null);
+        return this.isFormAuthor(user, form) || isOwner(user, response);
     }
 
     /**
@@ -146,8 +156,7 @@ export default class FormControl {
      */
     async ensureEvents(user: AuthUser, events: string[]): Promise<void> {
         for (const event of events) {
-            const augmented = await this.config.models.CoreEntity.augmented_from(event);
-            await this.ensureEventAccess(user, augmented);
+            await this.eventControl.from(user, event, null);
         }
     }
 

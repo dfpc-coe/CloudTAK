@@ -15,6 +15,7 @@ import S3 from '../../../common/aws/s3.js';
 import type { CoreBlob } from '../../../common/schema.js';
 import type { CoreBlobResponse, CoreBlobPatch } from '../../../common/types.js';
 import EntityKindControl from './entity-kind.js';
+import { isOwner } from '../../../common/access.js';
 
 type Row = InferSelectModel<typeof CoreBlob>;
 type Item = Static<typeof CoreBlobResponse>;
@@ -39,7 +40,7 @@ export default class BlobControl extends EntityKindControl {
         const blob = await this.config.models.CoreBlob.linked(entityid, blobid);
 
         if (control.isCreator(auth, entity, connection)) return;
-        if (auth instanceof AuthUser && blob.username === auth.email) return;
+        if (auth instanceof AuthUser && isOwner(auth, blob)) return;
         if (connection !== null && blob.connection === connection) return;
 
         throw new Err(403, null, 'Only the uploader of a Blob or the creator of its Entity may change it');

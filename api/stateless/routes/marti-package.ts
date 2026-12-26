@@ -11,7 +11,7 @@ import { fromProtocol } from '../lib/factory-basemap.js';
 import { StandardResponse } from '../../common/types.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
+import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import ProfileOverlayControl from '../../common/control/profile-overlay.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
@@ -22,12 +22,15 @@ import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import { Content } from '@tak-ps/node-tak/lib/api/files';
 import { Package } from '@tak-ps/node-tak/lib/api/package';
 import { TAKAPI } from '@tak-ps/node-tak';
-import stream2buffer from '../lib/stream.js';
 import { PackageResponse } from './types.js';
 import { authenticatedProfile } from '../../common/control/profile.js';
 import TAKServerControl, { profileUid } from '../../common/control/takserver.js';
 import MissionControl from '../lib/control/mission.js';
+import BasemapControl from '../lib/control/basemap.js';
+import AttachmentControl from '../lib/control/attachment.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
+import { ProfileConfigControl } from '../../common/control/personal.js';
+import ProfileFileControl from '../../common/control/profile-file.js';
 
 /** Names of the active channels a list of channels can send to */
 function activeChannelNames(channels: Channel[]): Set<string> {
@@ -122,8 +125,12 @@ function packageExpirationForUpdate(value: string | number | null | undefined): 
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileFileControl = new ProfileFileControl(config);
+    const profileConfigControl = new ProfileConfigControl(config);
     const takserver = new TAKServerControl(config);
     const missionControl = new MissionControl(config);
+    const basemapControl = new BasemapControl(config);
+    const attachmentControl = new AttachmentControl(config);
     const overlayControl = new ProfileOverlayControl(config);
 
     await schema.post('/marti/package', {
@@ -145,6 +152,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             'multipart/form-data': true,
         },
         res: Package,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -174,27 +182,32 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const packages = await readMultipart(req, { files: 1 }, async (file) => {
                     const parsedName = path.parse(path.basename(file.name || 'package'));
                     const safeName = parsedName.base || 'package';
-                    const input = await stream2buffer(file.body);
-
-                    if (!input.length) {
-                        throw new Err(400, null, 'No File Provided');
-                    }
+                    const input = await attachmentControl.stage(file.body);
 
                     try {
-                        return await DataPackage.parse(input, {
-                            name: safeName,
-                        });
-                    } catch (err) {
-                        console.error('ok - treating as unique file (not a DataPackage)', err);
+                        if (!input.size) {
+                            throw new Err(400, null, 'No File Provided');
+                        }
 
-                        const pkg = new DataPackage(id, id);
+                        try {
+                            return await DataPackage.parse(input.path, {
+                                name: safeName,
+                                cleanup: false,
+                            });
+                        } catch (err) {
+                            console.error('ok - treating as unique file (not a DataPackage)', err);
 
-                        pkg.settings.name = req.query.name || safeName;
-                        await pkg.addFile(input, {
-                            name: safeName,
-                        });
+                            const pkg = new DataPackage(id, id);
 
-                        return pkg;
+                            pkg.settings.name = req.query.name || safeName;
+                            await pkg.addFile(fs.createReadStream(input.path), {
+                                name: safeName,
+                            });
+
+                            return pkg;
+                        }
+                    } finally {
+                        await input.cleanup();
                     }
                 });
 
@@ -282,6 +295,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: Content,
+        security: Auth.security(),
     }, async (req, res) => {
         let pkg: DataPackage | undefined;
         let missionPkg: MissionPackage | undefined;
@@ -324,18 +338,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             for (const attachment of resolved.attachments) {
-                await pkg.addFile(attachment.body, {
+                await pkg.addFile(await S3.get(attachment.key), {
                     name: path.basename(attachment.name),
                     attachment: attachment.uid,
                 });
             }
 
             for (const basemapid of req.body.basemaps) {
-                const basemap = await config.models.Basemap.from(basemapid);
-
-                if (basemap.username && basemap.username !== user.email && user.access === AuthUserAccess.USER) {
-                    throw new Err(400, null, 'You don\'t have permission to access this resource');
-                }
+                const basemap = await basemapControl.from(user, basemapid);
 
                 const xml: string = (new BasemapParser({
                     customMapSource: {
@@ -357,16 +367,13 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             for (const asset of req.body.assets) {
-                const file = await config.models.ProfileFile.from(asset.id);
-
-                if (file.username !== user.email) {
-                    throw new Err(400, null, 'You can only attach your own files');
-                }
-
-                const body = await stream2buffer(await S3.get(`profile/${user.email}/${file.id}${path.parse(file.name).ext}`));
+                const file = await profileFileControl.fromOwned(user, asset.id, {
+                    status: 400,
+                    message: 'You can only attach your own files',
+                });
 
                 for (const p of pkgs) {
-                    await p.addFile(body, {
+                    await p.addFile(await S3.get(`profile/${user.email}/${file.id}${path.parse(file.name).ext}`), {
                         name: path.basename(file.name),
                     });
                 }
@@ -419,7 +426,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 && (await config.hub.connectionStatus([profile.username]))[profile.username] !== 'unknown'
             ) {
                 const url = new URL(config.server.api);
-                const configs = await config.models.ProfileConfig.from(profile.username);
+                const configs = await profileConfigControl.from(user, profile.username);
 
                 const cot = new FileShare({
                     filename: id,
@@ -491,6 +498,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(PackageResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let auth;
@@ -554,6 +562,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             uid: Type.String(),
         }),
         res: PackageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -581,6 +590,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         body: Type.Object({
             channels: Type.Optional(Type.Array(Type.String(), {
+                minItems: 1,
                 description: 'Channels to assign to the latest package version',
             })),
             keywords: Type.Optional(Type.Array(Type.String(), {
@@ -591,6 +601,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: PackageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -613,7 +624,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const current = packageSummary(req.params.uid, pkgs.results);
             const latest = current.items[current.items.length - 1];
 
-            if (user.access !== AuthUserAccess.ADMIN) {
+            if (!user.is_admin()) {
+                if (!latest.SubmissionUser || canonicalUsername(latest.SubmissionUser) !== user.email) {
+                    throw new Err(403, null, 'Insufficient Access to update Package');
+                }
+
                 const profile = await authenticatedProfile(config, user.email);
                 const userApi = await takserver.withAuth(profile.auth);
 
@@ -712,6 +727,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             impersonate: Type.Optional(Type.Union([Type.Boolean(), Type.String()])),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -738,7 +754,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await Auth.as_user(config, req, { admin: true });
             } else if (
                 (!pkg.SubmissionUser || canonicalUsername(pkg.SubmissionUser) !== user.email)
-                && user.access !== AuthUserAccess.ADMIN
+                && !user.is_admin()
             ) {
                 throw new Err(403, null, 'Insufficient Access to delete Package');
             }

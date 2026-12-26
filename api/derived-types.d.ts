@@ -5690,7 +5690,6 @@ export interface paths {
                                 /** @description Allow a single layer to diff sync with TAK */
                                 mission_diff: boolean;
                                 mission_role: string;
-                                mission_token: string | null;
                                 mission_guid: string | null;
                                 mission_groups: string[];
                                 assets: string[];

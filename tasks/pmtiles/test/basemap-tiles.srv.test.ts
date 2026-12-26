@@ -291,6 +291,14 @@ test('GET /tiles/basemap/:basemapid/tiles rejects other users for a user-scoped 
     assert.equal((await res.json()).message, 'You don\'t have permission to access this resource');
 });
 
+test('GET /tiles/basemap/:basemapid/tiles rejects agency admins for a user-scoped basemap', async () => {
+    const token = jwt.sign({ email: 'agency@example.com', access: 'agency' }, 'test-secret');
+    const res = await fetch(`${baseURL()}/tiles/basemap/42/tiles?token=${token}`);
+
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).message, 'You don\'t have permission to access this resource');
+});
+
 test('GET /tiles/basemap/:basemapid/tiles allows admins for a user-scoped basemap', async () => {
     const token = jwt.sign({ email: 'admin@example.com', access: 'admin' }, 'test-secret');
     const res = await fetch(`${baseURL()}/tiles/basemap/42/tiles?token=${token}`);

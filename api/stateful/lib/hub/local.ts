@@ -5,10 +5,12 @@ import { WebSocket_Event } from '../../../common/enums.js';
 import type { Connection } from '../../../common/schema.js';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { GeofenceStatus } from '../connection-geofence.js';
-import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest } from '../../../common/hub/index.js';
+import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest, WebSocketRevoke } from '../../../common/hub/index.js';
 import type { Channel } from '../../../common/control/tak-channels.js';
 import type ConfigStateful from '../../config.js';
 import { toSecondary } from '../location-arbiter.js';
+import ConnectionControl from '../../../common/control/connection.js';
+import ProfileControl from '../../../common/control/profile.js';
 
 export default class LocalHub implements HubClient {
     config: ConfigStateful;
@@ -25,7 +27,7 @@ export default class LocalHub implements HubClient {
 
         let connection: InferSelectModel<typeof Connection> | undefined;
         try {
-            connection = await this.config.models.Connection.from(id);
+            connection = await ConnectionControl.fromUnchecked(this.config, id);
         } catch (err) {
             if (err instanceof Error && 'status' in err && err.status === 404) {
                 connection = undefined;
@@ -86,7 +88,7 @@ export default class LocalHub implements HubClient {
     }
 
     async serverRefresh(opts: { refreshAll?: boolean } = {}): Promise<ConnStatus> {
-        this.config.server = await this.config.models.Server.from(this.config.server.id);
+        await this.config.serverReload();
 
         if (opts.refreshAll) {
             await this.config.conns.refresh();
@@ -128,7 +130,7 @@ export default class LocalHub implements HubClient {
         let client = this.config.conns.get(req.connection);
 
         if (req.ensureProfile && typeof req.connection === 'string') {
-            const profile = await this.config.models.Profile.from(req.connection);
+            const profile = await new ProfileControl(this.config).fromUnchecked(req.connection);
 
             if (!profile.auth || !profile.auth.cert || !profile.auth.key) {
                 throw new Err(400, null, 'Profile auth certificate not configured');
@@ -205,20 +207,28 @@ export default class LocalHub implements HubClient {
         return presence;
     }
 
-    async wsRevoke(sessions: string[]): Promise<void> {
-        const revoked = new Set(sessions);
-        const raw = JSON.stringify({ type: 'logout', properties: { message: 'Session revoked' } });
+    async wsRevoke(revoke: WebSocketRevoke): Promise<void> {
+        const sessions = new Set(revoke.sessions);
+        const tokens = new Set(revoke.tokens);
+        const usernames = new Set(revoke.usernames);
 
-        for (const clients of this.config.wsClients.values()) {
+        for (const [key, clients] of this.config.wsClients.entries()) {
             for (const client of clients) {
-                if (!client.session || !revoked.has(client.session)) continue;
+                const { session, token, username } = client.owner;
+
+                let message: string;
+                if (session && sessions.has(session)) message = 'Session revoked';
+                else if (token && tokens.has(token)) message = 'Token revoked';
+                else if (username && usernames.has(username)) message = 'Access revoked';
+                else continue;
+
                 if (client.ws.readyState !== WebSocket.OPEN) continue;
 
                 try {
-                    client.ws.send(raw);
+                    client.ws.send(JSON.stringify({ type: 'logout', properties: { message } }));
                     client.ws.close();
                 } catch (err) {
-                    console.error(`Error: Failed to revoke session ${client.session}:`, err);
+                    console.error(`Error: Failed to close a revoked WebSocket of ${key}:`, err);
                 }
             }
         }

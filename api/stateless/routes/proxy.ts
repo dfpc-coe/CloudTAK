@@ -36,6 +36,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             body: Type.Any(),
             encoding: Type.Optional(Type.String({ enum: ['base64'] })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -98,8 +99,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ token: true }),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const { contentType, body } = await fetchProxyImage(config, req.query.url);
 
             res.setHeader('Content-Type', contentType);

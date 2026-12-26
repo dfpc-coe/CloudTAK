@@ -221,4 +221,84 @@ test('GET: api/basemap/1 - Ensure Old Sharing Token is unusable', async () => {
     }
 });
 
+
+test('PATCH: api/basemap/1 - Scope Change Rotates Sharing Token', async () => {
+    try {
+        const before = await flight.fetch('/api/basemap/1', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+
+        assert.ok(before.body.sharing_token);
+
+        const res = await flight.fetch('/api/basemap/1', {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                scope: 'server',
+            },
+        }, true);
+
+        assert.equal(res.body.username, null);
+        assert.equal(res.body.sharing_enabled, true);
+        assert.ok(res.body.sharing_token);
+        assert.notEqual(res.body.sharing_token, before.body.sharing_token);
+
+        const old = await flight.fetch(`/api/basemap/1?token=${before.body.sharing_token}`, {
+            method: 'GET',
+        }, false);
+
+        assert.equal(old.status, 400);
+
+        const current = await flight.fetch(`/api/basemap/1?token=${res.body.sharing_token}`, {
+            method: 'GET',
+        }, true);
+
+        assert.equal(current.body.id, 1);
+
+        const same = await flight.fetch('/api/basemap/1', {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Renamed Basemap',
+            },
+        }, true);
+
+        assert.equal(same.body.sharing_token, res.body.sharing_token);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/esri - Sharing Token Rejected', async () => {
+    try {
+        const basemap = await flight.fetch('/api/basemap/1', {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, true);
+
+        const res = await flight.fetch('/api/esri', {
+            method: 'POST',
+            auth: {
+                bearer: basemap.body.sharing_token,
+            },
+            body: {
+                url: 'https://example.com/arcgis/rest/services',
+            },
+        }, false);
+
+        assert.ok([401, 403].includes(res.status), `status ${res.status}`);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 flight.landing();

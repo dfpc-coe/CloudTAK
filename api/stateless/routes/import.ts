@@ -17,8 +17,10 @@ import { ImportResponse, ImportResult, StandardResponse } from '../../common/typ
 import { Import_Status } from '../../common/enums.js';
 import { Import } from '../../common/schema.js';
 import * as Default from '../lib/constants.js';
+import ProfileFileControl from '../../common/control/profile-file.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileFileControl = new ProfileFileControl(config);
     const importControl = new ImportControl(config);
     const overlayControl = new ProfileOverlayControl(config);
 
@@ -115,6 +117,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             config: Type.Optional(Type.Any()),
         }),
         res: ImportResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -141,6 +144,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             'multipart/form-data': true,
         },
         res: ImportResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -150,10 +154,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 throw new Err(400, null, 'Unsupported Content-Type');
             }
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
+            const imported = await importControl.fromOwned(user, req.params.import);
 
             if (imported.status !== Import_Status.EMPTY) throw new Err(400, null, 'An asset is already associated with this import');
-            if (imported.username !== user.email) throw new Err(400, null, 'You did not create this import');
 
             await readMultipart(req, { files: 1 }, async (file) => {
                 const ext = path.parse(file.name).ext;
@@ -171,7 +174,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 }
             });
 
-            res.json(await config.models.Import.augmented_from(req.params.import));
+            res.json(await importControl.fromUnchecked(req.params.import));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -191,6 +194,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 ext: Type.String(),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -250,18 +254,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.IMPORT] }),
     }, async (req, res) => {
         try {
-            const auth = await Auth.is_auth(config, req, {
-                resources: [{ access: AuthResourceAccess.IMPORT, id: req.params.import }],
-            });
+            const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            if (auth instanceof AuthUser) {
-                const user = auth as AuthUser;
-                if (imported.username !== user.email && !user.is_admin()) {
-                    throw new Err(400, null, 'You did not create this import');
-                }
-            }
+            const imported = await importControl.from(auth, req.params.import);
 
             res.json(imported);
         } catch (err) {
@@ -288,11 +283,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const imp = await config.models.Import.from(req.params.import);
-
-            if (imp.username !== user.email && !user.is_admin()) {
-                throw new Err(403, null, 'You do not have permission to download this import');
-            }
+            const imp = await importControl.from(user, req.params.import, {
+                status: 403,
+                message: 'You do not have permission to download this import',
+            });
 
             const stream = await S3.get(`import/${req.params.import}${path.parse(imp.name).ext}`);
 
@@ -322,18 +316,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.IMPORT] }),
     }, async (req, res) => {
         try {
-            const auth = await Auth.is_auth(config, req, {
-                resources: [{ access: AuthResourceAccess.IMPORT, id: req.params.import }],
-            });
+            const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            if (auth instanceof AuthUser) {
-                const user = auth as AuthUser;
-                if (imported.username !== user.email && !user.is_admin()) {
-                    throw new Err(400, null, 'You did not create this import');
-                }
-            }
+            await importControl.from(auth, req.params.import);
 
             const result = await config.models.ImportResult.generate({
                 ...req.body,
@@ -366,16 +351,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.IMPORT] }),
     }, async (req, res) => {
         try {
-            const auth = await Auth.is_auth(config, req, {
-                resources: [{ access: AuthResourceAccess.IMPORT, id: req.params.import }],
-            });
+            const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            if (auth instanceof AuthUser) {
-                const user = auth as AuthUser;
-                if (imported.username !== user.email) throw new Err(400, null, 'You did not create this import');
-            }
+            const imported = await importControl.fromOwned(auth, req.params.import);
 
             const response = await importControl.update(req.params.import, req.body);
 
@@ -384,7 +362,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     if (result.type !== ImportResultTypeEnum.ASSET) continue;
 
                     try {
-                        const asset = await config.models.ProfileFile.from(result.type_id);
+                        const asset = await profileFileControl.fromUnchecked(result.type_id);
+                        if (asset.username !== imported.username) continue;
                         if (!asset.artifacts.some(artifact => artifact.ext === '.pmtiles')) continue;
 
                         const tilejson = await profileAssetTileJSON(config, {
@@ -393,7 +372,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                             asset: asset.id,
                         });
 
-                        const { overlay, created } = await overlayControl.upsert(asset.username, {
+                        const { overlay, created } = await overlayControl.upsert({ email: asset.username, is_admin: () => false }, {
                             name: asset.name,
                             mode: 'profile',
                             mode_id: asset.name,
@@ -427,13 +406,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             import: Type.String(),
         }),
         res: ImportResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const imported = await config.models.Import.augmented_from(req.params.import);
-
-            if (imported.username !== user.email && !user.is_admin()) throw new Err(400, null, 'You did not create this import');
+            await importControl.from(user, req.params.import);
 
             const response = await importControl.retry(req.params.import);
 
@@ -454,18 +432,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.IMPORT] }),
     }, async (req, res) => {
         try {
-            const auth = await Auth.is_auth(config, req, {
-                resources: [{ access: AuthResourceAccess.IMPORT, id: req.params.import }],
-            });
+            const auth = await Auth.is_auth(config, req, { import: req.params.import });
 
-            const imported = await config.models.Import.from(req.params.import);
-
-            if (auth instanceof AuthUser) {
-                const user = auth as AuthUser;
-                if (imported.username !== user.email && !user.is_admin()) {
-                    throw new Err(400, null, 'You did not create this import');
-                }
-            }
+            await importControl.from(auth, req.params.import);
 
             await importControl.delete(req.params.import);
 

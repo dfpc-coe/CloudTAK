@@ -76,9 +76,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await deviceControl.resourceConnection(auth) : null;
 
-            const device = await config.models.CoreDevice.augmented_from(req.params.device);
-
-            await deviceControl.ensureAccess(auth, device, connection);
+            const device = await deviceControl.from(auth, req.params.device, connection);
 
             res.json(device);
         } catch (err) {
@@ -175,7 +173,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             notifyCoreDevice(config, id);
 
-            res.json(await config.models.CoreDevice.augmented_from(id));
+            res.json(await deviceControl.fromUnchecked(id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -232,11 +230,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await deviceControl.resourceConnection(auth) : null;
 
-            const device = await config.models.CoreDevice.augmented_from(req.params.device);
-
-            if (!deviceControl.isCreator(auth, device, connection)) {
-                throw new Err(403, null, 'Only the Device creator can modify this Device');
-            }
+            const device = await deviceControl.fromCreator(auth, req.params.device, connection, 'modify');
 
             const { channels: requested, external_id, ...body } = req.body;
 
@@ -250,7 +244,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             notifyCoreDevice(config, req.params.device);
 
-            res.json(await config.models.CoreDevice.augmented_from(req.params.device));
+            res.json(await deviceControl.fromUnchecked(req.params.device));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -273,11 +267,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             const connection = auth instanceof AuthResource ? await deviceControl.resourceConnection(auth) : null;
 
-            const device = await config.models.CoreDevice.augmented_from(req.params.device);
-
-            if (!deviceControl.isCreator(auth, device, connection)) {
-                throw new Err(403, null, 'Only the Device creator can delete this Device');
-            }
+            await deviceControl.fromCreator(auth, req.params.device, connection, 'delete');
 
             await config.models.CoreDevice.delete(req.params.device);
 

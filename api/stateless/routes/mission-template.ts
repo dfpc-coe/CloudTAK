@@ -12,8 +12,13 @@ import { PaletteFeatureStyle } from '../lib/palette.js';
 import { BasicGeometryType } from '../../common/enums.js';
 import * as Default from '../lib/constants.js';
 import FormControl from '../lib/control/form.js';
+import { PaletteFeatureControl } from '../../common/control/nested.js';
+import { MissionTemplateControl, MissionTemplateLogControl } from '../../common/control/shared.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const templateControl = new MissionTemplateControl(config);
+    const templateLogControl = new MissionTemplateLogControl(config);
+    const paletteFeatureControl = new PaletteFeatureControl(config);
     const formControl = new FormControl(config);
 
     await schema.get('/template/mission', {
@@ -34,10 +39,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(MissionTemplateResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.MissionTemplate.augmented_list({
                 limit: req.query.limit,
                 page: req.query.page,
@@ -62,11 +66,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             mission: Type.String(),
         }),
         res: MissionTemplateSingleResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            const template = await config.models.MissionTemplate.augmented_from(req.params.mission);
+            const template = await templateControl.from(await Auth.as_user(config, req), req.params.mission);
 
             res.json(template);
         } catch (err) {
@@ -97,8 +100,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await Sprites.validate({
                 data: req.body.icon,
             });
@@ -108,7 +109,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 keywords: req.body.keywords.join(','),
             });
 
-            res.json(await config.models.MissionTemplate.augmented_from(template.id));
+            res.json(await templateControl.fromUnchecked(template.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -131,8 +132,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             if (req.body.icon) {
                 await Sprites.validate({
                     data: req.body.icon,
@@ -144,7 +143,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 keywords: req.body.keywords ? req.body.keywords.join(',') : undefined,
             });
 
-            res.json(await config.models.MissionTemplate.augmented_from(req.params.mission));
+            res.json(await templateControl.fromUnchecked(req.params.mission));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -161,8 +160,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await config.models.PaletteFeature.delete(sql`template = ${req.params.mission}`);
             await config.models.MissionTemplateLog.delete(sql`template = ${req.params.mission}`);
 
@@ -195,10 +192,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(MissionTemplateLogResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.MissionTemplateLog.augmented_list({
                 limit: req.query.limit,
                 page: req.query.page,
@@ -225,11 +221,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             log: Type.String(),
         }),
         res: MissionTemplateLogResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            const log = await config.models.MissionTemplateLog.augmented_from(req.params.log);
+            const log = await templateLogControl.from(await Auth.as_user(config, req), req.params.log);
 
             res.json(log);
         } catch (err) {
@@ -266,8 +261,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             if (req.body.icon) {
                 await Sprites.validate({
                     data: req.body.icon,
@@ -282,7 +275,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 template: req.params.mission,
             });
 
-            res.json(await config.models.MissionTemplateLog.augmented_from(log.id));
+            res.json(await templateLogControl.fromUnchecked(log.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -307,8 +300,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             if (req.body.icon) {
                 await Sprites.validate({
                     data: req.body.icon,
@@ -324,7 +315,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 keywords: req.body.keywords ? req.body.keywords.join(',') : undefined,
             });
 
-            res.json(await config.models.MissionTemplateLog.augmented_from(log.id));
+            res.json(await templateLogControl.fromUnchecked(log.id));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -342,8 +333,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await config.models.MissionTemplateLog.delete(req.params.log);
 
             res.json({ status: 200, message: 'Mission Template Log Deleted' });
@@ -373,10 +362,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(PaletteFeatureResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.PaletteFeature.list({
                 limit: req.query.limit,
                 page: req.query.page,
@@ -403,15 +391,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             feature: Type.String(),
         }),
         res: PaletteFeatureResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            const feature = await config.models.PaletteFeature.from(req.params.feature);
-
-            if (feature.template !== req.params.mission) {
-                throw new Err(400, null, 'Palette feature does not belong to Mission Template specified');
-            }
+            const feature = await paletteFeatureControl.from(req.params.mission, req.params.feature);
 
             res.json(feature);
         } catch (err) {
@@ -435,8 +418,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const feature = await config.models.PaletteFeature.generate({
                 template: req.params.mission,
                 ...req.body,
@@ -465,13 +446,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            let feature = await config.models.PaletteFeature.from(req.params.feature);
-
-            if (feature.template !== req.params.mission) {
-                throw new Err(400, null, 'Palette feature does not belong to Mission Template specified');
-            }
+            let feature = await paletteFeatureControl.from(req.params.mission, req.params.feature);
 
             feature = await config.models.PaletteFeature.commit(req.params.feature, {
                 ...req.body,
@@ -495,13 +470,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            const feature = await config.models.PaletteFeature.from(req.params.feature);
-
-            if (feature.template !== req.params.mission) {
-                throw new Err(400, null, 'Palette feature does not belong to Mission Template specified');
-            }
+            await paletteFeatureControl.from(req.params.mission, req.params.feature);
 
             await config.models.PaletteFeature.delete(req.params.feature);
 

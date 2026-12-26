@@ -84,6 +84,31 @@ test('Layer token: api/connection/1/video/lease - video:read only', async () => 
     }
 });
 
+test('Layer token: api/connection/1/video/lease - permanent denied', async () => {
+    try {
+        await flight.config!.models.Layer.generate({
+            name: 'Video Lease Create Layer',
+            task: 1,
+            version: '1.0.0',
+            connection: 1,
+            permissions: ['video:create'],
+        });
+
+        const layerToken = 'etl.' + jwt.sign({ access: 'layer', id: 2, internal: true }, 'coe-wildland-fire');
+
+        const create = await flight.fetch('/api/connection/1/video/lease', {
+            method: 'POST',
+            auth: { bearer: layerToken },
+            body: { name: 'Permanent Lease', permanent: true },
+        }, false);
+
+        assert.equal(create.status, 400);
+        assert.equal(create.body.message, 'Only Administrators can request permanent leases');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('PUT api/config', async () => {
     try {
         const res = await flight.fetch('/api/config', {

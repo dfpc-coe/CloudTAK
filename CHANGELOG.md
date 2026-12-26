@@ -1,4 +1,4 @@
-# CHANGELOG
+t CHANGELOG
 
 ## Emoji Cheatsheet
 - :pencil2: doc updates
@@ -24,7 +24,101 @@
 
 ### Pending Release
 
+- :bug: A WebRTC stream in the video player showed a play button over the playing video and no controls (pause, mute, fullscreen) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2218
 - :bug: Notifications denied by the browser, such as in a private window, are explained in the Permissions dialog & Settings instead of offering a retry that cannot work - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2201
+
+### v14.21.13 - 2026-12-25
+
+- :bug: With an external User Provider configured, a Passkey login and `POST /api/login/refresh` issued a session with the role stored at the last password or SSO login, so a removed System Administrator role was kept for as long as the session was refreshed or a Passkey was used. Both now read the current role from the User Provider - BTY-2026-12-25-Removed-Admin-Role-Survives-Passkey-And-Refresh
+- :bug: A Plugin loaded on a device kept running after the device was wiped for a different user, until the app was next restarted. Wiping the device now unloads every loaded Plugin, and the app reloads after `Not Me` or once a different user signs in - Credit Jodi Patricia - BTY-2026-12-25-Plugin-Keeps-Running-After-User-Switch
+- :arrow_up: Update `@tak-ps/node-tak` to v12.48.1, which encodes every identifier placed in the path of a TAK Server request as a single segment and refuses `.`, `..` & empty values - BTY-2026-12-25-Unencoded-Values-In-Request-Paths
+- :bug: `PUT /api/ldap/user/:email` placed the `email` parameter into the path of its request to the external User Provider without encoding it, so a logged in user could use `..\` or `../` to have the API request a different path of the Provider with its own credentials, and read the reply out of the error returned. Every value placed in the path of a request to the User Provider, the Media Server, the Hub or an ArcGIS Portal, and of the Import task's requests to the API, is now encoded as a single segment, and `.`, `..` & empty values are refused - Credit Mas Bolo - BTY-2026-12-25-Unencoded-Values-In-Request-Paths
+- :rocket: `GET /api/marti/missions/:guid/log?format=csv` wrote Mission Log content to the CSV as written, so an entry starting with `=`, `+`, `-` or `@` was read as a formula by a spreadsheet. Such cells are now prefixed with `'` so they are shown as text - Credit Jodi Patricia - BTY-2026-12-25-Mission-Log-CSV-Formula-Cells
+- :bug: `PATCH /api/server` on a server that has not been set up created the System Administrator when the request left out the Admin Certificate, and left the server open to another first setup. A server holding only half of the Admin Certificate & Key accepted changes without a login. First setup now requires the Admin Certificate & Key, half of a pair is refused, and a half configured server requires a System Administrator - Credit Jodi Patricia - BTY-2026-12-25-First-Setup-Repeatable-Without-Admin-Certificate
+- :bug: A CoT whose UID contains a space or a non-ASCII character was never delivered to Outgoing Layers, as SQS does not accept such a Message Group and the rejection was not read. Such groups are now replaced by a digest, and every message SQS rejects is logged - Credit Jodi Patricia - BTY-2026-12-25-Outgoing-Layer-Messages-Dropped-For-Some-UIDs
+
+### v14.21.12 - 2026-12-25
+
+- :bug: `GET /api/connection/:connectionid/data` & `GET /api/data` returned the `mission_token` of each Data Sync, the token CloudTAK holds for its TAK Server Mission, which the single Data Sync routes already left out. It is no longer returned - Credit @ferinode - BTY-2026-12-25-Data-Sync-List-Returns-Mission-Token
+- :bug: `GET /api/video/lease` & `GET /api/video/lease/:lease` returned the `proxy` source of a Lease, which for a camera includes any username & password, to a user who can only receive from the Channel the Lease is shared with. Those users are now given the protocol of the source alone (`rtsp:`), as they already were not given the publish login - Credit @ferinode - BTY-2026-12-25-Shared-Lease-Camera-Address-Read-Only-Member
+- :bug: A Video Lease `proxy` source with an uppercase protocol (`HTTP://`) or leading whitespace was accepted as written, which the Media Server does not read the same way - it is now refused - BTY-2026-12-25-Uppercase-Source-Scheme-Skips-HLS-Guard
+- :bug: Moving a Basemap between Server & User scope with `PATCH /api/basemap/:basemapid` kept its sharing token, so a share link collected while the Basemap was Server scoped kept working after it was made private. A scope change now issues a new sharing token. The `/api/esri` helper routes no longer accept Basemap sharing tokens, or any resource token other than a Layer or Connection token - Credit William Kasadi - BTY-2026-12-24-Basemap-Sharing-Token-Exposed
+- :rocket: Add `GET /api/video/proxy` so the Media Server can read the `media::proxy::allow` list and apply it when it connects to a Lease source - requires media-infra v9.19.0 - BTY-2026-12-23-Media-Server-Camera-Redirect-SSRF
+- :bug: The ArcGIS Layer import checked the Layer URL once and then let `esri-dump` make its own requests, which followed a redirect to an internal address - a logged in user could have the API or the Tile Server request an internal service and read the Layer name out of a JSON reply. `esri-dump` now makes its requests through `@tak-ps/node-safeurl`, which checks every redirect and the address each connection is opened to - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-Esri-Import-Redirect-SSRF
+- :bug: The Tile Server checked the address of a `zxy` or `hosted` Basemap tile and then made its own connection, which looked the hostname up a second time - a logged in user who controlled a domain could answer the two lookups differently and have the Tile Server request an internal service and return its reply (DNS rebinding). Tile requests are now made through the guarded agent of `@tak-ps/node-safeurl`, which checks the address each connection is opened to - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-DNS-Rebinding-Tile-Server
+- :bug: `PUT`, `PATCH` & `DELETE` on `/api/core/entity/:entity/timeline` let a Connection or Layer token with the `timeline` permissions change a Timeline entry written by a user or another Connection, on any Entity it could edit. A token can now only change entries written by a Layer of its own Connection, or any entry of an Entity its Connection created
+
+### v14.21.11 - 2026-12-24
+
+- :bug: The Tile Server read a hosted file directly from storage when a `hosted` Basemap pointing at it was used for a composite, hillshade or slope tile, without checking that the file could be opened by the requester - a logged in user who knew the owner & ID of another user's file could read its tiles. A file is now only read when the Basemap URL carries a token issued for that file - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-Hosted-Basemap-Ownership-Check
+- :bug: A GeoChat announcing the deletion of a Chat Group was trusted by the sender UID it carried, allowing a TAK client using the UID of the owner to delete a Group owned by a CloudTAK user. A Group owned by a user of the server is now only deleted through `DELETE /api/chatroom/:chatroom` - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-GeoChat-Group-Delete-Sender-Not-Verified
+
+### v14.21.10 - 2026-12-24
+
+- :bug: `POST /api/connection/:connectionid/video/lease` allowed a Connection or Layer token to create a permanent Video Lease. Permanent Leases are now limited to System Admins, as they already were when editing a Lease - Credit @jodzskuy - BTY-2026-12-24-Connection-Token-Permanent-Video-Lease
+
+### v14.21.9 - 2026-12-24
+
+- :bug: `PATCH /api/marti/package/:uid` allowed any user sharing an active channel with a Data Package to change its keywords, channels & expiration. It is now limited to the submitter of the Data Package or a System Admin, as `DELETE` already was - #1576 - BTY-2026-12-24-Data-Package-Non-Owner-Metadata-Edit
+- :bug: The attribution of a Basemap was written to the map as HTML - it is now reduced to text & `http(s)` links - Credit @Pig-Tail - BTY-2026-12-23-Basemap-Attribution-Stored-XSS
+- :bug: `GET /api/core/entity/:entity/blob/:blob/raw` returned the `Content-Type` chosen by the uploader, allowing an uploaded file to be loaded as a same-origin script. Anything other than a PNG, JPEG, WebP or GIF image is now returned as `application/octet-stream` - Credit @Pig-Tail - BTY-2026-12-23-Basemap-Attribution-Stored-XSS
+
+### v14.21.8 - 2026-12-24
+
+- :bug: Data Package uploads, and the attachments added when a Data Package or Mission Package is built, were read into memory in full - a logged in user could exhaust the memory of the API with a large file. They are now streamed to disk or directly from storage - Credit @ferinode - BTY-2026-12-23-Upload-Size-Limits
+- :bug: The TAK XML upload of `PUT /api/basemap` had no size limit - it is now limited to 1MB
+- :rocket: A multipart upload larger than its size limit now returns a `413` instead of a truncated file - Plugin Bundle uploads over the limit return `413` where they returned `400`
+
+### v14.21.7 - 2026-12-24
+
+- :bug: The passwords of a secure Video Lease were 6 characters from `Math.random()` - short enough to guess against the unauthenticated `POST /api/video/auth` for anyone knowing the path & ID of the Lease. They are now 24 characters from a cryptographic source. The credentials of existing Leases are unchanged until rotated - Credit leviabdul03 - BTY-2026-12-23-Secure-Lease-Weak-Credentials
+
+### v14.21.6 - 2026-12-24
+
+- :bug: `GET /api/video/active` returned the `proxy` source of a Video Lease to any logged in user holding its read URL - for a camera source this is the camera address, including any username & password in it, and the user did not have to own the Lease or be a member of its channel. The source is no longer returned, `metadata.proxy` is replaced by `metadata.source_hls`, which the player uses to pick its default protocol - Credit @beartester34 - BTY-2026-12-22-View-Only-Video-Link-Camera-Credentials
+- :bug: Remove Board placements of Events that are not shared with the channel of the Board
+
+### v14.21.5 - 2026-12-24
+
+- :bug: The PMTiles task log recorded the full request URL, including the `token` query parameter of tile requests. The value of `token` is no longer written to the log - Credit @takwerx-agent - BTY-2026-11-29-Request-Log-Login-Tokens
+
+### v14.21.4 - 2026-12-24
+
+- :rocket: Index Board placements by Event - updating an Event looks up the Boards it sits on, which scanned the table
+- :bug: The API request log and the nginx access log recorded the full request URL, including the `token` query parameter used by the WebSocket, download links & tiles - anyone able to read the container log could reuse a login token until it expired. The value of `token` is no longer written to either log - Credit @takwerx-agent - BTY-2026-11-29-Request-Log-Login-Tokens
+
+### v14.21.3 - 2026-12-24
+
+- :bug: Layer Filter, Style & Mapping queries were evaluated with no limit - an Agency Admin, or a Connection or Layer token for a Connection with an Outgoing Layer, could save a filter that never finishes or a slow regular expression and stop the service evaluating it for every user. Queries are now limited to 100ms, a bounded recursion depth & sequence length, and their regular expressions are matched in linear time. A filter that exceeds a limit is suspended and its features withheld until restart. Regular expressions using lookarounds or backreferences are no longer supported and are rejected on save - Credit @beartester34 - BTY-2026-12-24-Layer-Filter-Query-Hub-Freeze
+- :bug: The Mission Log delete and Mission Layer rename routes passed the log ID & layer UID to the TAK Server without encoding them - a Layer token limited to `mission-log:delete` or `mission-layer:update` could use an ID containing `../` to have its Connection send a `DELETE` or `PUT` to another TAK Server mission endpoint, skipping the permission check for that action. Update `@tak-ps/node-tak` to `12.45.0`, which encodes both - Credit @beartester34 - BTY-2026-12-24-Layer-Token-Mission-Path-Traversal
+- :bug: The internal address check resolved a hostname once to check it, and the request then resolved it again - a logged in user in control of a hostname that answers with a public address and then a private one (DNS rebinding) could have the server request an internal address through the Image Proxy and the Basemap, ArcGIS, TileJSON & Integration requests. The check is now made against the address each connection is opened to, and the Image Proxy fetches through `@tak-ps/node-safeurl` - Credit @ferinode - BTY-2026-12-24-DNS-Rebinding-Address-Check-Bypass
+- :arrow_up: Update `@tak-ps/node-safeurl` to `1.11.0`
+- :bug: A WebSocket opened with a Profile or Connection API Token stayed open after the token was deleted or its user was disabled - deleting a token now closes the WebSockets it opened, and disabling a user closes every WebSocket they hold - Credit @beartester34 - BTY-2026-12-23-Live-Connection-Survives-Token-Revocation
+- :bug: When an Import was marked as successful, each resulting file was added to the map of the file's owner without checking that the owner created the Import - a user could have a file that another user had shared with them added to that user's map as an Overlay. Overlays are now only created for files owned by the user that created the Import - Credit @beartester34 - BTY-2026-12-23-Import-Result-Foreign-File-Overlay
+- :bug: Docker Compose installs run with `StackName=test`, which the API also used to skip its internal address checks for the test suite - a logged in user could have the server request internal addresses through the Basemap import, a Basemap `tilejson` URL, MapServer type detection or a Video Lease `proxy` source. The checks no longer depend on `StackName` and are only disabled by the test harness itself. AWS installs were not affected - Credit @beartester34 - BTY-2026-12-23-Docker-Compose-Test-Mode-SSRF
+- :bug: The Basemap feature query (lasso) on a FeatureServer or vector MapServer Basemap did not apply the internal address check used by the rest of the Basemap API - it now applies the same check & response size limit, and a FeatureServer or MapServer URL can no longer contain a query string or fragment - Credit @beartester34 - BTY-2026-12-23-Basemap-Feature-Query-SSRF
+- :bug: The Tile Server's `/tiles/public` routes accepted any token signed by the server, including the short lived state token given to an anonymous visitor when an SSO login begins - they now require a user login token
+- :bug: The token in a hosted file's tile URL opened every hosted file of the user it was issued to - it now only opens the file it was issued for
+- :bug: `PATCH /api/marti/package/:uid` with an empty `channels` list republished the Data Package to every Channel of the server certificate - at least one Channel is now required
+- :bug: `GET /api/video/lease` & `GET /api/video/lease/:lease` returned the publish credentials of a shared secure Lease to users who can only receive from its Channel - they are now only returned to the Lease owner, users who can send to the Channel & System Admins
+- :bug: Attaching a Form to a Board Column or detaching it only took read access to the Board's Channel - it now takes write access, as every other Board change does
+- :bug: Removing a Channel from a Core Event left the Event on the Boards of that Channel, where its members could still read it - the Event is now removed from those Boards
+- :bug: `PUT /api/core/entity/:entity/timeline` let a user overwrite a Timeline entry written by someone else, and become its author, by reusing its `external_id` - a user can now only update entries they wrote, as with `PATCH` & `DELETE`
+- :bug: A Profile API Token could create more API Tokens & register a Passkey, so deleting a leaked token did not end its access - both now require a login
+- :bug: The Mission Log delete & Mission Layer rename routes passed their log ID & layer UID to TAK Server unencoded, which let a Layer token reach other Mission endpoints - both are now limited to identifier characters
+
+### v14.21.2 - 2026-12-23
+
+- :bug: An initial Server configuration request that was still waiting on the TAK Server when another request finished configuration could complete and create a System Admin - it is now refused once the Server is configured - Credit @beartester34 - BTY-2026-12-23-Stale-Task-Server-Setup-Takeover
+
+### v14.21.1 - 2026-12-23
+
+- :bug: An API task started before the Server was configured accepted the initial Server configuration without a login and created a System Admin - `GET` & `PATCH /api/server` now reload the Server from the database while a task holds an unconfigured record - Credit @beartester34 - BTY-2026-12-23-Stale-Task-Server-Setup-Takeover
+- :bug: An Agency Admin could read, edit, take ownership of or delete the private Basemap of any user - a private Basemap is now limited to its owner and System Admins, including its tiles and adding it to a Data Package - Credit @beartester34
+- :bug: An Agency Admin could read or delete the private Iconset of any user - a private Iconset is now limited to its owner and System Admins - Credit @beartester34
+- :bug: The Video Lease list returned Leases assigned to a Channel that were not shared, including their stream credentials - the list now only returns Leases of other users when they are shared with a Channel the user is a member of - Credit @beartester34
+- :bug: Editing a Video Lease accepted a `proxy` source that resolves to an internal address - creating & editing a Lease now apply the same check before the source is saved or sent to the Media Server - Credit @beartester34 - BTY-2026-12-23-Video-Lease-Edit-SSRF
+- :bug: Sign in with SSO & Renew with SSO show a "Redirecting to SSO..." spinner while the browser waits for the Identity Provider - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2199
 
 ### v14.21.0 - 2026-12-23
 
@@ -138,7 +232,7 @@
 - :rocket: Add Preliminary support for signed OSX binaries for submission to App Store Connect
 
 ### v14.17.0 - 2026-12-12
- 
+
 - :rocket: Return the Profile `uuid` from the `/api/profile` & `/api/user` routes
 - :rocket: Right align the Certificate & Channels badges in the Admin User view
 - :white_check_mark: Assert the Profile `uuid` in the Profile & User API tests

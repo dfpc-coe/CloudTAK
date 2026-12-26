@@ -1,7 +1,9 @@
 import { Type, Static } from '@sinclair/typebox';
-import jsonata from 'jsonata';
 import CoT, { CoTParser } from '@tak-ps/node-cot';
 import Err from '@openaddresses/batch-error';
+import query, { validateQuery, isQueryLimit } from './query.js';
+
+const MAX_SUSPENDED = 1000;
 
 export const FilterContainerQuery = Type.Object({
     name: Type.Optional(Type.String()),
@@ -17,6 +19,9 @@ export const FilterContainer = Type.Object({
  * @class
  */
 export default class Filter {
+    /** Queries that exceeded an evaluation limit - these match everything until the process restarts */
+    static suspended = new Set<string>();
+
     /**
      * Return if a given feature matches a set of Queries
      *
@@ -34,13 +39,20 @@ export default class Filter {
 
         try {
             for (const q of filters.queries) {
-                try {
-                    const expression = jsonata(q.query);
+                if (this.suspended.has(q.query)) return true;
 
-                    if (await expression.evaluate(feature) === true) {
+                try {
+                    if (await query(q.query).evaluate(feature) === true) {
                         return true;
                     }
-                } catch {
+                } catch (err) {
+                    if (isQueryLimit(err)) {
+                        console.error(`Filter query suspended after exceeding an evaluation limit: ${q.query}`);
+                        if (this.suspended.size >= MAX_SUSPENDED) this.suspended.clear();
+                        this.suspended.add(q.query);
+                        return true;
+                    }
+
                     // Ignore queries that result in invalid output - this is explicitly allowed
                 }
             }
@@ -59,7 +71,7 @@ export default class Filter {
         try {
             if (filters.queries) {
                 for (const q of filters.queries) {
-                    jsonata(q.query);
+                    validateQuery(q.query);
                 }
             }
 

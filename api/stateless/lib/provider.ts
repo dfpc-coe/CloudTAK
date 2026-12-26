@@ -10,6 +10,7 @@ import type { CertificateValidation, CertificateProbe } from '@tak-ps/node-tak/l
 import UserControl from './control/user.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import ProfileControl from '../../common/control/profile.js';
 
 /**
  * Certificates expiring within this window are treated as requiring renewal
@@ -93,7 +94,7 @@ export default class AuthProvider {
 
         let profile;
         try {
-            profile = await this.config.models.Profile.from(canonical);
+            profile = await new ProfileControl(this.config).fromUnchecked(canonical);
         } catch (err) {
             if (err instanceof Error && err.message.includes('Item Not Found')) {
                 profile = await this.userControl.generate({

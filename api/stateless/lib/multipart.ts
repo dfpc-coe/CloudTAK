@@ -14,8 +14,8 @@ export type MultipartFile = {
 /**
  * Read the files of a multipart/form-data request, handing each one to onFile as it arrives
  *
- * Rejects with a 400 if the body is malformed or ends early, or with the error
- * of the first onFile call to fail. The rest of the request is then drained so
+ * Rejects with a 400 if the body is malformed or ends early, a 413 if a file
+ * is larger than limits.fileSize, or with the error of the first onFile call to fail. The rest of the request is then drained so
  * the client receives the error instead of a reset
  *
  * @returns the onFile results once the whole body has been read
@@ -59,7 +59,11 @@ export default async function readMultipart<T>(
                     body.destroy(err);
                     malformed(err);
                 });
-                file.on('limit', () => body.emit('limit'));
+                file.on('limit', () => {
+                    const err = new Err(413, null, `Upload exceeds ${limits.fileSize} bytes`);
+                    body.destroy(err);
+                    reject(err);
+                });
                 file.pipe(body);
 
                 const part = Promise.resolve().then(() => onFile({ field, name, mime, body }));

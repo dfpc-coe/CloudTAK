@@ -8,7 +8,7 @@ import getElevationProfile, {
     ElevationProfileType,
     LineStringGeometryType,
 } from '../lib/elevation.js';
-import auth from '../lib/auth.js';
+import { authRequest } from '../lib/auth.js';
 import s3client from '../lib/s3.js';
 
 export default async function router(schema: Schema) {
@@ -30,7 +30,7 @@ export default async function router(schema: Schema) {
         }),
     }, async (req, res) => {
         try {
-            auth(req.query.token);
+            authRequest(req);
 
             const client = s3client();
 
@@ -87,7 +87,7 @@ export default async function router(schema: Schema) {
         res: TileJSON,
     }, async (req, res) => {
         try {
-            auth(req.query.token);
+            authRequest(req);
 
             const file = new FileTiles(`public/${req.params.name}`);
             res.json(await file.tilejson(req.query.token));
@@ -112,7 +112,7 @@ export default async function router(schema: Schema) {
         res: QueryResponse,
     }, async (req, res) => {
         try {
-            auth(req.query.token);
+            authRequest(req);
 
             const file = new FileTiles(`public/${req.params.name}`);
             res.json(await file.query(req.query.query, {
@@ -143,7 +143,7 @@ export default async function router(schema: Schema) {
         res: FeaturesResponse,
     }, async (req, res) => {
         try {
-            auth(req.query.token);
+            authRequest(req);
 
             const file = new FileTiles(`public/${req.params.name}`);
 
@@ -175,7 +175,7 @@ export default async function router(schema: Schema) {
         res: FeaturesResponse,
     }, async (req, res) => {
         try {
-            auth(req.query.token);
+            authRequest(req);
 
             const file = new FileTiles(`public/${req.params.name}`);
 
@@ -216,7 +216,7 @@ export default async function router(schema: Schema) {
         res: ElevationProfileType,
     }, async (req, res) => {
         try {
-            auth(req.query.token);
+            authRequest(req);
 
             const file = new FileTiles(`public/${req.params.name}`);
             const source = await file.rasterTileSource(req.query.token);
@@ -259,7 +259,7 @@ export default async function router(schema: Schema) {
         }),
     }, async (req, res) => {
         try {
-            auth(req.query.token);
+            authRequest(req);
 
             const file = new FileTiles(`public/${req.params.name}`);
 

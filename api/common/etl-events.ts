@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Static } from '@sinclair/typebox';
 import type SQS from '@aws-sdk/client-sqs';
@@ -17,6 +17,7 @@ import Filter from './filter.js';
 import type { FilterContainer } from './filter.js';
 import Queue from './aws/queue.js';
 import { connectionChannels } from './control/tak-channels.js';
+import ConnectionControl from './control/connection.js';
 
 export { OutgoingAction as ETLEventAction };
 
@@ -24,6 +25,8 @@ type Message = {
     group: string;
     body: Record<string, unknown>;
 };
+
+const SQS_GROUP_ID = /^[A-Za-z0-9!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]{1,128}$/;
 
 type FeatureListener = {
     layer: number;
@@ -207,9 +210,19 @@ export default class ETLEvents {
      * own certificate
      */
     async connectionChannels(connection: number): Promise<Set<number>> {
-        const conn = await this.config.models.Connection.from(connection);
+        const conn = await ConnectionControl.fromUnchecked(this.config, connection);
 
         return await connectionChannels(this.config, conn);
+    }
+
+    /**
+     * SQS only accepts a MessageGroupId of up to 128 alphanumeric & punctuation
+     * characters - any other group is replaced by its SHA-256 digest
+     */
+    static groupId(group: string): string {
+        if (SQS_GROUP_ID.test(group)) return group;
+
+        return createHash('sha256').update(group).digest('hex');
     }
 
     async submit(layer: number, messages: Message[]): Promise<void> {
@@ -220,12 +233,17 @@ export default class ETLEvents {
         for (let i = 0; i < messages.length; i += 10) {
             const entries: SQS.SendMessageBatchRequestEntry[] = messages.slice(i, i + 10).map(message => ({
                 Id: randomUUID(),
-                MessageGroupId: message.group.slice(0, 128),
+                MessageGroupId: ETLEvents.groupId(message.group),
                 MessageBody: JSON.stringify(message.body),
             }));
 
             try {
-                await this.queue.submit(entries, queue);
+                const res = await this.queue.submit(entries, queue);
+
+                for (const failed of res.Failed || []) {
+                    const entry = entries.find(e => e.Id === failed.Id);
+                    console.error(`ETLEvents: `, queue, ': message rejected:', failed.Code, failed.Message, entry ? `(group ${entry.MessageGroupId})` : '');
+                }
             } catch (err) {
                 console.error(`ETLEvents: `, queue, ':', err);
             }
