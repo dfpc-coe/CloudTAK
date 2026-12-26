@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 
 /** GDAL drivers that dereference other files, URLs or databases named by their input */
 const GDAL_SKIP = [
-    'VRT', 'OGR_VRT', 'DERIVED', 'GTI', 'GDALG',
+    'VRT', 'OGR_VRT', 'DERIVED', 'GTI', 'GDALG', 'MRF',
     'HTTP', 'WCS', 'WMS', 'WMTS', 'WFS', 'OAPIF', 'OGCAPI', 'CSW',
     'STACTA', 'STACIT', 'PLMOSAIC', 'PLSCENES', 'EEDA', 'EEDAI', 'DAAS',
     'NGW', 'Carto', 'AmigoCloud', 'Elasticsearch',
@@ -17,6 +17,71 @@ const SAFE_ENV: Record<string, string> = {
     GDAL_SKIP: GDAL_SKIP.join(','),
     CPL_VSIL_CURL_ALLOWED_EXTENSIONS: `.${randomUUID()}`,
 };
+
+const ENV_PASSTHROUGH = [
+    'PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'TZ',
+    'LANG', 'LC_ALL', 'LC_CTYPE',
+    'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH',
+    'GDAL_DATA', 'GDAL_DRIVER_PATH', 'PROJ_DATA', 'PROJ_LIB',
+];
+
+/**
+ * When set, conversion tools (GDAL, Tippecanoe, PMTiles) run as this
+ * `user` or `user:group` via su-exec, so a tool that reads an uploaded
+ * file cannot read the worker process's files or memory. Off by default;
+ * the image must provide the user and su-exec, and the worker relaxes each
+ * job directory with shareWorkDir so the dropped user can reach it.
+ */
+const CHILD_RUN_AS = process.env.CHILD_RUN_AS;
+
+/**
+ * Wrap a command so it runs as the CHILD_RUN_AS user, when one is set
+ *
+ * @param command Executable to run
+ * @param args Arguments to pass to the executable
+ * @returns The command and arguments to spawn, wrapped with su-exec when enabled
+ */
+export function dropPrivilege(command: string, args: string[]): [string, string[]] {
+    if (!CHILD_RUN_AS) return [command, args];
+    return ['su-exec', [CHILD_RUN_AS, command, ...args]];
+}
+
+/**
+ * Make a per-job working directory reachable by the CHILD_RUN_AS user, when
+ * one is set. The directory is ephemeral and removed after the job. Symlinks
+ * are left untouched so a link in an upload cannot widen access to its target.
+ *
+ * @param dir Working directory to relax
+ */
+export function shareWorkDir(dir: string): void {
+    if (!CHILD_RUN_AS) return;
+
+    const walk = (entry: string): void => {
+        const stat = fs.lstatSync(entry);
+        if (stat.isSymbolicLink()) return;
+        fs.chmodSync(entry, stat.isDirectory() ? 0o777 : 0o666);
+        if (stat.isDirectory()) {
+            for (const child of fs.readdirSync(entry)) walk(path.join(entry, child));
+        }
+    };
+
+    walk(dir);
+}
+
+/**
+ * Environment for a child process - only the variables needed to locate
+ * binaries, libraries and data files, never the worker's secrets
+ *
+ * @returns Environment containing only the allowed variables that are set
+ */
+export function childEnv(): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const key of ENV_PASSTHROUGH) {
+        const value = process.env[key];
+        if (value !== undefined) env[key] = value;
+    }
+    return env;
+}
 
 const GDAL_FORMATS: Record<string, string> = {
     '.shp': 'ESRI Shapefile',
@@ -54,11 +119,12 @@ export function run(
     args: string[],
     opts: cp.ExecFileSyncOptions = {},
 ): string {
+    const [spawnCommand, spawnArgs] = dropPrivilege(command, args);
     try {
-        return cp.execFileSync(command, args, {
+        return cp.execFileSync(spawnCommand, spawnArgs, {
             maxBuffer: 100 * 1024 * 1024,
             ...opts,
-            env: { ...process.env, ...opts.env, ...SAFE_ENV },
+            env: { ...childEnv(), ...opts.env, ...SAFE_ENV },
         }).toString();
     } catch (err) {
         const e = err as Error & cp.SpawnSyncReturns<Buffer>;

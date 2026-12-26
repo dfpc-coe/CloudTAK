@@ -11,6 +11,7 @@ flight.init({ takserver: true });
 flight.takeoff();
 flight.user();
 flight.user({ username: 'user', admin: false });
+flight.user({ username: 'second', admin: true });
 flight.connection();
 
 type Socket = {
@@ -31,6 +32,7 @@ async function open(connection: string, token: string): Promise<Socket> {
 
     await new Promise<void>((resolve, reject) => {
         conn.on('error', reject);
+        conn.on('close', () => reject(new Error('Closed before connecting')));
         conn.on('unexpected-response', (req, res) => reject(new Error(`Upgrade rejected with HTTP ${res.statusCode}`)));
         conn.on('message', (data) => {
             const msg = JSON.parse(rawDataToString(data));
@@ -140,6 +142,31 @@ test('PATCH: api/user/user@example.com - disabling a user closes every WebSocket
         tokenSocket.conn.terminate();
         jwtSocket.conn.terminate();
         adminSocket.conn.terminate();
+    }
+});
+
+test('PATCH: api/user/second@example.com - removing System Administrator closes the WebSockets it allowed', async () => {
+    const connectionSocket = await open('1', flight.token.second);
+    const profileSocket = await open('second@example.com', flight.token.second);
+
+    try {
+        const res = await flight.fetch('/api/user/second@example.com', {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { system_admin: false },
+        }, true);
+
+        assert.equal(res.status, 200);
+
+        assert.equal(await isClosed(connectionSocket), true);
+        assert.equal(logout(connectionSocket), undefined);
+
+        assert.equal(await isClosed(profileSocket, 500), false);
+
+        await assert.rejects(open('1', flight.token.second));
+    } finally {
+        connectionSocket.conn.terminate();
+        profileSocket.conn.terminate();
     }
 });
 

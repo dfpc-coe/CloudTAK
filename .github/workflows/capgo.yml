@@ -27,7 +27,7 @@ jobs:
         include:
           - platform: ios
             name: iOS
-            args: ''
+            args: '--skip-marketing-version-bump'
           - platform: android
             name: Android
             args: '--android-track internal --android-release-status draft'

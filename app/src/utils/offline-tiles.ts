@@ -12,9 +12,14 @@ export const OFFLINE_TILES_DIR = 'pmtiles';
 export const PMTILES_PROTOCOL = 'cloudtak-pmtiles';
 
 const PROFILE_TILE_URL = /\/api\/profile\/asset\/([0-9a-f-]{36})\.pmtiles\/tile\/?$/i;
+const OFFLINE_TILES_FILE = /^[0-9a-f-]{36}\.pmtiles$/i;
 
 export function offlineTilesFileName(assetId: string): string {
     return `${assetId}.pmtiles`;
+}
+
+export function isOfflineTilesFileName(name: string): boolean {
+    return OFFLINE_TILES_FILE.test(name);
 }
 
 export function pmtilesSize(asset: { artifacts: Array<{ ext: string; size?: number }> }): number | undefined {
@@ -58,6 +63,24 @@ export async function removeOfflineTilesFile(assetId: string): Promise<void> {
         await dir.removeEntry(offlineTilesFileName(assetId));
     } catch {
         // Not stored in OPFS
+    }
+}
+
+export async function clearOfflineTilesFiles(): Promise<void> {
+    let dir: FileSystemDirectoryHandle;
+    try {
+        dir = await offlineTilesDirectory();
+    } catch {
+        return;
+    }
+
+    const names: string[] = [];
+    for await (const entry of dir.values()) {
+        if (entry.kind === 'file') names.push(entry.name);
+    }
+
+    for (const name of names) {
+        await dir.removeEntry(name).catch(() => undefined);
     }
 }
 

@@ -1,5 +1,4 @@
 import type { Message } from './types.ts';
-import jwt from 'jsonwebtoken';
 import { fetch } from '@tak-ps/node-safeurl';
 import { segment } from './segment.ts';
 
@@ -21,7 +20,7 @@ export async function createImportResult(
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${jwt.sign({ access: 'user', email: msg.job.username }, msg.secret)}`,
+                'Authorization': `Bearer ${msg.token}`,
             },
             body: JSON.stringify(result),
         });

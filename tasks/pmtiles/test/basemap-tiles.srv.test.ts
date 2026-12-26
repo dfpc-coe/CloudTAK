@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import http from 'http';
 import type { AddressInfo } from 'net';
+import { UpstreamGuard } from '../lib/basemap/protocol.js';
 
 process.env.StackName = 'test';
+UpstreamGuard.enabled = false;
 process.env.SigningSecret = 'test-secret';
 process.env.ASSET_BUCKET = 'test-bucket';
 

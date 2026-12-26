@@ -1,10 +1,10 @@
 import DataTransform from './transform.ts';
 import { isZipFile } from './sniff.ts';
+import { shareWorkDir } from './utils.ts';
 import { randomUUID } from 'node:crypto';
 import { Upload } from '@aws-sdk/lib-storage';
 import { EventEmitter } from 'node:events';
 import type { Message, LocalMessage, Asset, ProfileFeature, Basemap as BasemapResponse } from './types.ts';
-import jwt from 'jsonwebtoken';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,6 +44,7 @@ export default class Worker extends EventEmitter {
             const s3 = s3client();
 
             const tmpdir = fs.mkdtempSync(path.resolve(os.tmpdir(), 'cloudtak-'));
+            shareWorkDir(tmpdir);
             let { ext } = path.parse(this.msg.job.name);
             const originalExt = ext;
             ext = ext.toLowerCase();
@@ -96,6 +97,8 @@ export default class Worker extends EventEmitter {
             strict: false,
         });
 
+        shareWorkDir(pkg.path);
+
         // If a .kml is present at the root level, assume an actual KMZ and process as a single file upload
         if (local.ext.toLowerCase() === '.kmz' && pkg.contents.some((content) => {
             const p = path.parse(content._attributes.zipEntry);
@@ -136,7 +139,7 @@ export default class Worker extends EventEmitter {
                 safeUrlAllow: [this.msg.api],
                 method: 'PUT',
                 headers: {
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
@@ -291,7 +294,7 @@ export default class Worker extends EventEmitter {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                'Authorization': `Bearer ${this.msg.token}`,
             },
             body: JSON.stringify({
                 id,
@@ -370,7 +373,7 @@ export default class Worker extends EventEmitter {
                     safeUrlAllow: [this.msg.api],
                     method: 'PUT',
                     headers: {
-                        'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        'Authorization': `Bearer ${this.msg.token}`,
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify({
@@ -426,7 +429,7 @@ export default class Worker extends EventEmitter {
                 safeUrlAllow: [this.msg.api],
                 method: 'GET',
                 headers: {
-                    Authorization: `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    Authorization: `Bearer ${this.msg.token}`,
                 },
             });
 
@@ -439,7 +442,7 @@ export default class Worker extends EventEmitter {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify(iconset.to_json()),
             });
@@ -487,7 +490,7 @@ export default class Worker extends EventEmitter {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                            'Authorization': `Bearer ${this.msg.token}`,
                         },
                         body: JSON.stringify({
                             name: lookup.get(icon.name),
@@ -504,7 +507,7 @@ export default class Worker extends EventEmitter {
                     safeUrlAllow: [this.msg.api],
                     method: 'POST',
                     headers: {
-                        Authorization: `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        Authorization: `Bearer ${this.msg.token}`,
                     },
                 });
 
@@ -528,7 +531,7 @@ export default class Worker extends EventEmitter {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({
                     name: json.name,

@@ -520,4 +520,80 @@ test('PATCH: api/board/event/:placement - allowed once the required Form is comp
     }
 });
 
+test('PATCH: api/core/form/:form - unsharing detaches the Form from the Board Columns of that Channel', async () => {
+    try {
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                name: 'Moved Form',
+                schema: { type: 'object' },
+                channels: [7, 9],
+            },
+        }, true);
+
+        await flight.fetch(`/api/board/column/${columnId}/form`, {
+            method: 'PUT',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                form: form.body.id,
+                required: true,
+            },
+        }, true);
+
+        const attached = async (): Promise<string[]> => {
+            const res = await flight.fetch(`/api/board/column/${columnId}/form`, {
+                method: 'GET',
+                auth: {
+                    bearer: flight.token.admin,
+                },
+            }, true);
+
+            return res.body.items.map((item: { form: { id: string } }) => item.form.id);
+        };
+
+        await flight.fetch(`/api/core/form/${form.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channels: [7],
+            },
+        }, true);
+
+        assert.ok((await attached()).includes(form.body.id), 'stays attached while still shared with the Channel');
+
+        await flight.fetch(`/api/core/form/${form.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channels: [9],
+            },
+        }, true);
+
+        assert.ok(!(await attached()).includes(form.body.id), 'detached once unshared');
+
+        await flight.fetch(`/api/core/form/${form.body.id}`, {
+            method: 'PATCH',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                channels: [7],
+            },
+        }, true);
+
+        assert.ok(!(await attached()).includes(form.body.id), 'sharing again does not reattach');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 flight.landing();

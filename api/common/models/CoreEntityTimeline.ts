@@ -1,6 +1,6 @@
 import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { sql, eq, inArray } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import type { InferInsertModel, InferSelectModel, SQL } from 'drizzle-orm';
 import { CoreEntityTimeline } from '../schema.js';
@@ -8,8 +8,8 @@ import type { CoreEntityTimeline_Type } from '../enums.js';
 
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
 
-/** Whose entries an upsert may update in place - those of a user, or those written by any of the given Layers */
-export type TimelineAuthor = { username: string } | { layers: number[] };
+/** Whose entries may be changed - those of a user, or those written by a token of a Connection */
+export type TimelineAuthor = { username: string } | { connection: number | null };
 
 export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTimeline> {
     constructor(
@@ -55,7 +55,7 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
         if (author && 'username' in author) {
             setWhere = eq(CoreEntityTimeline.username, author.username);
         } else if (author) {
-            setWhere = author.layers.length ? inArray(CoreEntityTimeline.layer, author.layers) : sql`False`;
+            setWhere = author.connection === null ? sql`False` : eq(CoreEntityTimeline.connection, author.connection);
         }
 
         return await this.pool.transaction(async (tx) => {
@@ -73,6 +73,7 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
                             occurred: sql`excluded.occurred`,
                             type: sql`excluded.type`,
                             username: sql`excluded.username`,
+                            connection: sql`excluded.connection`,
                             layer: sql`excluded.layer`,
                             author: sql`excluded.author`,
                             body: sql`excluded.body`,

@@ -1,4 +1,5 @@
 process.env.StackName = 'test';
+process.env.SigningSecret = 'coe-wildland-fire';
 
 // Bind the API server to an OS-assigned ephemeral port so test runs never
 // conflict with a locally running dev server (or with each other)

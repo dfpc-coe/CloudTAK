@@ -741,7 +741,7 @@ test('GET: api/video/proxy - Refused', async () => {
             method: 'GET',
             auth: { bearer: flight.token.user },
         }, false);
-        assert.equal(user.status, 403);
+        assert.equal(user.status, 401);
 
         const layer = await flight.fetch('/api/video/proxy', {
             method: 'GET',

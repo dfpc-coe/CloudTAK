@@ -22,7 +22,14 @@ COPY --from=build /usr/local/bin/tippecanoe* /usr/local/bin/
 COPY --from=build /usr/local/bin/tile-join /usr/local/bin/
 
 RUN apk add --no-cache curl gcompat libstdc++ sqlite-libs zlib \
-    gdal-tools gdal-driver-all
+    gdal-tools gdal-driver-all su-exec
+
+# Unprivileged user the conversion tools are dropped to, so a tool that reads
+# an uploaded file cannot read the worker process's files or memory. Default
+# on in the image via CHILD_RUN_AS (see tasks/events/src/utils.ts); set it
+# empty to disable. Dev, CLI and tests do not set it and run unchanged.
+RUN addgroup -S gdal && adduser -S -G gdal -H -s /sbin/nologin gdal
+ENV CHILD_RUN_AS=gdal
 
 # PMTiles: https://github.com/protomaps/go-pmtiles/releases
 RUN export VERSION_PMTILES='1.28.3' && \

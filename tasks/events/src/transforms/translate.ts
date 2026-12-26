@@ -86,7 +86,6 @@ export default class GDALTranslate implements Transform {
         const isPDF = format === 'PDF';
 
         const env: Record<string, string> = {
-            ...process.env as Record<string, string>,
             GDAL_NUM_THREADS: 'ALL_CPUS',
             GDAL_CACHEMAX: '512',
         };
