@@ -91,7 +91,7 @@
 <script setup lang='ts'>
 import { ref, computed, onMounted } from 'vue';
 import { server } from '../../../src/std.ts';
-import type { Group, GroupChannel } from '../../../src/types.ts';
+import type { Group, GroupChannel, ChannelDirection } from '../../../src/types.ts';
 import {
     TablerLoading,
     TablerInput,
@@ -111,7 +111,7 @@ const props = defineProps<{
     limit?: number,
     active?: boolean,
     /** Only offer Channels with this TAK Server direction - 'IN' for Channels the user can write to */
-    direction?: string,
+    direction?: ChannelDirection,
     modelValue: Array<string>
 }>();
 
