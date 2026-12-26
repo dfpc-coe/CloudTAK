@@ -143,9 +143,20 @@ export function fromImport(data: BasemapImport, mode?: BasemapSourceType): Basem
     };
 }
 
+/** Matches NameField in the API, which counts characters rather than UTF-16 code units */
+const NAME_MAX_LENGTH = 64;
+
+export function nameLengthError(name: string): string {
+    const length = [...name].length;
+
+    return length > NAME_MAX_LENGTH
+        ? `Name must be ${NAME_MAX_LENGTH} characters or fewer (currently ${length})`
+        : '';
+}
+
 export function validateEditing(editing: EditingBasemap): BasemapErrors {
     return {
-        name: editing.name ? '' : 'Cannot be empty',
+        name: editing.name ? nameLengthError(editing.name) : 'Cannot be empty',
         url: editing.url ? '' : 'Cannot be empty',
     };
 }
