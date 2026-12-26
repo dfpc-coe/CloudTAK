@@ -15,6 +15,9 @@ function fakeMap() {
     const layers: string[] = ['basemap', 'markers'];
     const paint = vi.fn();
     const insert = (id: string, before?: string) => layers.splice(before ? layers.indexOf(before) : layers.length, 0, id);
+    const images = new Set<string>();
+    /** The image of each layer which draws one */
+    const icons = new Map<string, unknown>();
 
     const map = {
         addSource: (id: string, spec: Record<string, unknown>) => {
@@ -22,7 +25,14 @@ function fakeMap() {
         },
         getSource: (id: string) => sources.get(id),
         removeSource: (id: string) => sources.delete(id),
-        addLayer: (layer: { id: string }, before?: string) => insert(layer.id, before),
+        addLayer: (layer: { id: string, layout?: Record<string, unknown> }, before?: string) => {
+            icons.set(layer.id, layer.layout?.['icon-image']);
+            insert(layer.id, before);
+        },
+        hasImage: (id: string) => images.has(id),
+        addImage: (id: string) => images.add(id),
+        getLayoutProperty: (id: string) => icons.get(id),
+        setLayoutProperty: (id: string, _name: string, value: unknown) => icons.set(id, value),
         getLayer: (id: string) => layers.includes(id) ? id : undefined,
         removeLayer: (id: string) => layers.splice(layers.indexOf(id), 1),
         moveLayer: (id: string, before?: string) => {
@@ -32,7 +42,7 @@ function fakeMap() {
         setPaintProperty: paint
     };
 
-    return { map: map as unknown as MapLibreMap, sources, layers, paint };
+    return { map: map as unknown as MapLibreMap, sources, layers, paint, images, icons };
 }
 
 const video = () => {
@@ -54,6 +64,19 @@ describe('VideoMapOverlay', () => {
             'markers'
         ]);
         expect(sources.has('video-map-a-picture')).toBe(false);
+    });
+
+    it('marks the camera with the icon of its source type, which may arrive late', () => {
+        const { map, icons } = fakeMap();
+        const stream: { sourceType?: string } = {};
+        const overlay = new VideoMapOverlay(map, 'a', () => 'markers', () => stream.sourceType);
+
+        overlay.update(at(1));
+        expect(icons.get('video-map-a-sensor')).toBe('video-map-source-unknown');
+
+        stream.sourceType = 'rotor';
+        overlay.update(at(2));
+        expect(icons.get('video-map-a-sensor')).toBe('video-map-source-rotor');
     });
 
     it('draws the picture under its outline, scaled down to a size the map can take', () => {

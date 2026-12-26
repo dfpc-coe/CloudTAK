@@ -8,6 +8,7 @@
     },
     "scripts": {
         "test": "CHILD_RUN_AS='' StackName='test' tsx --test test/*.test.ts",
+        "test:sandbox": "StackName='test' tsx --test --test-concurrency=1 test/*.test.ts",
         "coverage": "CHILD_RUN_AS='' StackName='test' c8 --reporter=lcov --reporter=text tsx --test test/*.test.ts",
         "check": "tsc --noEmit",
         "build": "tsc",

@@ -1,7 +1,7 @@
 import CP from 'child_process';
 import type { Readable } from 'node:stream';
 import stream from 'node:stream';
-import { childEnv, dropPrivilege } from './utils.ts';
+import { TOOL_TIMEOUT, childEnv, dropPrivilege } from './utils.ts';
 
 /**
  * Create a new Tippecanoe instance
@@ -93,6 +93,8 @@ export default class Tippecanoe {
             const [cmd, args] = dropPrivilege('tippecanoe', base);
             const tippecanoe = CP.spawn(cmd, args, {
                 env: childEnv(),
+                timeout: TOOL_TIMEOUT,
+                killSignal: 'SIGKILL',
             })
                 .on('error', reject)
                 .on('close', (code, signal) => {
@@ -166,6 +168,8 @@ export default class Tippecanoe {
             const [cmd, args] = dropPrivilege('tile-join', base);
             const tilejoin = CP.spawn(cmd, args, {
                 env: childEnv(),
+                timeout: TOOL_TIMEOUT,
+                killSignal: 'SIGKILL',
             })
                 .on('error', reject)
                 .on('close', (code, signal) => {

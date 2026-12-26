@@ -4,9 +4,11 @@ import path from 'node:path';
 import fs from 'node:fs';
 import GeoJSON from '../src/transforms/geojson.js';
 import type { Message, LocalMessage } from '../src/types.js';
+import { shareWorkDir } from '../src/utils.js';
 
 test('GeoJSON Transform', async (t) => {
     const tmpdir = await fs.promises.mkdtemp('/tmp/geojson-test-');
+    shareWorkDir(tmpdir);
 
     await t.test('Convert FeatureCollection to Line Delimited', async () => {
         const id = 'input';

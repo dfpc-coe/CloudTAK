@@ -8,11 +8,13 @@ import StreamZip from 'node-stream-zip';
 import Geodatabase from '../src/transforms/geodatabase.js';
 import GDALTranslate from '../src/transforms/translate.js';
 import type { Message, LocalMessage } from '../src/types.js';
+import { shareWorkDir } from '../src/utils.js';
 
 const FIXTURE_ZIP = path.resolve(import.meta.dirname, 'fixtures/geodatabase/boulder.zip');
 
 test('Geodatabase Transform', async (t) => {
     const tmpdir = await fs.promises.mkdtemp('/tmp/geodatabase-test-');
+    shareWorkDir(tmpdir);
 
     t.after(async () => {
         Sinon.restore();

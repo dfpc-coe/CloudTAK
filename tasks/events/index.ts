@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import { fetch } from '@tak-ps/node-safeurl';
 import { segment } from './src/segment.ts';
+import { reapChildren } from './src/utils.ts';
 
 /**
  * How long a worker's user-scoped token stays valid. It must outlast the
@@ -29,6 +30,7 @@ export default class WorkerPool extends EventEmitter {
     workers: Set<{
         worker: Worker;
         job: Import;
+        slot: number;
     }>;
 
     constructor(opts: {
@@ -72,9 +74,26 @@ export default class WorkerPool extends EventEmitter {
                     worker.on('error', (err) => {
                         console.error(`Worker Thread Error (Import ${job.id}):`, err);
                     });
-                    const locked = { job, worker };
+                    const locked = { job, worker, slot: this.slot() };
+                    let settled = false;
+
+                    worker.on('exit', async (code) => {
+                        if (settled || this.isClosing) return;
+
+                        reapChildren(locked.slot);
+
+                        try {
+                            await this.error(job.id, `Import worker exited unexpectedly (code ${code})`);
+                        } catch (err) {
+                            console.error(`Import ${job.id} - failed to handle Job Finalization`, err);
+                        }
+
+                        this.workers.delete(locked);
+                    });
 
                     worker.on('message', async (message) => {
+                        settled = true;
+
                         try {
                             if (message.type === 'success') {
                                 await this.success(job.id);
@@ -99,6 +118,7 @@ export default class WorkerPool extends EventEmitter {
                         job: job,
                         api: this.api,
                         bucket: this.bucket,
+                        slot: locked.slot,
                         // A worker reads untrusted uploaded files, so it is never
                         // given the signing secret. It receives a token scoped to
                         // the job's user that expires, instead of a credential that
@@ -114,6 +134,15 @@ export default class WorkerPool extends EventEmitter {
                 console.error('error - Failed to poll for new work:', err);
             }
         }, opts.interval);
+    }
+
+    /** Lowest slot not held by a running worker */
+    slot(): number {
+        const used = new Set(Array.from(this.workers, locked => locked.slot));
+
+        let slot = 0;
+        while (used.has(slot)) slot++;
+        return slot;
     }
 
     async success(importid: string): Promise<boolean> {

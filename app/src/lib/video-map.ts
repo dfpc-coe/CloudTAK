@@ -1,5 +1,6 @@
 import type { Map as MapLibreMap, CanvasSource, GeoJSONSource } from 'maplibre-gl';
 import type { Footprint } from '../components/util/video/klv.ts';
+import { sourceBadge, BADGE_PIXEL_RATIO } from './video-source-badge.ts';
 
 /** Longest edge of the picture handed to the map */
 const MAX_EDGE = 1280;
@@ -16,6 +17,8 @@ export default class VideoMapOverlay {
     private readonly picture: string;
     /** The layer to draw below, so markers stay on top of the video */
     private readonly below: () => string | undefined;
+    /** What the camera is mounted on, which picks the icon marking it */
+    private readonly sourceType: () => string | undefined;
 
     private current?: Footprint;
     private video?: HTMLVideoElement;
@@ -26,11 +29,17 @@ export default class VideoMapOverlay {
     private delay = 0;
     private opacity = 0.85;
 
-    constructor(map: MapLibreMap, uid: string, below: () => string | undefined = () => undefined) {
+    constructor(
+        map: MapLibreMap,
+        uid: string,
+        below: () => string | undefined = () => undefined,
+        sourceType: () => string | undefined = () => undefined
+    ) {
         this.map = map;
         this.shapes = `video-map-${uid}`;
         this.picture = `video-map-${uid}-picture`;
         this.below = below;
+        this.sourceType = sourceType;
     }
 
     get footprint(): Footprint | undefined {
@@ -173,6 +182,12 @@ export default class VideoMapOverlay {
         const source = this.map.getSource<GeoJSONSource>(this.shapes);
         if (source) {
             source.setData(this.data(next));
+            // The stream's details can arrive after its telemetry
+            const badge = this.badge();
+            const layer = `${this.shapes}-sensor`;
+            if (this.map.getLayoutProperty(layer, 'icon-image') !== badge) {
+                this.map.setLayoutProperty(layer, 'icon-image', badge);
+            }
         } else {
             this.addShapes(next);
         }
@@ -196,6 +211,17 @@ export default class VideoMapOverlay {
         this.map.addLayer({ ...id('outline'), type: 'line', paint: { 'line-color': '#ffffff', 'line-width': 2.5 } }, below);
         this.map.addLayer({ ...id('ray'), type: 'line', paint: { 'line-color': '#ffffff', 'line-width': 1.5, 'line-dasharray': [3, 3] } }, below);
         this.map.addLayer({ ...id('centre'), type: 'circle', paint: { 'circle-radius': 4, 'circle-color': '#f44336', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 } }, below);
-        this.map.addLayer({ ...id('sensor'), type: 'circle', paint: { 'circle-radius': 8, 'circle-color': '#2b8cff', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } }, below);
+        this.map.addLayer({ ...id('sensor'), type: 'symbol', layout: { 'icon-image': this.badge(), 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, below);
+    }
+
+    /** The map image marking the camera, added to the map if it is not there yet */
+    private badge(): string {
+        const sourceType = this.sourceType() ?? 'unknown';
+        const image = `video-map-source-${sourceType}`;
+        if (!this.map.hasImage(image)) {
+            const drawn = sourceBadge(sourceType);
+            if (drawn) this.map.addImage(image, drawn, { pixelRatio: BADGE_PIXEL_RATIO });
+        }
+        return image;
     }
 }

@@ -27,6 +27,16 @@ t CHANGELOG
 - :tada: A video with MISB 0601 (KLV) metadata now shows the camera's ground footprint on the map while its window is open, and a new `Show on map` button draws the live picture inside it (WebRTC playback only) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2220
 - :tada: A new `Show markers` button in the video window draws the map's points over a video with MISB 0601 (KLV) metadata, with their icons and callsigns (WebRTC playback only). `Align markers` corrects telemetry errors by dragging a marker onto its object, or by tapping the same spot in the video and on the map - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2228
 
+### v14.22.1 - 2026-12-26
+
+- :bug: Import Worker: the conversion tools of every import ran as the same unprivileged user in working directories that user could write to, so a tool taken over by an uploaded file could read or replace the files of another user's import, or leave a link for the worker to read a file of its own through. Each concurrent import now runs its tools as its own user in a working directory no other import can enter and in which the tools cannot replace the worker's files, and the worker only reads tool output from regular files, never through a symbolic link
+- :bug: Import Worker: a KMZ was extracted into the working directory its tools can write to. It is now extracted into a directory only the worker can write to
+- :rocket: Import Worker: KML icons are resized in an unprivileged process instead of in the worker
+- :rocket: Import Worker: a conversion tool is stopped after two hours, and any process a tool leaves behind is stopped when its import ends
+- :bug: Import Worker: an import whose worker thread crashed stayed `Running` and held its slot in the pool until the service restarted. It is now marked `Fail` and the slot is released
+- :rocket: Import Worker: `CHILD_RUN_AS` is now the name or uid of the first of a range of users, one per concurrent import, and no longer accepts `user:group`. The `gdal` user in the Docker image moved to uid `20000` to keep the range clear of other users - an install that sets `CHILD_RUN_AS` itself needs a free range as large as the worker count
+- :white_check_mark: Import Worker: the test suite also runs in the Docker image with the conversion tools dropped to `CHILD_RUN_AS` - `npm run test:sandbox`
+
 ### v14.22.0 - 2026-12-26
 
 - :bug: Logging out, `Not Me`, a different user signing in or switching servers cleared the device but left downloaded offline map archives behind, which on iOS & Android sit in a folder the device owner can browse. The device wipe now cancels any offline download in progress and deletes every offline archive, including ones left by an earlier logout - Credit Fisher - BTY-2026-12-25-Logout-Leaves-Offline-Map-Files-On-Device
@@ -46,7 +56,7 @@ t CHANGELOG
 - :bug: A read-only Channel member watching a Video Lease with an HLS source had WebRTC tried before HLS
 - :rocket: The 24 hour & permanent Video Lease limits are applied in one place for the User & Connection lease routes
 - :rocket: Tile Server: upstream tiles are checked once, as the connection is made, instead of also resolving the hostname ahead of each request
-- :rocket: Import Worker: hardened the processing of uploaded files against a tool reaching the worker's secrets. GDAL, Tippecanoe & PMTiles are started with only the environment variables they need to find their binaries, libraries & data files; each worker thread is given a user-scoped token that expires instead of `SigningSecret`, which is dropped from the environment once the pool has it; and the conversion tools run as an unprivileged user in the Docker image, which can be changed with `CHILD_RUN_AS` - Credit @JuanAlfonsus & xbyteid - BTY-2026-12-26-Import-Worker-Secret-Through-Raster-Sidecar
+- :rocket: Import Worker: hardened the processing of uploaded files against a tool reaching the worker's secrets. GDAL, Tippecanoe & PMTiles are started with only the environment variables they need to find their binaries, libraries & data files; each worker thread is given a user-scoped token that expires instead of `SigningSecret`, which is dropped from the environment once the pool has it; and the conversion tools run as an unprivileged user in the Docker image, which can be changed with `CHILD_RUN_AS` - Credit @JuanAlfonsus, xbyteid & @beartester34 - BTY-2026-12-26-Import-Worker-Secret-Through-Raster-Sidecar
 - :bug: A WebRTC stream in the video player showed a play button over the playing video and no controls (pause, mute, fullscreen) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2218
 
 ### v14.21.13 - 2026-12-25
@@ -56,7 +66,7 @@ t CHANGELOG
 - :arrow_up: Update `@tak-ps/node-tak` to v12.48.1, which encodes every identifier placed in the path of a TAK Server request as a single segment and refuses `.`, `..` & empty values - BTY-2026-12-25-Unencoded-Values-In-Request-Paths
 - :bug: `PUT /api/ldap/user/:email` placed the `email` parameter into the path of its request to the external User Provider without encoding it, so a logged in user could use `..\` or `../` to have the API request a different path of the Provider with its own credentials, and read the reply out of the error returned. Every value placed in the path of a request to the User Provider, the Media Server, the Hub or an ArcGIS Portal, and of the Import task's requests to the API, is now encoded as a single segment, and `.`, `..` & empty values are refused - Credit Mas Bolo - BTY-2026-12-25-Unencoded-Values-In-Request-Paths
 - :rocket: `GET /api/marti/missions/:guid/log?format=csv` wrote Mission Log content to the CSV as written, so an entry starting with `=`, `+`, `-` or `@` was read as a formula by a spreadsheet. Such cells are now prefixed with `'` so they are shown as text - Credit Jodi Patricia - BTY-2026-12-25-Mission-Log-CSV-Formula-Cells
-- :bug: `PATCH /api/server` on a server that has not been set up created the System Administrator when the request left out the Admin Certificate, and left the server open to another first setup. A server holding only half of the Admin Certificate & Key accepted changes without a login. First setup now requires the Admin Certificate & Key, half of a pair is refused, and a half configured server requires a System Administrator - Credit Jodi Patricia - BTY-2026-12-25-First-Setup-Repeatable-Without-Admin-Certificate
+- :bug: `PATCH /api/server` on a server that has not been set up created the System Administrator when the request left out the Admin Certificate, and left the server open to another first setup. A server holding only half of the Admin Certificate & Key accepted changes without a login. First setup now requires the Admin Certificate & Key, half of a pair is refused, and a half configured server requires a System Administrator - Credit Jodi Patricia & @beartester34 - BTY-2026-12-25-First-Setup-Repeatable-Without-Admin-Certificate
 - :bug: A CoT whose UID contains a space or a non-ASCII character was never delivered to Outgoing Layers, as SQS does not accept such a Message Group and the rejection was not read. Such groups are now replaced by a digest, and every message SQS rejects is logged - Credit Jodi Patricia - BTY-2026-12-25-Outgoing-Layer-Messages-Dropped-For-Some-UIDs
 
 ### v14.21.12 - 2026-12-25
@@ -67,7 +77,7 @@ t CHANGELOG
 - :bug: Moving a Basemap between Server & User scope with `PATCH /api/basemap/:basemapid` kept its sharing token, so a share link collected while the Basemap was Server scoped kept working after it was made private. A scope change now issues a new sharing token. The `/api/esri` helper routes no longer accept Basemap sharing tokens, or any resource token other than a Layer or Connection token - Credit William Kasadi - BTY-2026-12-24-Basemap-Sharing-Token-Exposed
 - :rocket: Add `GET /api/video/proxy` so the Media Server can read the `media::proxy::allow` list and apply it when it connects to a Lease source - requires media-infra v9.19.0 - BTY-2026-12-23-Media-Server-Camera-Redirect-SSRF
 - :bug: The ArcGIS Layer import checked the Layer URL once and then let `esri-dump` make its own requests, which followed a redirect to an internal address - a logged in user could have the API or the Tile Server request an internal service and read the Layer name out of a JSON reply. `esri-dump` now makes its requests through `@tak-ps/node-safeurl`, which checks every redirect and the address each connection is opened to - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-Esri-Import-Redirect-SSRF
-- :bug: The Tile Server checked the address of a `zxy` or `hosted` Basemap tile and then made its own connection, which looked the hostname up a second time - a logged in user who controlled a domain could answer the two lookups differently and have the Tile Server request an internal service and return its reply (DNS rebinding). Tile requests are now made through the guarded agent of `@tak-ps/node-safeurl`, which checks the address each connection is opened to - Credit Ahmad Taufiq Nashrulloh - BTY-2026-12-24-DNS-Rebinding-Tile-Server
+- :bug: The Tile Server checked the address of a `zxy` or `hosted` Basemap tile and then made its own connection, which looked the hostname up a second time - a logged in user who controlled a domain could answer the two lookups differently and have the Tile Server request an internal service and return its reply (DNS rebinding). Tile requests are now made through the guarded agent of `@tak-ps/node-safeurl`, which checks the address each connection is opened to - Credit Ahmad Taufiq Nashrulloh & @beartester34 - BTY-2026-12-24-DNS-Rebinding-Tile-Server
 - :bug: `PUT`, `PATCH` & `DELETE` on `/api/core/entity/:entity/timeline` let a Connection or Layer token with the `timeline` permissions change a Timeline entry written by a user or another Connection, on any Entity it could edit. A token can now only change entries written by a Layer of its own Connection, or any entry of an Entity its Connection created
 
 ### v14.21.11 - 2026-12-24
@@ -118,13 +128,13 @@ t CHANGELOG
 - :bug: A WebSocket opened with a Profile or Connection API Token stayed open after the token was deleted or its user was disabled - deleting a token now closes the WebSockets it opened, and disabling a user closes every WebSocket they hold - Credit @beartester34 - BTY-2026-12-23-Live-Connection-Survives-Token-Revocation
 - :bug: When an Import was marked as successful, each resulting file was added to the map of the file's owner without checking that the owner created the Import - a user could have a file that another user had shared with them added to that user's map as an Overlay. Overlays are now only created for files owned by the user that created the Import - Credit @beartester34 - BTY-2026-12-23-Import-Result-Foreign-File-Overlay
 - :bug: Docker Compose installs run with `StackName=test`, which the API also used to skip its internal address checks for the test suite - a logged in user could have the server request internal addresses through the Basemap import, a Basemap `tilejson` URL, MapServer type detection or a Video Lease `proxy` source. The checks no longer depend on `StackName` and are only disabled by the test harness itself. AWS installs were not affected - Credit @beartester34 - BTY-2026-12-23-Docker-Compose-Test-Mode-SSRF
-- :bug: The Basemap feature query (lasso) on a FeatureServer or vector MapServer Basemap did not apply the internal address check used by the rest of the Basemap API - it now applies the same check & response size limit, and a FeatureServer or MapServer URL can no longer contain a query string or fragment - Credit @beartester34 - BTY-2026-12-23-Basemap-Feature-Query-SSRF
+- :bug: The Basemap feature query (lasso) on a FeatureServer or vector MapServer Basemap did not apply the internal address check used by the rest of the Basemap API - it now applies the same check & response size limit, and a FeatureServer or MapServer URL can no longer contain a query string or fragment - Credit @manus-pi & @beartester34 - BTY-2026-12-23-Basemap-Feature-Query-SSRF
 - :bug: The Tile Server's `/tiles/public` routes accepted any token signed by the server, including the short lived state token given to an anonymous visitor when an SSO login begins - they now require a user login token
 - :bug: The token in a hosted file's tile URL opened every hosted file of the user it was issued to - it now only opens the file it was issued for
 - :bug: `PATCH /api/marti/package/:uid` with an empty `channels` list republished the Data Package to every Channel of the server certificate - at least one Channel is now required
 - :bug: `GET /api/video/lease` & `GET /api/video/lease/:lease` returned the publish credentials of a shared secure Lease to users who can only receive from its Channel - they are now only returned to the Lease owner, users who can send to the Channel & System Admins
 - :bug: Attaching a Form to a Board Column or detaching it only took read access to the Board's Channel - it now takes write access, as every other Board change does
-- :bug: Removing a Channel from a Core Event left the Event on the Boards of that Channel, where its members could still read it - the Event is now removed from those Boards
+- :bug: Removing a Channel from a Core Event left the Event on the Boards of that Channel, where its members could still read it - the Event is now removed from those Boards - Credit @beartester34 - BTY-2026-12-22-Unshared-Event-Still-Readable
 - :bug: `PUT /api/core/entity/:entity/timeline` let a user overwrite a Timeline entry written by someone else, and become its author, by reusing its `external_id` - a user can now only update entries they wrote, as with `PATCH` & `DELETE`
 - :bug: A Profile API Token could create more API Tokens & register a Passkey, so deleting a leaked token did not end its access - both now require a login
 - :bug: The Mission Log delete & Mission Layer rename routes passed their log ID & layer UID to TAK Server unencoded, which let a Layer token reach other Mission endpoints - both are now limited to identifier characters
@@ -138,6 +148,8 @@ t CHANGELOG
 - :bug: An API task started before the Server was configured accepted the initial Server configuration without a login and created a System Admin - `GET` & `PATCH /api/server` now reload the Server from the database while a task holds an unconfigured record - Credit @beartester34 - BTY-2026-12-23-Stale-Task-Server-Setup-Takeover
 - :bug: An Agency Admin could read, edit, take ownership of or delete the private Basemap of any user - a private Basemap is now limited to its owner and System Admins, including its tiles and adding it to a Data Package - Credit @beartester34
 - :bug: An Agency Admin could read or delete the private Iconset of any user - a private Iconset is now limited to its owner and System Admins - Credit @beartester34
+- :bug: An Overlay could be added for the private Basemap of another user, returning its name, style & attribution - an Overlay can now only use a Basemap its user can read, and existing Overlays that do not are removed - Credit @beartester34 & @Pig-Tail - BTY-2026-12-22-Overlay-Private-Basemap-Disclosure
+- :bug: An Iconset created by an Agency Admin without naming who it was for was saved for the whole server - an Iconset or Basemap created by anyone other than a System Admin is now always owned by that user - Credit @beartester34 - BTY-2026-12-22-Agency-Admin-Server-Wide-Iconset
 - :bug: The Video Lease list returned Leases assigned to a Channel that were not shared, including their stream credentials - the list now only returns Leases of other users when they are shared with a Channel the user is a member of - Credit @beartester34
 - :bug: Editing a Video Lease accepted a `proxy` source that resolves to an internal address - creating & editing a Lease now apply the same check before the source is saved or sent to the Media Server - Credit @beartester34 - BTY-2026-12-23-Video-Lease-Edit-SSRF
 - :bug: Sign in with SSO & Renew with SSO show a "Redirecting to SSO..." spinner while the browser waits for the Identity Provider - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2199
@@ -145,7 +157,7 @@ t CHANGELOG
 ### v14.21.0 - 2026-12-23
 
 - :bug: A read-only member of a Channel could change its Event Boards, share Events & Devices with it and edit Events shared with it - changing these now requires being able to send to the Channel - Credit @beartester34
-- :bug: Core Forms, Profile Files, Video Leases and Data Package updates accepted any Channel - a Channel can now only be assigned by a member that can send to it
+- :bug: Core Forms, Profile Files, Video Leases and Data Package updates accepted any Channel - a Channel can now only be assigned by a member that can send to it - Credit @beartester34 - BTY-2026-12-22-Share-Into-Non-Member-Channel
 - :bug: A shared Video Lease can only be changed by members that can send to its Channel
 - :bug: Connections can only share Events & Devices with Channels they can send to, including Layer Mapping and submitted Channels
 - :bug: A write-only member of a Channel no longer sees the Boards, Events, Devices, Forms and files shared with it
@@ -154,9 +166,9 @@ t CHANGELOG
 
 ### v14.20.4 - 2026-12-23
 
-- :bug: Every GDAL call on an uploaded file names its input format
-- :bug: The VRT, network and database drivers are skipped and GDAL URL loading is turned off for every command the worker runs
-- :bug: KML ground overlay images must sit inside the extracted folder and be PNG, JPEG, GTiff, GIF, BMP or WEBP
+- :bug: Every GDAL call on an uploaded file names its input format - Credit @beartester34 - BTY-2026-12-23-GDAL-VRT-File-Read
+- :bug: The VRT, network and database drivers are skipped and GDAL URL loading is turned off for every command the worker runs - Credit @beartester34 - BTY-2026-12-23-GDAL-VRT-File-Read
+- :bug: KML ground overlay images must sit inside the extracted folder and be PNG, JPEG, GTiff, GIF, BMP or WEBP - Credit @beartester34 - BTY-2026-12-23-GDAL-VRT-File-Read
 
 ### v14.20.3 - 2026-12-23
 
@@ -169,10 +181,10 @@ t CHANGELOG
 
 ### v14.20.1 - 2026-12-22
 
-- :bug: A malformed WebSocket frame closes only the socket that sent it and no longer stops the API - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-4hvp-f69q-5w75
-- :bug: Core Form schemas can no longer crash or stall the API - `$async` schemas are refused and `pattern` keywords are evaluated in linear time with RE2, which does not support lookaround or backreferences - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-rw85-962x-wqc2
-- :bug: Sharing a Data Package uses only the file name of each Asset & attachment, so a name containing a path can no longer place the file outside the package
-- :arrow_up: Update `@tak-ps/node-cot@14.66.2` in the API, web app & Events task - Data Packages whose ZIP entries, Manifest or file names point outside of the package are refused, so an uploaded or imported package can no longer read or write files elsewhere on the server
+- :bug: A malformed WebSocket frame closes only the socket that sent it and no longer stops the API - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-4hvp-f69q-5w75 - Credit @beartester34 - BTY-2026-12-22-WebSocket-Malformed-Frame-Crash
+- :bug: Core Form schemas can no longer crash or stall the API - `$async` schemas are refused and `pattern` keywords are evaluated in linear time with RE2, which does not support lookaround or backreferences - https://github.com/dfpc-coe/CloudTAK/security/advisories/GHSA-rw85-962x-wqc2 - Credit @beartester34 - BTY-2026-12-22-Form-Schema-Async-Crash
+- :bug: Sharing a Data Package uses only the file name of each Asset & attachment, so a name containing a path can no longer place the file outside the package - Credit @beartester34 - BTY-2026-12-22-Data-Package-File-Name-Path-Traversal
+- :arrow_up: Update `@tak-ps/node-cot@14.66.2` in the API, web app & Events task - Data Packages whose ZIP entries, Manifest or file names point outside of the package are refused, so an uploaded or imported package can no longer read or write files elsewhere on the server - Credit @tonghuaroot & @beartester34
 - :arrow_up: Update the Events, PMTiles & Retention tasks to `oxlint@1.99` & `oxlint-tsgolint@7.1`, adding `gcompat` to the Alpine images for the type-aware linter
 - :arrow_up: Generate the Plugin API docs with `typedoc-ts7`
 

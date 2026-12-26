@@ -26,6 +26,7 @@ test('Worker DataPackage Import: Geodatabase is processed as one dataset', async
         },
     });
 
+    fs.mkdirSync('/tmp/fake-package', { recursive: true });
     const processFile = Sinon.stub(worker, 'processFile').resolves();
     const unlink = Sinon.stub(fs, 'unlinkSync');
     const destroy = Sinon.stub().resolves();
@@ -87,6 +88,7 @@ test('Worker DataPackage Import: Flattened Geodatabase is processed as one datas
         },
     });
 
+    fs.mkdirSync('/tmp/fake-package', { recursive: true });
     const processFile = Sinon.stub(worker, 'processFile').resolves();
     Sinon.stub(fs, 'unlinkSync');
     const symlink = Sinon.stub(fs, 'symlinkSync');
