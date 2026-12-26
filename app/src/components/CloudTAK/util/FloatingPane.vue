@@ -5,6 +5,7 @@
     >
         <div
             class='floating-pane-modal-frame w-100 d-flex flex-column overflow-hidden'
+            :class='{ "floating-pane--offstage": offstage }'
             v-bind='$attrs'
         >
             <div
@@ -45,6 +46,7 @@
         v-else
         ref='container'
         class='position-absolute cloudtak-panel resizable-content d-flex flex-column'
+        :class='{ "floating-pane--offstage": offstage }'
         v-bind='$attrs'
     >
         <div
@@ -116,6 +118,11 @@ const props = defineProps({
         required: true
     },
     modal: {
+        type: Boolean,
+        default: false
+    },
+    /** Keep the content alive (a playing video, say) but out of sight and out of the way */
+    offstage: {
         type: Boolean,
         default: false
     },
@@ -278,6 +285,22 @@ function touchEnd() {
 </script>
 
 <style>
+/*
+ * Invisible but still laid out: display: none would report a size of zero to the
+ * pane, and a browser may stop decoding a video it does not consider rendered.
+ * On small screens the whole modal has to get out of the way of the map
+ */
+.floating-pane--offstage:not(.floating-pane-modal-frame),
+.modal:has(.floating-pane--offstage) {
+    opacity: 0 !important;
+    z-index: -1 !important;
+}
+.floating-pane--offstage,
+.floating-pane--offstage *,
+.modal:has(.floating-pane--offstage),
+.modal:has(.floating-pane--offstage) * {
+    pointer-events: none !important;
+}
 .dragging {
     cursor: move !important;
 }
