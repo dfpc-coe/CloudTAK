@@ -4,7 +4,7 @@ import Err from '@openaddresses/batch-error';
 import { sql, eq, ne, and, or, not, count, inArray, notInArray, isNotNull } from 'drizzle-orm';
 import type { InferSelectModel, SQL } from 'drizzle-orm';
 import { ScimGroup, ScimGroupMember, Profile } from '../schema.js';
-import type { ScimGroupDirection } from '../enums.js';
+import type { ChannelDirection } from '../enums.js';
 
 export type TakGroup = {
     bitpos: number;
@@ -17,7 +17,7 @@ export type ScimGroupValues = {
     display_name: string;
     external_id: string | null;
     name: string;
-    direction: ScimGroupDirection;
+    direction: ChannelDirection;
     bitpos?: number | null;
     type?: string;
     description?: string;

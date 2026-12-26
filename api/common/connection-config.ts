@@ -10,6 +10,8 @@ import type { TAKAPI } from '@tak-ps/node-tak';
 import CoT, { CoTParser } from '@tak-ps/node-cot';
 import { LayerMapping_Destination } from './enums.js';
 import { profileUid } from './control/takserver.js';
+import { ConnectionFeatureControl } from './control/nested.js';
+import { ProfileFeatureControl } from './control/personal.js';
 
 const EVENT_STALE = 30 * 60 * 1000;
 
@@ -159,7 +161,7 @@ export class MachineConnConfig implements ConnectionConfig {
     }
 
     async geofence(id: string): Promise<Feature | null> {
-        const feature = await this.config.models.ConnectionFeature.from(sql`
+        const feature = await new ConnectionFeatureControl(this.config).fromUnchecked(sql`
             connection = ${this.id}::INT
             AND enabled_geofence IS True
             AND id = ${id}
@@ -223,7 +225,7 @@ export class ProfileConnConfig implements ConnectionConfig {
     }
 
     async geofence(id: string): Promise<Feature | null> {
-        const feature = await this.config.models.ProfileFeature.from(sql`
+        const feature = await new ProfileFeatureControl(this.config).fromUnchecked(sql`
             username = ${this.id}
             AND enabled_geofence IS True
             AND id = ${id}

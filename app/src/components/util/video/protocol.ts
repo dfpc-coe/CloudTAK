@@ -27,12 +27,12 @@ export function isHlsSource(source?: string | null): boolean {
  */
 export function playbackOrder(
     protocols: VideoLeaseProtocols | undefined,
-    source?: string | null,
+    hls = false,
     webrtcSupported = true,
 ): PlaybackProtocol[] {
     if (!protocols) return [];
 
-    const preferred: PlaybackProtocol[] = isHlsSource(source)
+    const preferred: PlaybackProtocol[] = hls
         ? ['hls', 'webrtc']
         : ['webrtc', 'hls'];
 

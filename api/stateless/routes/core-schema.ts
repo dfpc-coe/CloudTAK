@@ -1,13 +1,12 @@
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
-import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
+import Err from '@openaddresses/batch-error';
 import { CoreSchemas } from '../../common/core-schema.js';
 import { CoreSchemaSummary, CoreSchemaResponse } from '../../common/types.js';
 import { LayerMapping_Destination } from '../../common/enums.js';
-import type ConfigStateless from '../config.js';
 
-export default async function router(schema: Schema, config: ConfigStateless) {
+export default async function router(schema: Schema) {
     await schema.get('/core/schema', {
         name: 'List Schemas',
         group: 'CoreSchema',
@@ -16,10 +15,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(CoreSchemaSummary),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const items = Object.values(LayerMapping_Destination).map(id => ({
                 id,
                 title: String(CoreSchemas[id].title),
@@ -40,10 +38,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.String(),
         }),
         res: CoreSchemaResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const id = Object.values(LayerMapping_Destination).find(d => d === req.params.id);
             if (!id) throw new Err(404, null, 'Schema not found');
 

@@ -10,6 +10,13 @@ import {
 } from '@tak-ps/node-tak/lib/api/types';
 import MissionControl from '../lib/control/mission.js';
 
+/** Quoted CSV cell - a leading formula character is prefixed so a spreadsheet shows it as text */
+function csvCell(value: unknown): string {
+    let cell = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+    return `"${cell.replace(/"/g, '""')}"`;
+}
+
 export default async function router(schema: Schema, config: ConfigStateless) {
     const missionControl = new MissionControl(config);
 
@@ -60,12 +67,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 for (const log of (mission.logs || [])) {
                     const row = [
-                        `"${log.id}"`,
-                        `"${log.dtg}"`,
-                        `"${log.creatorUid}"`,
-                        `"${log.content.replace(/"/g, '""')}"`,
-                        `"${(log.keywords || []).join(';').replace(/"/g, '""')}"`,
-                    ];
+                        log.id,
+                        log.dtg,
+                        log.creatorUid,
+                        log.content,
+                        (log.keywords || []).join(';'),
+                    ].map(csvCell);
 
                     res.write(row.join(',') + '\n');
                 }
@@ -169,7 +176,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'MartiMissionLog',
         params: Type.Object({
             guid: Type.String(),
-            log: Type.String(),
+            log: Type.String({ pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]*$' }),
         }),
         description: 'Helper API to delete a log',
         res: StandardResponse,

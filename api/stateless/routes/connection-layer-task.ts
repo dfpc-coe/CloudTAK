@@ -25,6 +25,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             status: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let layer;
@@ -33,7 +34,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -53,6 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'If a stack is currently updating, cancel the stack update',
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let layer;
@@ -61,7 +63,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -86,6 +88,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Manually invoke a Task',
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let layer;
@@ -94,7 +97,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -124,6 +127,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             logs: Type.Array(JobLogResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let layer;
@@ -132,7 +136,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -152,6 +156,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         description: 'Get the Capabilities object',
         res: TaskCapabilitiesResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let layer;
@@ -160,7 +165,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }
@@ -184,6 +189,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             status: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let layer;
@@ -192,7 +198,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 layer = await layerControl.from(null, req.params.layerid);
             } else {
-                const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 layer = await layerControl.from(connection, req.params.layerid);
             }

@@ -16,6 +16,7 @@ import { createImportResult } from './api.ts';
 import { fetch } from '@tak-ps/node-safeurl';
 import { gpxGen } from './togeojson/index.ts';
 import type { LineString, Point } from 'geojson';
+import { segment } from './segment.ts';
 
 const SHAPEFILE_SIDECAR_EXTENSIONS = new Set(['.dbf', '.prj', '.qix', '.sbn', '.sbx', '.shx']);
 
@@ -421,7 +422,7 @@ export default class Worker extends EventEmitter {
         try {
             const iconset = Iconset.parse(xml);
 
-            const check = await fetch(new URL(`/api/iconset/${iconset.uid}`, this.msg.api), {
+            const check = await fetch(new URL(`/api/iconset/${segment(iconset.uid)}`, this.msg.api), {
                 safeUrlAllow: [this.msg.api],
                 method: 'GET',
                 headers: {
@@ -465,7 +466,7 @@ export default class Worker extends EventEmitter {
                     lookup.set(path.parse(file).base, file);
                 }
 
-                const icon_url = new URL(`/api/iconset/${iconset.uid}/icon`, this.msg.api);
+                const icon_url = new URL(`/api/iconset/${segment(iconset.uid)}/icon`, this.msg.api);
                 icon_url.searchParams.append('regen', 'false');
 
                 for (const icon of iconset.icons()) {
@@ -499,7 +500,7 @@ export default class Worker extends EventEmitter {
                     if (!icon_req.ok) console.error(await icon_req.text());
                 }
 
-                const regen_req = await fetch(new URL(`/api/iconset/${iconset.uid}/regen`, this.msg.api), {
+                const regen_req = await fetch(new URL(`/api/iconset/${segment(iconset.uid)}/regen`, this.msg.api), {
                     safeUrlAllow: [this.msg.api],
                     method: 'POST',
                     headers: {

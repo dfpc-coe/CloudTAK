@@ -67,7 +67,7 @@
 import { ref, computed, onMounted } from 'vue';
 import EmptyInfo from '../util/EmptyInfo.vue';
 import { useMapStore } from '../../../stores/map.ts';
-import type { GroupChannel } from '../../../types.ts';
+import type { GroupChannel, ChannelDirection } from '../../../types.ts';
 import {
     TablerLoading,
     TablerInput,
@@ -85,7 +85,7 @@ const props = defineProps<{
     connection?: number,
     limit?: number,
     active?: boolean,
-    direction?: string,
+    direction?: ChannelDirection,
     modelValue: Array<string>
 }>();
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
+import jwt from 'jsonwebtoken';
 import type { AddressInfo } from 'net';
 import { solid } from './lib/raster.js';
 import type { BasemapConfig } from '../lib/basemap.js';
@@ -11,6 +12,7 @@ import { FileTiles } from '../lib/tiles.js';
 
 process.env.StackName = 'test';
 process.env.PMTILES_URL = 'https://tiles.example.test';
+process.env.SigningSecret = 'test-secret';
 
 let upstream: http.Server;
 let upstreamURL: string;
@@ -134,7 +136,17 @@ test('FileTiles.fromURL resolves this server\'s own tile URLs to archives', () =
 
     assert.equal(path('https://tiles.example.test/tiles/public/terrain/tiles/3/1/2.png'), 'public/terrain');
     assert.equal(path('https://tiles.example.test/api/tiles/public/terrain/tiles/3/1/2.webp?token=x'), 'public/terrain');
-    assert.equal(path('https://tiles.example.test/tiles/profile/user%40example.com/upload/tiles/3/1/2.png'), 'profile/user@example.com/upload');
+
+    const grant = (file: string) => jwt.sign({ email: 'user@example.com', access: 'profile', file }, process.env.SigningSecret!);
+    const profile = 'https://tiles.example.test/tiles/profile/user%40example.com/upload/tiles/3/1/2.png';
+
+    assert.equal(path(`${profile}?token=${grant('user@example.com/upload')}`), 'profile/user@example.com/upload');
+    assert.equal(path(profile), null);
+    assert.equal(path(`${profile}?token=invalid`), null);
+    assert.equal(path(`${profile}?token=${grant('user@example.com/other')}`), null);
+    assert.equal(path(`${profile}?token=${grant('other@example.com/upload')}`), null);
+    assert.equal(path(`${profile}?token=${jwt.sign({ email: 'user@example.com', access: 'user' }, process.env.SigningSecret!)}`), null);
+    assert.equal(path(`https://tiles.example.test/tiles/profile/other%40example.com%2Fupload/x/tiles/3/1/2.png?token=${grant('other@example.com/upload')}`), null);
 
     assert.equal(path('https://other.example.test/tiles/public/terrain/tiles/3/1/2.png'), null);
     assert.equal(path('https://tiles.example.test/tiles/public/terrain'), null);
@@ -157,6 +169,10 @@ test('hosted buffer: same-host URLs read the archive in process, others go over 
     const remote = new HostedBasemap(config(`${upstreamURL}/ok/{z}/{x}/{y}.png`, { protocol: 'hosted' }));
     assert.ok(await remote.buffer(3, 1, 2));
     assert.deepEqual(requests.map(r => r.path), ['/ok/3/1/2.png']);
+    assert.deepEqual(reads, ['public/terrain']);
+
+    const foreign = new HostedBasemap(config('https://tiles.example.test/tiles/profile/other%40example.com/upload/tiles/{z}/{x}/{y}.png', { protocol: 'hosted' }));
+    await assert.rejects(foreign.buffer(3, 1, 2));
     assert.deepEqual(reads, ['public/terrain']);
 });
 

@@ -19,7 +19,7 @@ export default class MapServerBasemap extends FeatureServerBasemap {
         // Bypass the FeatureServer pattern check — call base HTTP/S validation directly
         BasemapProtocol.prototype.isValidURL.call(this, str);
 
-        if (!str.match(/\/MapServer\/\d+$/)) {
+        if (/[?#]/.test(str) || !str.match(/\/MapServer\/\d+$/)) {
             throw new Err(400, null, 'MapServer protocol requires a URL ending with /MapServer/{id}');
         }
     }

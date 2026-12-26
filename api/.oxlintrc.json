@@ -68,6 +68,16 @@
                         "patterns": [
                             {
                                 "group": [
+                                    "**/auth.js"
+                                ],
+                                "importNames": [
+                                    "AuthUserAccess"
+                                ],
+                                "message": "Roles are named in common/auth.ts only. Ask AuthUser.is_admin() or use common/access.ts.",
+                                "allowTypeImports": true
+                            },
+                            {
+                                "group": [
                                     "**/stateful/**",
                                     "**/stateless/**"
                                 ],
@@ -90,6 +100,16 @@
                         "patterns": [
                             {
                                 "group": [
+                                    "**/auth.js"
+                                ],
+                                "importNames": [
+                                    "AuthUserAccess"
+                                ],
+                                "message": "Roles are named in common/auth.ts only. Ask AuthUser.is_admin() or use common/access.ts.",
+                                "allowTypeImports": true
+                            },
+                            {
+                                "group": [
                                     "**/stateful/**"
                                 ],
                                 "message": "stateless request-handling code must not import stateful/ runtime state. Go through config.hub (the HubClient interface) or use a type-only import.",
@@ -109,6 +129,16 @@
                     "error",
                     {
                         "patterns": [
+                            {
+                                "group": [
+                                    "**/auth.js"
+                                ],
+                                "importNames": [
+                                    "AuthUserAccess"
+                                ],
+                                "message": "Roles are named in common/auth.ts only. Ask AuthUser.is_admin() or use common/access.ts.",
+                                "allowTypeImports": true
+                            },
                             {
                                 "group": [
                                     "**/stateless/**"

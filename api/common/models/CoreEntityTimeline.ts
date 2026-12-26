@@ -1,11 +1,15 @@
 import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { sql } from 'drizzle-orm';
-import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
+import { sql, eq, inArray } from 'drizzle-orm';
+import Err from '@openaddresses/batch-error';
+import type { InferInsertModel, InferSelectModel, SQL } from 'drizzle-orm';
 import { CoreEntityTimeline } from '../schema.js';
 import type { CoreEntityTimeline_Type } from '../enums.js';
 
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
+
+/** Whose entries an upsert may update in place - those of a user, or those written by any of the given Layers */
+export type TimelineAuthor = { username: string } | { layers: number[] };
 
 export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTimeline> {
     constructor(
@@ -42,14 +46,24 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
             .groupBy(CoreEntityTimeline.type);
     }
 
-    /** Insert entries in one transaction - those with an external_id already present on their Entity are updated in place */
-    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>): Promise<Array<Row>> {
+    /**
+     * Insert entries in one transaction - those with an external_id already present on their Entity are updated in place.
+     * `author` limits the update to entries written by that author
+     */
+    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>, author?: TimelineAuthor): Promise<Array<Row>> {
+        let setWhere: SQL | undefined;
+        if (author && 'username' in author) {
+            setWhere = eq(CoreEntityTimeline.username, author.username);
+        } else if (author) {
+            setWhere = author.layers.length ? inArray(CoreEntityTimeline.layer, author.layers) : sql`False`;
+        }
+
         return await this.pool.transaction(async (tx) => {
             const written: Array<Row> = [];
 
             const keyed = values.filter(v => v.external_id);
             if (keyed.length) {
-                written.push(...await tx.insert(CoreEntityTimeline)
+                const rows = await tx.insert(CoreEntityTimeline)
                     .values(keyed)
                     .onConflictDoUpdate({
                         target: [CoreEntityTimeline.entity, CoreEntityTimeline.external_id],
@@ -64,8 +78,15 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
                             body: sql`excluded.body`,
                             metadata: sql`excluded.metadata`,
                         },
+                        setWhere,
                     })
-                    .returning());
+                    .returning();
+
+                if (rows.length !== keyed.length) {
+                    throw new Err(403, null, 'Only the author of a Timeline entry may change it');
+                }
+
+                written.push(...rows);
             }
 
             const unkeyed = values.filter(v => !v.external_id);

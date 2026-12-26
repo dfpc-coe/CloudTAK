@@ -622,11 +622,11 @@ test('ETLEvents: a Board on a Channel the Connection does not have is not delive
     }
 });
 
-async function streamCot(): Promise<void> {
+async function streamCot(id = 'streamed-cot'): Promise<void> {
     delivered.length = 0;
 
     const cot = await CoTParser.from_geojson({
-        id: 'streamed-cot',
+        id,
         type: 'Feature',
         properties: {
             callsign: 'STREAM',
@@ -699,6 +699,29 @@ test('ETLEvents: changing an outgoing config refreshes the feature listeners', a
         await streamCot();
 
         assert.deepEqual(delivered.map(d => d.queue), [queueOf(1)]);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('ETLEvents: a CoT UID that SQS does not accept as a Message Group is delivered under a digest', async () => {
+    try {
+        flight.stateful!.etlEvents.featureRefresh(1);
+        delivered.length = 0;
+
+        await streamCot('Engine 1 \u00e9');
+
+        assert.ok(delivered.length > 0);
+
+        for (const message of delivered) {
+            assert.match(message.group, /^[a-f0-9]{64}$/);
+            assert.equal((message.body as Record<string, unknown>).type, 'feature');
+        }
+
+        assert.equal(new Set(delivered.map(d => d.group)).size, delivered.length, 'each Layer keeps its own group');
+
+        assert.equal(ETLEvents.groupId('1-streamed-cot'), '1-streamed-cot');
+        assert.match(ETLEvents.groupId(`1-${'a'.repeat(200)}`), /^[a-f0-9]{64}$/);
     } catch (err) {
         assert.ifError(err);
     }

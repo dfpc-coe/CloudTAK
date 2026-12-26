@@ -185,6 +185,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Marti',
         description: 'Helper API to list contacts',
         res: Type.Array(Contact),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -208,10 +209,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             password: Type.String(),
         }),
         res: ConnectionAuth,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const api = await TAKAPI.init(new URL(config.server.webtak), new APIAuthPassword(req.body.username, req.body.password));
             const certs = await api.Credentials.generate();
 

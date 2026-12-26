@@ -26,6 +26,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 updated: Type.String(),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -53,6 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             chatroom: Type.Union([Type.String(), Type.Array(Type.String())]),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -77,6 +79,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             chatroom: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -110,6 +113,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(Type.Any()),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -132,6 +136,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             chat: Type.Union([Type.String(), Type.Array(Type.String())]),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

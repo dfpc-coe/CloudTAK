@@ -16,7 +16,7 @@ export default class DataMission {
      * or attempt to create the mission if it doesn't
      */
     static async sync(config: Config, data: InferSelectModel<typeof Data>): Promise<Static<typeof Mission> | void> {
-        const connection = await config.models.Connection.from(data.connection);
+        const connection = await ConnectionControl.fromUnchecked(config, data.connection);
 
         const api = await new TAKServerControl(config).asConnection(connection);
 

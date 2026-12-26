@@ -157,7 +157,22 @@ test('GET: blob raw - only images render inline', async () => {
 
     const html = await fetch(new URL(`/api/core/entity/${eventId}/blob/${pageId}/raw?token=${flight.token.admin}`, flight.base));
     assert.equal(html.headers.get('content-disposition'), 'attachment; filename=page.html');
+    assert.equal(html.headers.get('content-type'), 'application/octet-stream');
     await html.text();
+
+    const script = await flight.fetch(`/api/core/entity/${eventId}/blob`, {
+        method: 'POST', auth: { bearer: flight.token.admin }, body: form('alert(1)', 'text/javascript', 'style.js'),
+    }, true);
+
+    const js = await fetch(new URL(`/api/core/entity/${eventId}/blob/${script.body.id}/raw?token=${flight.token.admin}`, flight.base));
+    assert.equal(js.headers.get('content-disposition'), 'attachment; filename=style.js');
+    assert.equal(js.headers.get('content-type'), 'application/octet-stream');
+    assert.equal(js.headers.get('x-content-type-options'), 'nosniff');
+    await js.text();
+
+    await flight.fetch(`/api/core/entity/${eventId}/blob/${script.body.id}`, {
+        method: 'DELETE', auth: { bearer: flight.token.admin },
+    }, true);
 });
 
 test('PATCH: blob', async () => {

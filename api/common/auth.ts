@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import Err from '@openaddresses/batch-error';
 import jwt from 'jsonwebtoken';
+import { Type } from '@sinclair/typebox';
 import Config from './config.js';
 import { InferSelectModel } from 'drizzle-orm';
 import type { Profile, Connection, ConnectionToken, Layer } from './schema.js';
@@ -9,16 +10,15 @@ import { canonicalUsername } from './models/Profile.js';
 
 export type AnyRequest = Pick<Request, 'headers' | 'header' | 'socket'> & { query?: unknown };
 
-export enum ResourceCreationScope {
-    SERVER = 'server',
-    USER = 'user',
-}
+export { ResourceCreationScope } from './access.js';
 
 export enum AuthUserAccess {
     ADMIN = 'admin',
     AGENCY = 'agency',
     USER = 'user',
 }
+
+export const AuthUserAccessType = Type.Enum(AuthUserAccess);
 
 export function accessFor(profile: { system_admin: boolean; agency_admin: Array<number> | null }): AuthUserAccess {
     if (profile.system_admin) return AuthUserAccess.ADMIN;
@@ -30,11 +30,6 @@ function castUserAccessEnum(str: string): AuthUserAccess | undefined {
     const value = AuthUserAccess[str.toUpperCase() as keyof typeof AuthUserAccess];
     return value;
 }
-
-export type AuthResourceAccepted = {
-    access: AuthResourceAccess;
-    id?: string | number | undefined;
-};
 
 export enum AuthResourceAccess {
     DATA = 'data',
@@ -50,6 +45,9 @@ export enum AuthResourceAccess {
     // Becomes AuthUser
     PROFILE = 'profile',
 }
+
+/** The ID a resource token of each listed kind must have been issued for */
+export type AuthResourceBind = Partial<Record<AuthResourceAccess, string | number>>;
 
 function castResourceAccessEnum(str: string): AuthResourceAccess | undefined {
     const value = AuthResourceAccess[str.toUpperCase() as keyof typeof AuthResourceAccess];
@@ -101,6 +99,11 @@ export class AuthUser {
 
     is_user(): boolean {
         return !!(this.email && this.email.length);
+    }
+
+    /** True when the request was made with a personal API token and not a login */
+    is_api_token(): boolean {
+        return this.token.startsWith('etl.');
     }
 }
 
@@ -214,15 +217,16 @@ export function securityHandlers(config: Config): Record<string, (req: Request, 
 export default class Auth {
     /**
      * OpenAPI Security Requirements for a route - enforced before the route
-     * handler runs. A route without any accepts users only
+     * handler runs. Every route declares its own - with no options users only
+     * are accepted
      *
      * Given scope(s) alone, users and Layer tokens holding the scope(s) are
      * accepted, plus Connection tokens when `opts.connection` is set
      */
     static security(scope: string | Array<string>, opts?: { connection?: boolean }): Array<Record<string, Array<string>>>;
-    static security(opts: SecurityOptions): Array<Record<string, Array<string>>>;
+    static security(opts?: SecurityOptions): Array<Record<string, Array<string>>>;
     static security(
-        input: string | Array<string> | SecurityOptions,
+        input: string | Array<string> | SecurityOptions = {},
         legacy: { connection?: boolean } = {},
     ): Array<Record<string, Array<string>>> {
         const opts: SecurityOptions = typeof input === 'string' || Array.isArray(input)
@@ -345,22 +349,17 @@ export default class Auth {
     /**
      * The caller the route's `security` authorized - can be either a Resource or User auth
      *
+     * The kinds of resource token a route accepts are declared once, in its
+     * `security` - `bind` only ties a token to the ID the request acts on
+     *
      * @param config    - Server Config
      * @param req       - Express Request
-     * @param opts.resources    - Resource tokens must be one of these, used to bind a token to an ID from the request
+     * @param bind      - IDs from the request, by kind of resource token
      */
-    static async is_auth(config: Config, req: AnyRequest, opts: {
-        resources?: Array<AuthResourceAccepted>;
-    } = {}): Promise<AuthResource | AuthUser> {
+    static async is_auth(config: Config, req: AnyRequest, bind: AuthResourceBind = {}): Promise<AuthResource | AuthUser> {
         const auth = this.#granted(req);
 
-        if (auth instanceof AuthResource && opts.resources && !opts.resources.some((r) => {
-            if (r.id) {
-                return r.access === auth.access && r.id === auth.id;
-            } else {
-                return r.access === auth.access;
-            }
-        })) {
+        if (auth instanceof AuthResource && Object.hasOwn(bind, auth.access) && bind[auth.access] !== auth.id) {
             throw new Err(403, null, 'Resource token cannot access this resource');
         }
 
@@ -401,15 +400,17 @@ export default class Auth {
         }
     }
 
-    static async is_connection(config: Config, req: AnyRequest, opts: {
-        resources?: Array<AuthResourceAccepted>;
-    }, connectionid: number): Promise<{
+    /**
+     * Authorize the caller against a Connection - a Connection token must be
+     * the Connection's own, `bind` ties any other kind of token to its ID
+     */
+    static async is_connection(config: Config, req: AnyRequest, connectionid: number, bind: AuthResourceBind = {}): Promise<{
         auth: AuthResource | AuthUser;
         connection: InferSelectModel<typeof Connection>;
         layer?: InferSelectModel<typeof Layer>;
         profile?: InferSelectModel<typeof Profile>;
     }> {
-        const auth = await this.is_auth(config, req, opts);
+        const auth = await this.is_auth(config, req, { ...bind, [AuthResourceAccess.CONNECTION]: connectionid });
 
         return await this.is_connection_auth(config, auth, connectionid);
     }
@@ -453,10 +454,8 @@ export default class Auth {
         }
     }
 
-    static async as_resource(config: Config, req: AnyRequest, opts: {
-        resources?: Array<AuthResourceAccepted>;
-    } = {}): Promise<AuthResource> {
-        const auth = await this.is_auth(config, req, opts);
+    static async as_resource(config: Config, req: AnyRequest, bind: AuthResourceBind = {}): Promise<AuthResource> {
+        const auth = await this.is_auth(config, req, bind);
 
         if (auth instanceof AuthUser) throw new Err(401, null, 'Only a resource token can access this resource');
 

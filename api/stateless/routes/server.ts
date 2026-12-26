@@ -3,7 +3,7 @@ import { Static, Type } from '@sinclair/typebox';
 import { certificateMetadata } from '../lib/certificate.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
+import Auth from '../../common/auth.js';
 import { sql } from 'drizzle-orm';
 import type ConfigStateless from '../config.js';
 import { ServerResponse } from '../../common/types.js';
@@ -21,6 +21,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: ServerResponse,
     }, async (req, res) => {
         try {
+            await config.serverSync();
+
             if (!config.server.auth.key || !config.server.auth.cert) {
                 res.json({
                     id: 1,
@@ -46,7 +48,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 const connectionStatus = (await config.hub.connectionStatus([0]))['0'];
 
-                if (user.access === AuthUserAccess.ADMIN) {
+                if (user.is_admin()) {
                     const response: Static<typeof ServerResponse> = {
                         status: 'configured',
                         connection_status: connectionStatus,
@@ -108,11 +110,23 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ optional: true }),
     }, async (req, res) => {
         try {
-            if (config.server.auth.key && config.server.auth.cert) {
-                await Auth.as_user(config, req, { admin: true });
-            }
+            await config.serverSync();
 
             if (!config.server) throw new Err(400, null, 'Cannot patch a server that hasn\'t been created');
+
+            const configured = Boolean(config.server.auth.key || config.server.auth.cert);
+
+            if (configured) {
+                await Auth.as_user(config, req, { admin: true });
+            } else if (!req.body.username || !req.body.password) {
+                throw new Err(400, null, 'Initial configuration must include valid TAK Username & Password to set System Administrator');
+            } else if (!req.body.auth) {
+                throw new Err(400, null, 'Initial configuration must include the Admin Certificate & Key');
+            }
+
+            if (req.body.auth && (!req.body.auth.cert || !req.body.auth.key)) {
+                throw new Err(400, null, 'Admin Certificate & Key must both be provided');
+            }
 
             if (req.body.auth) {
                 const api = await TAKAPI.init(
@@ -127,19 +141,22 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             // An unconfigured server will set the first successful username/pass as a CloudTAK System Admin
-            if (!config.server.auth.key && !config.server.auth.cert && req.body.username && req.body.password) {
+            if (!configured && req.body.username && req.body.password) {
                 const auth = new APIAuthPassword(req.body.username, req.body.password);
                 const api = await TAKAPI.init(new URL(req.body.webtak), auth);
 
                 const certs = await api.Credentials.generate();
+
+                await config.serverReload();
+                if (config.server.auth.key || config.server.auth.cert) {
+                    throw new Err(401, null, 'Server has already been configured');
+                }
 
                 await userControl.generate({
                     auth: certs,
                     username: req.body.username,
                     system_admin: true,
                 });
-            } else if (!config.server.auth.key && !config.server.auth.cert && (!req.body.username || !req.body.password)) {
-                throw new Err(400, null, 'Initial configuration must include valid TAK Username & Password to set System Administrator');
             }
 
             // Otherwise just toggle the admin connection (connection 0) like a regular connection enable/disable.

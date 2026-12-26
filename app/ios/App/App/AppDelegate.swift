@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import CapacitorDownloaderPlugin
+import FirebaseMessagingPlugin
 
 class AppDelegate: NSObject, UIApplicationDelegate {
 
@@ -35,7 +36,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        NotificationCenter.default.post(name: Notification.Name("didReceiveRemoteNotification"), object: completionHandler, userInfo: userInfo)
+        FirebaseMessagingPlugin.handleRemoteNotificationReceived(userInfo, completionHandler: completionHandler)
     }
 
     func application(_ application: UIApplication,

@@ -9,12 +9,16 @@ import type ConfigStateless from '../config.js';
 import EntityControl from '../lib/control/entity.js';
 import { uniqueViolation } from '../lib/pg-error.js';
 import * as Default from '../lib/constants.js';
+import { CoreEventAssignmentControl } from '../../common/control/nested.js';
+import ProfileControl from '../../common/control/profile.js';
 
 /**
  * People assigned to manage a Core Event - a token needs both the Event scope
  * and the Assignment scope for an operation
  */
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileControl = new ProfileControl(config);
+    const assignmentControl = new CoreEventAssignmentControl(config);
     const eventControl = new EntityControl(config, 'Event');
 
     const EventParam = Type.Object({
@@ -25,13 +29,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         event: Type.String({ format: 'uuid' }),
         assignment: Type.String({ format: 'uuid' }),
     });
-
-    /** Load an Assignment, ensuring it belongs to the Event in the URL */
-    async function loadAssignment(event: string, assignment: string) {
-        const loaded = await config.models.CoreEventAssignment.from(assignment);
-        if (loaded.event !== event) throw new Err(404, null, 'Assignment does not belong to this Event');
-        return loaded;
-    }
 
     await schema.get('/core/event/:event/assignment', {
         name: 'List Assignments',
@@ -58,8 +55,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureAccess(auth, event, connection);
+            await eventControl.from(auth, req.params.event, connection);
 
             const list = await config.models.CoreEventAssignment.list({
                 limit: req.query.limit,
@@ -90,10 +86,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureAccess(auth, event, connection);
+            await eventControl.from(auth, req.params.event, connection);
 
-            res.json(await loadAssignment(req.params.event, req.params.assignment));
+            res.json(await assignmentControl.from(req.params.event, req.params.assignment));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -124,10 +119,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureEditable(auth, event, connection);
+            await eventControl.fromEditable(auth, req.params.event, connection);
 
-            if (req.body.uid) await config.models.Profile.from(req.body.uid);
+            if (req.body.uid) await profileControl.fromUnchecked(req.body.uid);
 
             const assignment = await config.models.CoreEventAssignment.generate({
                 ...req.body,
@@ -160,12 +154,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureEditable(auth, event, connection);
+            await eventControl.fromEditable(auth, req.params.event, connection);
 
-            await loadAssignment(req.params.event, req.params.assignment);
+            await assignmentControl.from(req.params.event, req.params.assignment);
 
-            if (req.body.uid) await config.models.Profile.from(req.body.uid);
+            if (req.body.uid) await profileControl.fromUnchecked(req.body.uid);
 
             const assignment = await config.models.CoreEventAssignment.commit(req.params.assignment, {
                 ...req.body,
@@ -190,10 +183,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const auth = await Auth.is_auth(config, req);
 
             const connection = auth instanceof AuthResource ? await eventControl.resourceConnection(auth) : null;
-            const event = await config.models.CoreEntity.augmented_from(req.params.event);
-            await eventControl.ensureEditable(auth, event, connection);
+            await eventControl.fromEditable(auth, req.params.event, connection);
 
-            await loadAssignment(req.params.event, req.params.assignment);
+            await assignmentControl.from(req.params.event, req.params.assignment);
 
             await config.models.CoreEventAssignment.delete(req.params.assignment);
 

@@ -10,8 +10,11 @@ import { StandardResponse, IntegrationResponse } from '../../common/types.js';
 import * as Default from '../lib/constants.js';
 import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
 import { StaticCapabilitiesSchema } from '@tak-ps/etl';
+import { IntegrationControl } from '../../common/control/shared.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const integrationControl = new IntegrationControl(config);
+
     /** Whether any Layer runs the given version of a registered Integration */
     async function deployed(prefix: string, version: string): Promise<boolean> {
         const integrations = await config.models.Integration.list({
@@ -52,10 +55,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(IntegrationResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.Integration.list({
                 limit: req.query.limit,
                 page: req.query.page,
@@ -92,8 +94,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const integration = await config.models.Integration.generate(req.body);
 
             res.json(integration);
@@ -113,8 +113,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const layers = await config.models.Layer.count({
                 where: eq(LayerSchema.task, req.params.integrationid),
             });
@@ -143,10 +141,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 Type.Array(Type.String()),
             ),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { total, tasks } = await ECR.versions();
 
             res.json({
@@ -172,10 +169,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 deployed: Type.Boolean(),
             })),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { tasks } = await ECR.versions();
 
             const list = tasks.get(req.params.prefix) || [];
@@ -214,10 +210,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             deployed: Type.Boolean(),
             capabilities: Type.Union([StaticCapabilitiesSchema, Type.Null()]),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { tasks } = await ECR.versions();
 
             const versions = tasks.get(req.params.prefix);
@@ -248,8 +243,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const { tasks } = await ECR.versions();
 
             const versions = tasks.get(req.params.prefix);
@@ -279,11 +272,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             integrationid: Type.Integer(),
         }),
         res: IntegrationResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            const integration = await config.models.Integration.from(req.params.integrationid);
+            const integration = await integrationControl.from(await Auth.as_user(config, req), req.params.integrationid);
 
             res.json(integration);
         } catch (err) {
@@ -311,8 +303,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const integration = await config.models.Integration.commit(req.params.integrationid, req.body);
 
             res.json(integration);
@@ -331,20 +321,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             body: Type.String(),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            const integration = await config.models.Integration.from(req.params.integrationid);
+            const integration = await integrationControl.from(await Auth.as_user(config, req), req.params.integrationid);
 
             if (integration.readme) {
-                // Skip isSafeUrl check when StackName=test (test mode)
-                if (process.env.StackName !== 'test') {
+                if (!config.nosafeurl) {
                     const { safe, reason } = await isSafeUrl(integration.readme);
                     if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
                 }
                 const readmeres = await safeFetch(integration.readme, {
-                    safeUrl: process.env.StackName !== 'test',
+                    safeUrl: !config.nosafeurl,
                     maxBytes: Default.ExternalReadmeBytes,
                 });
                 res.json({

@@ -2,7 +2,7 @@ import type { Response } from 'express';
 import type { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import undici from 'undici';
-import { isSafeUrl } from '@tak-ps/node-safeurl';
+import { isSafeUrl, guardedAgent, BLOCKED_CODE } from '@tak-ps/node-safeurl';
 import { Tile } from '@tak-ps/node-tiles';
 import { TileJSON, TileJSONActions } from '../tilejson.js';
 import type { BasemapConfig } from '../basemap.js';
@@ -35,6 +35,20 @@ export type ResolvedTileOpts = TileOpts & {
 export interface TileBuffer {
     data: Buffer;
     contentType?: string;
+}
+
+const guard = guardedAgent();
+
+function upstreamDispatcher(): undici.Dispatcher | undefined {
+    return process.env.StackName === 'test' ? undefined : guard;
+}
+
+function isBlocked(err: unknown): boolean {
+    for (let cur = err, depth = 0; cur instanceof Error && depth < 5; cur = cur.cause, depth++) {
+        if ((cur as NodeJS.ErrnoException).code === BLOCKED_CODE) return true;
+    }
+
+    return false;
 }
 
 // A stalled upstream holds a Lambda concurrency slot until it gives up
@@ -223,6 +237,7 @@ export class BasemapProtocol {
                 method: 'GET',
                 headers: opts.headers as Record<string, string>,
                 signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+                dispatcher: upstreamDispatcher(),
             });
 
             if (upstream.statusCode === 204 || upstream.statusCode === 404) {
@@ -267,6 +282,7 @@ export class BasemapProtocol {
             };
         } catch (err) {
             if (err instanceof Err) throw err;
+            if (isBlocked(err)) throw new Err(400, null, 'Blocked tile URL: hostname resolves to blocked IP');
             throw new Err(502, err instanceof Error ? err : new Error(String(err)), 'Failed to fetch tile');
         }
     }
@@ -286,6 +302,7 @@ export class BasemapProtocol {
                 method: 'GET',
                 headers: opts.headers as Record<string, string>,
                 signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+                dispatcher: upstreamDispatcher(),
             });
 
             const contentLength = Number(upstream.headers['content-length']);
@@ -347,6 +364,7 @@ export class BasemapProtocol {
             });
         } catch (err) {
             if (res.headersSent || err instanceof Err) throw err;
+            if (isBlocked(err)) throw new Err(400, null, 'Blocked tile URL: hostname resolves to blocked IP');
             throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Failed to fetch tile');
         }
     }

@@ -1,6 +1,6 @@
 import Err from '@openaddresses/batch-error';
-import { fetch, Headers, Response } from 'undici';
-import { isSafeUrl } from '@tak-ps/node-safeurl';
+import { Headers, Response } from 'undici';
+import { isSafeUrl, fetch as safeFetch } from '@tak-ps/node-safeurl';
 import type ConfigStateless from '../../config.js';
 import * as Default from '../constants.js';
 import { FullConfigDefaults } from '../../../common/defaults.js';
@@ -281,6 +281,17 @@ const IMAGE_SIGNATURES: Array<{ mime: string; test: (buf: Buffer) => boolean }> 
     { mime: 'image/tiff', test: b => ['II*\0', 'MM\0*'].includes(b.subarray(0, 4).toString('latin1')) },
 ];
 
+// Exact matches only: SVG can carry script and a list such as
+// "image/png, text/html" is rendered by browsers as its last entry
+const DECLARED_IMAGE_TYPES = new Set([
+    ...IMAGE_SIGNATURES.map(sig => sig.mime),
+    'image/vnd.microsoft.icon',
+    'image/avif',
+    'image/heic',
+    'image/heif',
+    'image/jxl',
+]);
+
 export function sniffImageType(buf: Buffer): string | null {
     if (buf.byteLength < 12) return null;
     for (const sig of IMAGE_SIGNATURES) {
@@ -314,11 +325,12 @@ export async function fetchProxyImage(config: ConfigStateless, raw: string): Pro
     const { safe, reason } = await isSafeUrl(parsed.href, { allow });
     if (!safe) throw new Err(403, null, `Blocked proxy URL: ${reason}`);
 
-    const upstream = await fetch(parsed, {
+    const upstream = await safeFetch(parsed, {
         method: 'GET',
         headers: { accept: 'image/*' },
         redirect: 'manual',
-        signal: AbortSignal.timeout(Default.ProxyTimeoutMs),
+        timeout: Default.ProxyTimeoutMs,
+        safeUrlAllow: allow,
     });
 
     if (!upstream.ok) {
@@ -329,11 +341,10 @@ export async function fetchProxyImage(config: ConfigStateless, raw: string): Pro
     const body = await readResponseBodyWithLimit(upstream, Default.ProxyImageBytes, 'Proxy image exceeds the 10MB limit');
 
     // Servers (S3 in particular) commonly mislabel images as octet-stream so
-    // trust the bytes first and the declared type second. SVG is never
-    // served as it could carry script when opened directly on our origin
+    // trust the bytes first and the declared type second
     const declared = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     const contentType = sniffImageType(body)
-        || (declared.startsWith('image/') && declared !== 'image/svg+xml' ? declared : null);
+        || (DECLARED_IMAGE_TYPES.has(declared) ? declared : null);
 
     if (!contentType) {
         throw new Err(400, null, 'Proxy image URL did not return an image');
