@@ -7,8 +7,8 @@
         "node": ">= 24"
     },
     "scripts": {
-        "test": "StackName='test' tsx --test test/*.test.ts",
-        "coverage": "StackName='test' c8 --reporter=lcov --reporter=text tsx --test test/*.test.ts",
+        "test": "CHILD_RUN_AS='' StackName='test' tsx --test test/*.test.ts",
+        "coverage": "CHILD_RUN_AS='' StackName='test' c8 --reporter=lcov --reporter=text tsx --test test/*.test.ts",
         "check": "tsc --noEmit",
         "build": "tsc",
         "prod": "node dist/index.js",
