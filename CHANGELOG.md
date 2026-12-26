@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: Basemaps: saving a name over 64 characters failed with only `Validation Error POST /basemap`. The Name field now says it is too long, including after an import, and other values the API rejects are named in the error - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2230
+
 ### v14.22.1 - 2026-12-26
 
 - :bug: Import Worker: the conversion tools of every import ran as the same unprivileged user in working directories that user could write to, so a tool taken over by an uploaded file could read or replace the files of another user's import, or leave a link for the worker to read a file of its own through. Each concurrent import now runs its tools as its own user in a working directory no other import can enter and in which the tools cannot replace the worker's files, and the worker only reads tool output from regular files, never through a symbolic link
