@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const flight = new Flight();
 
@@ -345,6 +346,85 @@ test('DELETE: api/core/form/:form', async () => {
         assert.equal(get.status, 404);
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+/** Report one channel to every certificate, active, with the given directions */
+function memberOf(directions: string[], bitpos = 7, name = 'SAR') {
+    return async (request: IncomingMessage, response: ServerResponse): Promise<boolean> => {
+        if (request.method !== 'GET' || request.url !== '/Marti/api/groups/all?useCache=true') return false;
+
+        response.setHeader('Content-Type', 'application/json');
+        response.write(JSON.stringify({
+            version: '3',
+            type: 'com.bbn.marti.remote.groups.Group',
+            data: directions.map(direction => ({ name, direction, created: '2026-01-01', type: 'SYSTEM', bitpos, active: true })),
+        }));
+        response.end();
+        return true;
+    };
+}
+
+test('POST & PATCH: api/core/form - sharing takes a Channel the user can send to', async () => {
+    const readOnly = memberOf(['OUT']);
+    const both = memberOf(['IN', 'OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(readOnly);
+        await flight.refreshChannels('user@example.com');
+
+        for (const channels of [[7], [99]]) {
+            const res = await flight.fetch('/api/core/form', {
+                method: 'POST',
+                auth: { bearer: flight.token.user },
+                body: { name: 'Not Shareable', schema: { type: 'object' }, channels },
+            }, false);
+
+            assert.equal(res.status, 400);
+            assert.equal(res.body.message, `channels contains Channels that do not exist or that you are not able to send to: ${channels[0]}`);
+        }
+
+        const patch = await flight.fetch(`/api/core/form/${userFormId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { channels: [7] },
+        }, false);
+        assert.equal(patch.status, 400);
+
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(readOnly), 1, both);
+        await flight.refreshChannels('user@example.com');
+
+        const shared = await flight.fetch(`/api/core/form/${userFormId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { channels: [7] },
+        }, true);
+        assert.deepEqual(shared.body.channels, [7]);
+
+        // Channels already on the Form are kept without being checked again
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(both), 1, readOnly);
+        await flight.refreshChannels('user@example.com');
+
+        const kept = await flight.fetch(`/api/core/form/${userFormId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { channels: [7] },
+        }, true);
+        assert.deepEqual(kept.body.channels, [7]);
+
+        await flight.fetch(`/api/core/form/${userFormId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { channels: [] },
+        }, true);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        for (const mock of [readOnly, both]) {
+            const index = flight.tak.mockMarti.indexOf(mock);
+            if (index !== -1) flight.tak.mockMarti.splice(index, 1);
+        }
+        await flight.refreshChannels('user@example.com');
     }
 });
 

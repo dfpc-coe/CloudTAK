@@ -118,6 +118,13 @@ export default class LayerModel extends Modeler<typeof Layer> {
         return names;
     }
 
+    /** Ids of the Layers of a Connection */
+    async idsOfConnection(connection: number): Promise<number[]> {
+        const layers = await this.pool.select({ id: Layer.id }).from(Layer).where(eq(Layer.connection, connection));
+
+        return layers.map(l => l.id);
+    }
+
     parse(input: Omit<Static<typeof AugmentedLayer>, 'template'>): Static<typeof AugmentedLayer> {
         const l = input as Static<typeof AugmentedLayer>;
 

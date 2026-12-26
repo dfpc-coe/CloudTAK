@@ -59,7 +59,7 @@ test('Security: a malformed body from an authenticated caller is a JSON 400', as
     assert.equal(res.body.status, 400);
 });
 
-test('Security: routes without a declaration accept users only', async () => {
+test('Security: a route declared without options accepts users only', async () => {
     const res = await raw('/api/profile', {
         headers: { authorization: `Bearer ${layerToken}` },
     });

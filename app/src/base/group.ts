@@ -1,6 +1,6 @@
 import { db } from '../database.ts';
 import { server } from '../std.ts';
-import type { Group, GroupChannel } from '../types.ts';
+import type { Group, GroupChannel, ChannelDirection } from '../types.ts';
 import BaseInterface, { coalesce } from './interface.ts';
 import type {
     BaseInterface_ListOptions,
@@ -10,7 +10,7 @@ import type {
 
 export type Group_ListOptions = BaseInterface_ListOptions & {
     active?: boolean;
-    direction?: string;
+    direction?: ChannelDirection;
 };
 
 export default class GroupManager extends BaseInterface {
@@ -24,14 +24,16 @@ export default class GroupManager extends BaseInterface {
         const map: Record<string, GroupChannel> = {};
 
         for (const group of groups) {
+            const direction = group.direction as ChannelDirection;
+
             if (map[group.name]) {
-                if (!map[group.name].direction.includes(group.direction)) {
-                    map[group.name].direction.push(group.direction);
+                if (!map[group.name].direction.includes(direction)) {
+                    map[group.name].direction.push(direction);
                 }
             } else {
                 map[group.name] = {
                     ...group,
-                    direction: [group.direction]
+                    direction: [direction]
                 };
             }
         }
@@ -140,7 +142,7 @@ export default class GroupManager extends BaseInterface {
         }
 
         if (opts.direction !== undefined) {
-            collection = collection.filter((g) => g.direction.includes(opts.direction as string));
+            collection = collection.filter((g) => g.direction.includes(opts.direction as ChannelDirection));
         }
 
         return await collection.toArray();

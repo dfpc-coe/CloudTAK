@@ -358,6 +358,19 @@ test('Group: owned by a user, bridged to TAK for the Members that are not', asyn
     await delay(100);
     assert.ok(written.includes(`<dest uid="${bravo.uid}"/>`), 'the new membership is announced to TAK clients');
 
+    // A TAK client using the UID of the owner cannot delete the Group
+    flight.tak.write(new GroupChat({
+        from: admin,
+        group: { id: 'UserGroups', name: 'Groups' },
+        members: [device],
+        parent: 'RootContactGroup',
+        deleteChild: ids.group,
+        message: 'Deleted group: Search Team',
+    }));
+
+    await delay(200);
+    await ok<Room>('admin', 'GET', `/api/chatroom/${ids.group}`);
+
     await ok('admin', 'DELETE', `/api/chatroom/${ids.group}`);
     await delay(100);
 

@@ -20,8 +20,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const auth = config.serverCert();
             const api = await takserver.withAuth(auth);
 
@@ -47,8 +45,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const auth = config.serverCert();
             const api = await takserver.withAuth(auth);
 

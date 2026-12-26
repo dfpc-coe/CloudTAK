@@ -5,7 +5,6 @@ import { sql } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
 import type { GenericListInput } from '@openaddresses/batch-generic';
-import { AuthUserAccess } from '../../../common/auth.js';
 import type { AuthUser } from '../../../common/auth.js';
 import S3 from '../../../common/aws/s3.js';
 import type { Plugin } from '../../../common/schema.js';
@@ -36,7 +35,7 @@ export default class PluginControl {
     }) {
         return await this.config.models.Plugin.filtered({
             ...query,
-            enabled: user.access === AuthUserAccess.ADMIN ? query.enabled : true,
+            enabled: user.is_admin() ? query.enabled : true,
         });
     }
 
@@ -44,7 +43,7 @@ export default class PluginControl {
     async from(user: AuthUser, id: string): Promise<PluginRow> {
         const plugin = await this.config.models.Plugin.from(id);
 
-        if (!plugin.enabled && user.access !== AuthUserAccess.ADMIN) {
+        if (!plugin.enabled && !user.is_admin()) {
             throw new Err(404, null, 'Plugin Not Found');
         }
 

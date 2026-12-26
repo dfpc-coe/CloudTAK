@@ -16,6 +16,13 @@
             "csp": null
         }
     },
+    "plugins": {
+        "deep-link": {
+            "desktop": {
+                "schemes": ["io.cloudtak.app"]
+            }
+        }
+    },
     "bundle": {
         "active": true,
         "targets": ["deb", "appimage", "nsis", "dmg"],

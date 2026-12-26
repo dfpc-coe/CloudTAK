@@ -33,7 +33,7 @@ WORKDIR $HOME
 ARG API_URL
 ARG WEB_PLUGINS
 
-RUN apk add --no-cache git libstdc++ python3 make bash g++ openssl postgresql-client grep wget unzip perf
+RUN apk add --no-cache git gcompat libstdc++ python3 make bash g++ openssl postgresql-client grep wget unzip perf
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/
 COPY --from=node /usr/local/include/node /usr/local/include/node

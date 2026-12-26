@@ -19,7 +19,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const profile = await profileControl.from(user.email);
+            const profile = await profileControl.augmented_from(user, user.email);
 
             const cot = await CoTParser.from_geojson(selfLocationFeature(user.email, profile, req.body));
 
@@ -54,6 +54,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         `,
         body: ProfileLocationBody,
         res: StandardResponse,
+        security: Auth.security(),
     }, submit);
 
     await schema.post('/profile/location', {
@@ -66,5 +67,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         `,
         body: ProfileLocationBody,
         res: StandardResponse,
+        security: Auth.security(),
     }, submit);
 }

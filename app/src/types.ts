@@ -50,8 +50,11 @@ export type Subscription = paths["/api/marti/subscription/{:clientuid}"]["get"][
 
 export type Group = paths["/api/marti/group"]["get"]["responses"]["200"]["content"]["application/json"]["data"][0]
 
+// Mirrors the ChannelDirection enum (api/common/enums.ts) - OUT is received from a Channel, IN is sent to it
+export type ChannelDirection = 'IN' | 'OUT';
+
 export type GroupChannel = Omit<Group, 'direction'> & {
-    direction: string[];
+    direction: ChannelDirection[];
 }
 
 export type User = paths["/api/user/{:username}"]["get"]["responses"]["200"]["content"]["application/json"];

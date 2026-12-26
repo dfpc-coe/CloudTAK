@@ -20,6 +20,7 @@ import Shapefile from './transforms/shapefile.ts';
 import Geodatabase from './transforms/geodatabase.ts';
 import { createImportResult } from './api.ts';
 import { fetch } from '@tak-ps/node-safeurl';
+import { segment } from './segment.ts';
 
 const FORMATS = [KML, Translate, GeoJSON, MBTiles, Shapefile, Geodatabase];
 const formats = new Map();
@@ -132,7 +133,7 @@ export default class DataTransform {
                 });
 
                 for (const icon of conversion.icons) {
-                    const url = new URL(`/api/iconset/${iconset}/icon`, this.msg.api);
+                    const url = new URL(`/api/iconset/${segment(iconset)}/icon`, this.msg.api);
                     url.searchParams.append('regen', 'false');
 
                     if (icon.name.startsWith('http')) {
@@ -169,7 +170,7 @@ export default class DataTransform {
                     }
                 }
 
-                const regen = await fetch(new URL(`/api/iconset/${iconset}/regen`, this.msg.api), {
+                const regen = await fetch(new URL(`/api/iconset/${segment(iconset)}/regen`, this.msg.api), {
                     safeUrlAllow: [this.msg.api],
                     method: 'POST',
                     headers: {
@@ -181,7 +182,7 @@ export default class DataTransform {
                     throw new Error(`Failed to update asset: ${await regen.text()}`);
                 }
 
-                const res = await fetch(new URL(`/api/profile/asset/${this.asset.id}`, this.msg.api), {
+                const res = await fetch(new URL(`/api/profile/asset/${segment(this.asset.id)}`, this.msg.api), {
                     safeUrlAllow: [this.msg.api],
                     method: 'PATCH',
                     headers: {
@@ -269,7 +270,7 @@ export default class DataTransform {
 
             artifacts.push({ ext: '.parquet' });
 
-            const res = await fetch(new URL(`/api/profile/asset/${this.asset.id}`, this.msg.api), {
+            const res = await fetch(new URL(`/api/profile/asset/${segment(this.asset.id)}`, this.msg.api), {
                 safeUrlAllow: [this.msg.api],
                 method: 'PATCH',
                 headers: {
@@ -346,7 +347,7 @@ export default class DataTransform {
         await pmuploader.done();
 
         artifacts.push({ ext: '.pmtiles' });
-        const res = await fetch(new URL(`/api/profile/asset/${this.asset.id}`, this.msg.api), {
+        const res = await fetch(new URL(`/api/profile/asset/${segment(this.asset.id)}`, this.msg.api), {
             safeUrlAllow: [this.msg.api],
             method: 'PATCH',
             headers: {

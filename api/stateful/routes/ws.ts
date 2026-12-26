@@ -47,14 +47,16 @@ export default async function router(schema: Schema, config: ConfigStateful) {
     await schema.post('/ws/revoke', {
         name: 'Revoke WebSocket Sessions',
         group: 'HubWebSocket',
-        description: 'Tell every WebSocket client of the given login sessions to log out and close them',
+        description: 'Tell every WebSocket client opened by the given login sessions, token hashes or users to log out and close them',
         body: Type.Object({
-            sessions: Type.Array(Type.String()),
+            sessions: Type.Optional(Type.Array(Type.String())),
+            tokens: Type.Optional(Type.Array(Type.String())),
+            usernames: Type.Optional(Type.Array(Type.String())),
         }),
         res: StandardResponse,
     }, async (req, res) => {
         try {
-            await config.hub.wsRevoke(req.body.sessions);
+            await config.hub.wsRevoke(req.body);
 
             res.json({ status: 200, message: 'Revoked' });
         } catch (err) {

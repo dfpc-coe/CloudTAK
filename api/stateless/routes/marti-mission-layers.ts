@@ -174,7 +174,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'MartiMissionLayer',
         params: Type.Object({
             guid: Type.String(),
-            uid: Type.String(),
+            uid: Type.String({ pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]*$' }),
         }),
         body: Type.Object({
             name: Type.Optional(Default.NameField),

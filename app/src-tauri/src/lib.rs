@@ -4,6 +4,7 @@ mod location;
 mod nmea;
 #[cfg(target_os = "macos")]
 mod notify;
+mod sso;
 mod wake;
 
 use std::collections::HashMap;
@@ -13,11 +14,14 @@ use std::sync::{Arc, Mutex};
 use serde_json::json;
 use tauri::http::{header::CONTENT_TYPE, Request, Response, StatusCode};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
-use tauri::webview::{DownloadEvent, NewWindowFeatures, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
+use tauri::webview::{
+    DownloadEvent, NewWindowFeatures, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse,
+};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
 use gps::{Gps, Source};
+use sso::Sso;
 use wake::Wake;
 
 const MAIN: &str = "main";
@@ -75,9 +79,13 @@ fn shell_protocol(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u
         "/location.html" => respond(StatusCode::OK, "text/html; charset=utf-8", LOCATION_PAGE.into()),
         "/sources" => respond(StatusCode::OK, "application/json", gps.describe().to_string().into()),
         "/select" => {
-            let source = Url::parse(&format!("shell://localhost{}", request.uri()))
+            let source = Url::parse(&request.uri().to_string())
                 .ok()
-                .and_then(|url| url.query_pairs().find(|(key, _)| key == "source").map(|(_, value)| value.into_owned()))
+                .and_then(|url| {
+                    url.query_pairs()
+                        .find(|(key, _)| key == "source")
+                        .map(|(_, value)| value.into_owned())
+                })
                 .and_then(|value| Source::parse(&value));
 
             match source {
@@ -97,10 +105,23 @@ fn is_shell_url(url: &Url) -> bool {
     url.scheme() == "shell" || url.host_str() == Some("shell.localhost")
 }
 
+fn focus(window: &WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+}
+
+// Calls a function the init script defines, in each window that has it
+fn broadcast(app: &AppHandle, function: &str, message: &serde_json::Value) {
+    let script = format!("window.{function}&&window.{function}({message})");
+
+    for window in app.webview_windows().values() {
+        let _ = window.eval(&script);
+    }
+}
+
 fn open_location_source(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LOCATION) {
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        focus(&window);
         return;
     }
 
@@ -213,7 +234,7 @@ fn window_builder<'a>(
         })
         .on_download(|webview, event| {
             if let DownloadEvent::Requested { destination, .. } = event {
-                let name = destination.file_name().map(|name| name.to_owned());
+                let name = destination.file_name().map(ToOwned::to_owned);
                 if let (Ok(dir), Some(name)) = (webview.path().download_dir(), name) {
                     *destination = dir.join(name);
                 }
@@ -353,14 +374,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
-    let shell = app.state::<Shell>();
-
     if id == "location-source" {
         open_location_source(app);
         return;
     }
 
     let Some(window) = active_window(app) else { return };
+    let shell = app.state::<Shell>();
 
     let set_zoom = |change: fn(f64) -> f64| {
         let mut zoom = shell.zoom.lock().unwrap();
@@ -391,13 +411,25 @@ fn on_menu(app: &AppHandle, id: &str) {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // A URL scheme launch starts a second process here, which hands its URL to the first
+    #[cfg(any(target_os = "linux", windows))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(window) = main_window(app) {
+            focus(&window);
+        }
+    }));
+
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_macos_permissions::init())
-        .manage(Wake::default())
+        .manage(Sso::default())
         .invoke_handler(tauri::generate_handler![
             wake::wake_lock,
+            sso::sso_take,
             #[cfg(target_os = "macos")]
             permission_settings,
             #[cfg(target_os = "macos")]
@@ -416,6 +448,7 @@ pub fn run() {
             let handle = app.handle().clone();
             let gps = Gps::new(load_source(&handle));
 
+            app.manage(Wake::new(app.config().identifier.clone()));
             app.manage(Shell {
                 gps: gps.clone(),
                 zoom: Mutex::new(HashMap::new()),
@@ -425,14 +458,13 @@ pub fn run() {
             gps.spawn(handle.clone());
 
             #[cfg(target_os = "macos")]
-            {
-                location::init(handle.clone());
-                notify::init();
-            }
+            notify::init();
 
             let window = window_builder(&handle, MAIN, WebviewUrl::App("index.html".into())).build()?;
 
             tune_webview(&window);
+
+            sso::init(&handle);
 
             Ok(())
         })

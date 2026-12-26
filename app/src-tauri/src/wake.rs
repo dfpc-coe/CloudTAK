@@ -11,12 +11,21 @@ struct Inner {
 }
 
 // The display stays awake while any window holds a lock
-#[derive(Default)]
-pub struct Wake(Mutex<Inner>);
+pub struct Wake {
+    identifier: String,
+    inner: Mutex<Inner>,
+}
 
 impl Wake {
+    pub fn new(identifier: String) -> Self {
+        Self {
+            identifier,
+            inner: Mutex::default(),
+        }
+    }
+
     pub fn set(&self, label: &str, enabled: bool) -> Result<(), String> {
-        let mut inner = self.0.lock().unwrap();
+        let mut inner = self.inner.lock().unwrap();
 
         if enabled {
             inner.holders.insert(label.to_owned());
@@ -31,7 +40,7 @@ impl Wake {
                 .display(true)
                 .reason("CloudTAK display wake lock")
                 .app_name("CloudTAK")
-                .app_reverse_domain("io.cloudtak.app")
+                .app_reverse_domain(&self.identifier)
                 .create()
                 .map_err(|err| {
                     inner.holders.remove(label);

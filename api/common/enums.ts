@@ -152,7 +152,7 @@ export enum ChatroomType {
     BROADCAST = 'broadcast',
 }
 
-export enum ScimGroupDirection {
+export enum ChannelDirection {
     IN = 'IN',
     OUT = 'OUT',
     BOTH = 'BOTH',

@@ -32,6 +32,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(PluginResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -50,6 +51,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             plugin: Type.String({ format: 'uuid' }),
         }),
         res: PluginResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -74,8 +76,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             res.json(await pluginControl.enable(req.params.plugin, req.body.enabled));
         } catch (err) {
             Err.respond(err, res);
@@ -93,8 +93,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await pluginControl.delete(req.params.plugin);
 
             res.json({
@@ -176,6 +174,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             limit: Type.Integer({ description: 'Bytes the Plugin may store in total' }),
             items: Type.Array(PluginSettingSummary),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -197,6 +196,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             key: PluginSettingKey,
         }),
         res: PluginSettingResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

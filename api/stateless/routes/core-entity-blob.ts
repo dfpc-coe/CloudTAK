@@ -113,9 +113,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const blob = await blobControl.from(req.params.entity, req.params.blob);
             const object = await S3.getObject(BlobControl.key(blob.id));
 
-            if (req.query.download || !BlobControl.inline(blob.mime)) res.attachment(blob.name);
+            const inline = BlobControl.inline(blob.mime);
 
-            res.set('Content-Type', blob.mime);
+            if (req.query.download || !inline) res.attachment(blob.name);
+
+            res.set('Content-Type', inline ? blob.mime : 'application/octet-stream');
             res.set('Content-Length', String(blob.size));
             res.set('X-Content-Type-Options', 'nosniff');
 

@@ -29,6 +29,14 @@ export default class ProfileModel extends Modeler<typeof Profile> {
         return await super.from(typeof id === 'string' ? canonicalUsername(id) : id);
     }
 
+    async optional(username: string): Promise<InferSelectModel<typeof Profile> | undefined> {
+        const profiles = await this.pool.select()
+            .from(Profile)
+            .where(eq(Profile.username, canonicalUsername(username)));
+
+        return profiles[0];
+    }
+
     async commit(id: GenericID, values: PgUpdateSetSource<typeof Profile>): Promise<InferSelectModel<typeof Profile>> {
         return await super.commit(typeof id === 'string' ? canonicalUsername(id) : id, values);
     }
@@ -112,6 +120,17 @@ export default class ProfileModel extends Modeler<typeof Profile> {
             .select()
             .from(this.generic)
             .where(eq(this.generic.external_id, external_id))
+            .limit(1);
+
+        return profiles[0];
+    }
+
+    /** The Profile linked to the given subject at the OIDC Identity Provider */
+    async fromSubject(oidc_sub: string): Promise<InferSelectModel<typeof Profile> | undefined> {
+        const profiles = await this.pool
+            .select()
+            .from(this.generic)
+            .where(eq(this.generic.oidc_sub, oidc_sub))
             .limit(1);
 
         return profiles[0];

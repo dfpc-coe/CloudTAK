@@ -1,14 +1,41 @@
 import type { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import { Ajv } from 'ajv';
+import type { ValidateFunction } from 'ajv';
+import { RE2JS } from 're2js';
 import { sql } from 'drizzle-orm';
 import type { GenericList, GenericListInput } from '@openaddresses/batch-generic';
 import type { AuthUser } from '../../../common/auth.js';
 import type { CoreFormResponse, CoreFormResponseResponse } from '../../../common/types.js';
 import type ConfigStateless from '../../config.js';
-import { userChannels } from '../../../common/control/tak-channels.js';
+import { userChannels, userWriteChannels, ensureWriteChannels } from '../../../common/control/tak-channels.js';
 import EntityControl from './entity.js';
-import type { SharedEntity } from './entity.js';
+import { isOwner, isOwnerOrAdmin } from '../../../common/access.js';
+
+const regExp = Object.assign((pattern: string) => {
+    const re = RE2JS.compile(pattern);
+    return {
+        test: (str: string) => re.matcher(str).find(),
+        // Ajv keys its compiled pattern cache on toString()
+        toString: () => pattern,
+    };
+}, { code: 'regExp' });
+
+/**
+ * Compile a Form schema with `pattern` keywords evaluated in linear time,
+ * refusing async schemas whose validators return a Promise instead of a result
+ */
+function compile(schema: Record<string, unknown>): { ajv: Ajv; validate: ValidateFunction } {
+    const ajv = new Ajv({ allErrors: true, code: { regExp } });
+
+    const validate = ajv.compile(schema);
+
+    if ('$async' in validate && validate.$async) {
+        throw new Error('$async schemas are not supported');
+    }
+
+    return { ajv, validate };
+}
 
 /**
  * Access control and JSON Schema validation shared by the Core Form &
@@ -16,7 +43,7 @@ import type { SharedEntity } from './entity.js';
  */
 export default class FormControl {
     config: ConfigStateless;
-    eventControl: EntityControl;
+    eventControl: EntityControl<'Event'>;
 
     constructor(config: ConfigStateless) {
         this.config = config;
@@ -25,7 +52,7 @@ export default class FormControl {
 
     /** Is the requester the author of the Form - the user that created it or a System Admin */
     isFormAuthor(user: AuthUser, form: Static<typeof CoreFormResponse>): boolean {
-        return user.is_admin() || form.username === user.email;
+        return isOwnerOrAdmin(user, form);
     }
 
     /** List the Forms visible to the requester - all for System Admins, otherwise their own and those shared with their active channels */
@@ -46,6 +73,14 @@ export default class FormControl {
         });
     }
 
+    /** Channels a Form is newly shared with must be ones the user can send to */
+    async ensureWrite(user: AuthUser, channels: number[], current: number[] = []): Promise<void> {
+        const added = channels.filter(channel => !current.includes(channel));
+        if (!added.length) return;
+
+        ensureWriteChannels(await userWriteChannels(this.config, user.email), added, 'you are');
+    }
+
     /**
      * A Form is visible to its author, System Admins, and any user with an
      * active channel the Form has been shared with
@@ -62,13 +97,32 @@ export default class FormControl {
         throw new Err(403, null, 'You do not have permission to access this Form');
     }
 
-    /** Resolve a Form and check the caller may see it */
-    async formAccess(user: AuthUser, id: string): Promise<Static<typeof CoreFormResponse>> {
+    /** A Form the requester may see */
+    async from(user: AuthUser, id: string): Promise<Static<typeof CoreFormResponse>> {
         const form = await this.config.models.CoreForm.augmented_from(id);
 
         await this.ensureFormAccess(user, form);
 
         return form;
+    }
+
+    /** A Form for its author alone - `action` names what only they may do */
+    async fromAuthored(user: AuthUser, id: string, action: string): Promise<Static<typeof CoreFormResponse>> {
+        const form = await this.config.models.CoreForm.augmented_from(id);
+
+        if (!this.isFormAuthor(user, form)) {
+            throw new Err(403, null, `Only the Form author can ${action} this Form`);
+        }
+
+        return form;
+    }
+
+    async fromUnchecked(id: string): Promise<Static<typeof CoreFormResponse>> {
+        return await this.config.models.CoreForm.augmented_from(id);
+    }
+
+    async responseFromUnchecked(id: string): Promise<Static<typeof CoreFormResponseResponse>> {
+        return await this.config.models.CoreFormResponse.augmented_from(id);
     }
 
     /**
@@ -79,7 +133,7 @@ export default class FormControl {
         form: Static<typeof CoreFormResponse>;
         response: Static<typeof CoreFormResponseResponse>;
     }> {
-        const f = await this.formAccess(user, form);
+        const f = await this.from(user, form);
 
         const response = await this.config.models.CoreFormResponse.augmented_from(id);
 
@@ -92,16 +146,7 @@ export default class FormControl {
 
     /** May the requester edit or delete a Response - the submitter, the Form author, or a System Admin */
     canEditResponse(user: AuthUser, form: Static<typeof CoreFormResponse>, response: Static<typeof CoreFormResponseResponse>): boolean {
-        return this.isFormAuthor(user, form) || response.username === user.email;
-    }
-
-    /**
-     * An Event's Responses are visible under the same rule as the Event
-     * itself - its creator, System Admins, and any user with an active
-     * channel the Event has been shared with
-     */
-    async ensureEventAccess(user: AuthUser, event: SharedEntity): Promise<void> {
-        await this.eventControl.ensureAccess(user, event, null);
+        return this.isFormAuthor(user, form) || isOwner(user, response);
     }
 
     /**
@@ -111,8 +156,7 @@ export default class FormControl {
      */
     async ensureEvents(user: AuthUser, events: string[]): Promise<void> {
         for (const event of events) {
-            const augmented = await this.config.models.CoreEntity.augmented_from(event);
-            await this.ensureEventAccess(user, augmented);
+            await this.eventControl.from(user, event, null);
         }
     }
 
@@ -139,9 +183,7 @@ export default class FormControl {
     /** Refuse a Form schema that is not a compilable JSON Schema */
     ensureValidSchema(schema: Record<string, unknown>): void {
         try {
-            // A fresh instance per compile - schemas with an $id would collide
-            // in a shared Ajv registry on recompile
-            new Ajv().compile(schema);
+            compile(schema);
         } catch (err) {
             throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid Schema');
         }
@@ -149,17 +191,15 @@ export default class FormControl {
 
     /** Validate submitted Response data against the Form's JSON Schema */
     validateResponse(form: Static<typeof CoreFormResponse>, response: Record<string, unknown>): void {
-        const ajv = new Ajv({ allErrors: true });
-
-        let validate;
+        let compiled;
         try {
-            validate = ajv.compile(form.schema);
+            compiled = compile(form.schema);
         } catch (err) {
             throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Invalid Form Schema');
         }
 
-        if (!validate(response)) {
-            throw new Err(400, null, `Response does not match the Form schema: ${ajv.errorsText(validate.errors)}`);
+        if (compiled.validate(response) !== true) {
+            throw new Err(400, null, `Response does not match the Form schema: ${compiled.ajv.errorsText(compiled.validate.errors)}`);
         }
     }
 }

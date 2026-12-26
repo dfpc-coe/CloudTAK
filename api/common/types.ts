@@ -799,14 +799,14 @@ export const IconResponse = createSelectSchema(schemas.Icon, {
     id: Type.Integer(),
 });
 
-export const DataListResponse = createSelectSchema(schemas.Data, {
+export const DataListResponse = Type.Omit(createSelectSchema(schemas.Data, {
     id: Type.Integer(),
     connection: Type.Integer(),
     assets: Type.Array(Type.String()),
     mission_groups: Type.Array(Type.String()),
     mission_sync: Type.Boolean({ description: 'Is the mission syncing with TAK Server' }),
     mission_diff: Type.Boolean({ description: 'Allow a single layer to diff sync with TAK' }),
-});
+}), ['mission_token']);
 
 export const JobLogResponse = Type.Object({
     message: Type.String(),

@@ -1,7 +1,7 @@
 import dns from 'node:dns/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { Type, Static } from '@sinclair/typebox';
@@ -11,31 +11,32 @@ import { fromProtocol } from '../lib/factory-basemap.js';
 import { StandardResponse } from '../../common/types.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthUserAccess } from '../../common/auth.js';
+import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import ProfileOverlayControl from '../../common/control/profile-overlay.js';
 import MissionPackage, { resolveFeatures } from '../lib/mission-package.js';
-import activeChannels from '../../common/control/tak-channels.js';
+import { apiChannels, ensureWriteChannelNames } from '../../common/control/tak-channels.js';
+import type { Channel } from '../../common/control/tak-channels.js';
+import { ChannelDirection } from '../../common/enums.js';
 import { Basemap as BasemapParser } from '@tak-ps/node-cot';
 import { Content } from '@tak-ps/node-tak/lib/api/files';
 import { Package } from '@tak-ps/node-tak/lib/api/package';
 import { TAKAPI } from '@tak-ps/node-tak';
-import stream2buffer from '../lib/stream.js';
 import { PackageResponse } from './types.js';
 import { authenticatedProfile } from '../../common/control/profile.js';
 import TAKServerControl, { profileUid } from '../../common/control/takserver.js';
 import MissionControl from '../lib/control/mission.js';
+import BasemapControl from '../lib/control/basemap.js';
+import AttachmentControl from '../lib/control/attachment.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
+import { ProfileConfigControl } from '../../common/control/personal.js';
+import ProfileFileControl from '../../common/control/profile-file.js';
 
-async function activeChannelNames(api: TAKAPI): Promise<Set<string>> {
-    const groups = await api.Group.list({ useCache: true });
-    const activeBitpos = await activeChannels(api);
-
-    return new Set(
-        groups.data
-            .filter(group => activeBitpos.has(group.bitpos))
-            .map(group => group.name),
-    );
+/** Names of the active channels a list of channels can send to */
+function activeChannelNames(channels: Channel[]): Set<string> {
+    return new Set(channels
+        .filter(channel => channel.active && channel.direction !== ChannelDirection.OUT)
+        .map(channel => channel.name));
 }
 
 function packageMetadataTime(entry: Record<string, string>): number {
@@ -124,8 +125,12 @@ function packageExpirationForUpdate(value: string | number | null | undefined): 
 }
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const profileFileControl = new ProfileFileControl(config);
+    const profileConfigControl = new ProfileConfigControl(config);
     const takserver = new TAKServerControl(config);
     const missionControl = new MissionControl(config);
+    const basemapControl = new BasemapControl(config);
+    const attachmentControl = new AttachmentControl(config);
     const overlayControl = new ProfileOverlayControl(config);
 
     await schema.post('/marti/package', {
@@ -147,6 +152,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             'multipart/form-data': true,
         },
         res: Package,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -173,42 +179,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contentType = req.headers['content-type'];
 
             if (contentType && contentType.startsWith('multipart/form-data')) {
-                const bb = new Busboy({
-                    headers: {
-                        'content-type': contentType,
-                    },
-                    limits: {
-                        files: 1,
-                    },
-                });
+                const packages = await readMultipart(req, { files: 1 }, async (file) => {
+                    const parsedName = path.parse(path.basename(file.name || 'package'));
+                    const safeName = parsedName.base || 'package';
+                    const input = await attachmentControl.stage(file.body);
 
-                let singleFile: Promise<DataPackage> | undefined = undefined;
-                let handled = false;
-                let uploadError: Error | undefined;
-
-                function respond(err: unknown) {
-                    if (handled || res.headersSent) return;
-                    handled = true;
-
-                    req.unpipe(bb);
-                    req.resume();
-
-                    Err.respond(err, res);
-                }
-
-                bb.on('file', (fieldname, file, filename) => {
-                    singleFile = (async () => {
-                        const parsedName = path.parse(path.basename(filename || 'package'));
-                        const safeName = parsedName.base || 'package';
-                        const input = await stream2buffer(file);
-
-                        if (!input.length) {
+                    try {
+                        if (!input.size) {
                             throw new Err(400, null, 'No File Provided');
                         }
 
                         try {
-                            return await DataPackage.parse(input, {
+                            return await DataPackage.parse(input.path, {
                                 name: safeName,
+                                cleanup: false,
                             });
                         } catch (err) {
                             console.error('ok - treating as unique file (not a DataPackage)', err);
@@ -216,49 +200,39 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                             const pkg = new DataPackage(id, id);
 
                             pkg.settings.name = req.query.name || safeName;
-                            await pkg.addFile(input, {
+                            await pkg.addFile(fs.createReadStream(input.path), {
                                 name: safeName,
                             });
 
                             return pkg;
                         }
-                    })();
-                }).on('error', (err) => {
-                    uploadError = err instanceof Error ? err : new Error(String(err));
-                    respond(uploadError);
-                }).on('finish', async () => {
-                    try {
-                        if (handled) return;
-                        if (uploadError) throw uploadError;
-                        if (!singleFile) throw new Err(400, null, 'No File Provided');
-
-                        const pkg = await singleFile;
-                        const out = await pkg.finalize();
-
-                        const hash = await DataPackage.hash(out);
-
-                        await api.Files.uploadPackage({
-                            name: pkg.settings.name,
-                            creatorUid, hash,
-                            keywords, groups,
-                        }, fs.createReadStream(out));
-
-                        await pkg.destroy();
-
-                        const pkgres = await api.Package.list({
-                            uid: hash,
-                        });
-
-                        if (!pkgres.results.length) throw new Err(404, null, 'Package not found');
-
-                        handled = true;
-                        res.json(pkgres.results[0]);
-                    } catch (err) {
-                        respond(err);
+                    } finally {
+                        await input.cleanup();
                     }
                 });
 
-                req.pipe(bb);
+                if (!packages.length) throw new Err(400, null, 'No File Provided');
+
+                const pkg = packages[0];
+                const out = await pkg.finalize();
+
+                const hash = await DataPackage.hash(out);
+
+                await api.Files.uploadPackage({
+                    name: pkg.settings.name,
+                    creatorUid, hash,
+                    keywords, groups,
+                }, fs.createReadStream(out));
+
+                await pkg.destroy();
+
+                const pkgres = await api.Package.list({
+                    uid: hash,
+                });
+
+                if (!pkgres.results.length) throw new Err(404, null, 'Package not found');
+
+                res.json(pkgres.results[0]);
             } else {
                 throw new Err(400, null, 'Unsupported Content-Type');
             }
@@ -321,6 +295,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: Content,
+        security: Auth.security(),
     }, async (req, res) => {
         let pkg: DataPackage | undefined;
         let missionPkg: MissionPackage | undefined;
@@ -363,18 +338,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             for (const attachment of resolved.attachments) {
-                await pkg.addFile(attachment.body, {
-                    name: attachment.name,
+                await pkg.addFile(await S3.get(attachment.key), {
+                    name: path.basename(attachment.name),
                     attachment: attachment.uid,
                 });
             }
 
             for (const basemapid of req.body.basemaps) {
-                const basemap = await config.models.Basemap.from(basemapid);
-
-                if (basemap.username && basemap.username !== user.email && user.access === AuthUserAccess.USER) {
-                    throw new Err(400, null, 'You don\'t have permission to access this resource');
-                }
+                const basemap = await basemapControl.from(user, basemapid);
 
                 const xml: string = (new BasemapParser({
                     customMapSource: {
@@ -396,17 +367,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             for (const asset of req.body.assets) {
-                const file = await config.models.ProfileFile.from(asset.id);
-
-                if (file.username !== user.email) {
-                    throw new Err(400, null, 'You can only attach your own files');
-                }
-
-                const body = await stream2buffer(await S3.get(`profile/${user.email}/${file.id}${path.parse(file.name).ext}`));
+                const file = await profileFileControl.fromOwned(user, asset.id, {
+                    status: 400,
+                    message: 'You can only attach your own files',
+                });
 
                 for (const p of pkgs) {
-                    await p.addFile(body, {
-                        name: file.name,
+                    await p.addFile(await S3.get(`profile/${user.email}/${file.id}${path.parse(file.name).ext}`), {
+                        name: path.basename(file.name),
                     });
                 }
             }
@@ -458,7 +426,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 && (await config.hub.connectionStatus([profile.username]))[profile.username] !== 'unknown'
             ) {
                 const url = new URL(config.server.api);
-                const configs = await config.models.ProfileConfig.from(profile.username);
+                const configs = await profileConfigControl.from(user, profile.username);
 
                 const cot = new FileShare({
                     filename: id,
@@ -530,6 +498,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(PackageResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             let auth;
@@ -593,6 +562,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             uid: Type.String(),
         }),
         res: PackageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -620,6 +590,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         body: Type.Object({
             channels: Type.Optional(Type.Array(Type.String(), {
+                minItems: 1,
                 description: 'Channels to assign to the latest package version',
             })),
             keywords: Type.Optional(Type.Array(Type.String(), {
@@ -630,6 +601,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: PackageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -652,14 +624,20 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const current = packageSummary(req.params.uid, pkgs.results);
             const latest = current.items[current.items.length - 1];
 
-            if (user.access !== AuthUserAccess.ADMIN) {
+            if (!user.is_admin()) {
+                if (!latest.SubmissionUser || canonicalUsername(latest.SubmissionUser) !== user.email) {
+                    throw new Err(403, null, 'Insufficient Access to update Package');
+                }
+
                 const profile = await authenticatedProfile(config, user.email);
                 const userApi = await takserver.withAuth(profile.auth);
 
-                const [userChannels, packageChannels] = await Promise.all([
-                    activeChannelNames(userApi),
+                const [channels, packageChannels] = await Promise.all([
+                    apiChannels(userApi),
                     packageChannelNames(userApi, latest),
                 ]);
+
+                const userChannels = activeChannelNames(channels);
 
                 const hasChannelAccess = Array.from(packageChannels).some((channel) => {
                     return userChannels.has(channel);
@@ -667,6 +645,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
                 if (!hasChannelAccess) {
                     throw new Err(403, null, 'Insufficient Access to update Package');
+                }
+
+                const added = (req.body.channels || []).filter(channel => !packageChannels.has(channel));
+
+                if (added.length) {
+                    ensureWriteChannelNames(channels, added, 'you are');
                 }
             }
 
@@ -743,6 +727,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             impersonate: Type.Optional(Type.Union([Type.Boolean(), Type.String()])),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -769,7 +754,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 await Auth.as_user(config, req, { admin: true });
             } else if (
                 (!pkg.SubmissionUser || canonicalUsername(pkg.SubmissionUser) !== user.email)
-                && user.access !== AuthUserAccess.ADMIN
+                && !user.is_admin()
             ) {
                 throw new Err(403, null, 'Insufficient Access to delete Package');
             }

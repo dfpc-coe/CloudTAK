@@ -103,6 +103,21 @@ export async function unloadPlugin(id: string): Promise<void> {
     await instance.disable();
 }
 
+/** Unload every runtime plugin, resolving true when any had been running */
+export async function unloadPlugins(): Promise<boolean> {
+    const ids = Array.from(runningPlugins.keys());
+
+    for (const id of ids) {
+        try {
+            await unloadPlugin(id);
+        } catch (err) {
+            console.warn(`Failed to unload plugin '${id}'`, err);
+        }
+    }
+
+    return ids.length > 0;
+}
+
 let checking: Promise<void> | undefined;
 
 /**

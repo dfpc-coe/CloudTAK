@@ -8,6 +8,8 @@ import { isSafeUrl } from '@tak-ps/node-safeurl';
 import { fetch } from '@tak-ps/node-safeurl';
 import { run } from '../utils.ts';
 
+const OVERLAY_FORMATS = ['PNG', 'JPEG', 'GTiff', 'GIF', 'BMP', 'WEBP'];
+
 const MAX_NETWORK_LINK_DEPTH = 3;
 const NETWORK_LINK_FETCH_TIMEOUT_MS = 10_000;
 
@@ -311,6 +313,7 @@ export default class KML implements Transform {
         const matches = Array.from(kmlContent.matchAll(/<GroundOverlay\b[\s\S]*?<Icon[\s\S]*?<href>([\s\S]*?)<\/href>[\s\S]*?<LatLonBox[\s\S]*?<north>([\s\S]*?)<\/north>[\s\S]*?<south>([\s\S]*?)<\/south>[\s\S]*?<east>([\s\S]*?)<\/east>[\s\S]*?<west>([\s\S]*?)<\/west>[\s\S]*?<\/LatLonBox>[\s\S]*?<\/GroundOverlay>/gi));
         const childAssets: string[] = [];
         const seen = new Set<string>();
+        const root = await fs.realpath(baseDir);
 
         for (const [index, match] of matches.entries()) {
             const [, hrefRaw = '', northRaw = '', southRaw = '', eastRaw = '', westRaw = ''] = match;
@@ -332,30 +335,33 @@ export default class KML implements Transform {
                 continue;
             }
 
-            if (!await fs.stat(resolved).then(() => true).catch(() => false)) {
+            const real = await fs.realpath(resolved).catch(() => null);
+            if (!real || path.relative(root, real).startsWith('..') || path.isAbsolute(path.relative(root, real))) {
                 continue;
             }
 
-            const imageKey = resolved;
+            const imageKey = real;
             if (seen.has(imageKey)) continue;
             seen.add(imageKey);
 
-            const stem = path.basename(resolved, path.extname(resolved));
+            const stem = path.basename(real, path.extname(real));
             const tifPath = path.join(this.local.tmpdir, `ground-overlay-${index}-${stem}.tif`);
             const mbtilesPath = path.join(this.local.tmpdir, `ground-overlay-${index}-${stem}.mbtiles`);
             const pmtilesPath = path.join(this.local.tmpdir, `ground-overlay-${index}-${stem}.pmtiles`);
 
             run('gdal_translate', [
+                ...OVERLAY_FORMATS.flatMap(format => ['-if', format]),
                 '-of', 'GTiff',
                 '-a_srs', 'EPSG:4326',
                 '-a_ullr', String(west), String(north), String(east), String(south),
-                resolved,
+                real,
                 tifPath,
             ]);
 
             run('gdal', [
                 'raster', 'convert',
                 '--overwrite',
+                '--input-format', 'GTiff',
                 tifPath,
                 mbtilesPath,
             ]);

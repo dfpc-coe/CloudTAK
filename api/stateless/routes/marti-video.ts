@@ -24,6 +24,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Helper API to get list video streams',
         query: VideoConnectionListInput,
         res: VideoConnectionList,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -46,6 +47,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             uid: Type.String(),
         }),
         res: VideoConnection,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -66,6 +68,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Helper API to create video streams',
         body: VideoConnectionCreateInput,
         res: VideoConnection,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -89,6 +92,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         body: VideoConnectionUpdateInput,
         res: VideoConnection,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -114,6 +118,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             uid: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

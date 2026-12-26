@@ -26,7 +26,7 @@ test('Setup', async () => {
 });
 
 test('POST /tiles/public/:name/elevation returns sampled elevations', async () => {
-    const token = jwt.sign({ email: 'user@example.com', access: 'public' }, process.env.SigningSecret!);
+    const token = jwt.sign({ email: 'user@example.com', access: 'user' }, process.env.SigningSecret!);
     const originalFetch = globalThis.fetch;
     // oxlint-disable-next-line typescript/unbound-method
     const originalRasterTileSource = FileTiles.prototype.rasterTileSource;
