@@ -38,7 +38,7 @@ import { initOfflineTiles } from './modules/offline-tiles.ts';
 import { FeatureVisibility } from './modules/feature-visibility.ts';
 import Subscription from '../base/subscription.ts';
 import { ElevationStemLayer, groundMarkerImage } from '../utils/elevation-stems.ts';
-import { GROUND_MARKER_IMAGE } from '../utils/styles.ts';
+import { GROUND_MARKER_IMAGE, iconRotation } from '../utils/styles.ts';
 import { renderMissionFeature } from '../base/subscription-feature.ts';
 import Filter from '../base/filter.ts';
 import { getRuntimeToken, serverUrl } from '../std.js';
@@ -1903,7 +1903,7 @@ export const useMapStore = defineStore('cloudtak', {
                 for (const variant of ['', '-elevated']) {
                     const iconLayerId = `${overlay.id}-icon${variant}`;
                     if (this.map.getLayer(iconLayerId)) {
-                        this.map.setLayoutProperty(iconLayerId, 'icon-rotate', enabled ? ['get', 'course'] : 0);
+                        this.map.setLayoutProperty(iconLayerId, 'icon-rotate', iconRotation(enabled));
                     }
 
                     const courseLayerId = `${overlay.id}-course${variant}`;
