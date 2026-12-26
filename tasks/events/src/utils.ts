@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 
 /** GDAL drivers that dereference other files, URLs or databases named by their input */
 const GDAL_SKIP = [
-    'VRT', 'OGR_VRT', 'DERIVED', 'GTI', 'GDALG',
+    'VRT', 'OGR_VRT', 'DERIVED', 'GTI', 'GDALG', 'MRF',
     'HTTP', 'WCS', 'WMS', 'WMTS', 'WFS', 'OAPIF', 'OGCAPI', 'CSW',
     'STACTA', 'STACIT', 'PLMOSAIC', 'PLSCENES', 'EEDA', 'EEDAI', 'DAAS',
     'NGW', 'Carto', 'AmigoCloud', 'Elasticsearch',
