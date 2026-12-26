@@ -18,7 +18,9 @@ const TELEMETRY_INTERVAL_MS = 200;
 export function useVideoOnMap(options: {
     uid: string,
     element: () => HTMLVideoElement | undefined,
-    sourceType: () => string | undefined
+    sourceType: () => string | undefined,
+    /** Applied to each footprint before it is drawn */
+    correct?: (found: Footprint, telemetry: Telemetry) => Footprint
 }): {
     onMap: ComputedRef<boolean>,
     canShowOnMap: Ref<boolean>,
@@ -73,8 +75,9 @@ export function useVideoOnMap(options: {
 
         const element = options.element();
         const aspect = element?.videoWidth ? element.videoWidth / element.videoHeight : undefined;
-        const next = footprint(telemetry, aspect);
-        if (!next) return;
+        const found = footprint(telemetry, aspect);
+        if (!found) return;
+        const next = options.correct?.(found, telemetry) ?? found;
 
         // Stay under the markers
         map = current;

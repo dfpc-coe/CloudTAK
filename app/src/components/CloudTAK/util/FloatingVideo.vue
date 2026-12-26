@@ -114,6 +114,17 @@
                 />
             </TablerIconButton>
             <TablerIconButton
+                v-if='markers.shown.value && (markers.available.value || markers.aligning.value)'
+                title='Align markers'
+                :class='{ "video-markers-on": markers.aligning.value }'
+                @click='markers.aligning.value ? markers.cancel() : markers.align()'
+            >
+                <IconTarget
+                    :size='24'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <TablerIconButton
                 v-if='canShowOnMap'
                 title='Show on map'
                 @click='floatStore.videoOnMap = uid'
@@ -151,23 +162,38 @@
                 :compact='true'
                 :err='pushError'
             />
-            <VideoPlayer
-                ref='player'
-                class='flex-grow-1'
-                :url='video.config.url'
-                :lease='video.config.lease'
-                @metadata='metadata = $event'
-                @telemetry='onTelemetry'
-                @protocol='onProtocol'
-            >
-                <template #overlay>
-                    <VideoMarkers
-                        v-if='markers.shown.value && !onMap'
-                        :video='player?.videoElement()'
-                        :points='markers.points.value'
-                    />
-                </template>
-            </VideoPlayer>
+            <div class='video-container__stage flex-grow-1 d-flex'>
+                <VideoPlayer
+                    ref='player'
+                    class='flex-grow-1'
+                    :url='video.config.url'
+                    :lease='video.config.lease'
+                    @metadata='metadata = $event'
+                    @telemetry='onTelemetry'
+                    @protocol='onProtocol'
+                >
+                    <template #overlay>
+                        <VideoMarkers
+                            v-if='markers.shown.value && !onMap'
+                            :video='player?.videoElement()'
+                            :points='markers.points.value'
+                            :ghosts='markers.ghosts.value'
+                            :aligning='markers.aligning.value'
+                            @move='markers.move'
+                        />
+                    </template>
+                </VideoPlayer>
+                <VideoAlignBar
+                    v-if='markers.shown.value && (markers.aligning.value || markers.alignedAt.value !== undefined)'
+                    :aligning='markers.aligning.value'
+                    :has-target='hasTarget'
+                    :aligned-at='markers.alignedAt.value'
+                    :now='markers.now.value'
+                    @reset='markers.reset'
+                    @cancel='markers.cancel'
+                    @done='markers.done'
+                />
+            </div>
         </div>
     </FloatingPane>
 </template>
@@ -178,13 +204,14 @@
  * with stream metadata and push-to-Video-Wall support.
  */
 
-import { ref, computed, useTemplateRef } from 'vue'
+import { ref, computed, watch, useTemplateRef } from 'vue'
 import { server } from '../../../std.ts';
 import StatusDot from './../../util/StatusDot.vue';
 import VideoLeaseSourceType from './VideoLeaseSourceType.vue';
 import FloatingPane from './FloatingPane.vue';
 import VideoPlayer from '../../util/VideoPlayer.vue';
 import VideoMarkers from '../../util/video/VideoMarkers.vue';
+import VideoAlignBar from '../../util/video/VideoAlignBar.vue';
 import { useVideoMarkers } from '../../util/video/use-video-markers.ts';
 import { useVideoOnMap } from '../../../utils/video-on-map.ts';
 import type { Telemetry } from '../../util/video/klv.ts';
@@ -199,6 +226,7 @@ import {
     IconMapPins,
     IconMapShare,
     IconPictureInPicture,
+    IconTarget,
     IconUsersGroup,
     IconX,
 } from '@tabler/icons-vue';
@@ -243,9 +271,13 @@ const markers = useVideoMarkers(() => player.value?.videoElement());
 const videoMap = useVideoOnMap({
     uid: props.uid,
     element: () => player.value?.videoElement(),
-    sourceType: () => metadata.value?.source_type
+    sourceType: () => metadata.value?.source_type,
+    correct: (found, telemetry) => markers.corrected(found, telemetry)
 });
 const { onMap, canShowOnMap, opacity, follow } = videoMap;
+
+/** A marker is in the picture, so there is something to line up */
+const hasTarget = computed(() => markers.points.value.some((p) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1));
 
 function onTelemetry(telemetry: Telemetry): void {
     markers.onTelemetry(telemetry);
@@ -257,6 +289,11 @@ function onProtocol(protocol: PlaybackProtocol): void {
     // HLS carries no KLV
     if (protocol !== 'webrtc') markers.clear();
 }
+
+watch(onMap, (shown) => {
+    // There is no picture in the window to line up while it is on the map
+    if (shown) markers.cancel();
+});
 
 /**
  * Save the stream to the user's Video Wall & focus the wall - opening
@@ -295,6 +332,22 @@ async function pushToWall(): Promise<void> {
 <style>
 .video-container {
     container-type: inline-size;
+}
+
+.video-container__stage {
+    flex-direction: column;
+    min-height: 0;
+}
+
+.video-container__stage > .video-player {
+    min-width: 0;
+    min-height: 0;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .video-container__stage {
+        flex-direction: row;
+    }
 }
 
 .video-markers-on {

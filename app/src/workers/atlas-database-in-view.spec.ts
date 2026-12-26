@@ -29,8 +29,8 @@ function setup(...features: Array<ReturnType<typeof feature> & { is_self?: boole
     return database;
 }
 
-describe('AtlasDatabase: points a video sees', () => {
-    it('returns the points in or near the picture, and no others', async () => {
+describe('AtlasDatabase: points around what a video sees', () => {
+    it('returns the points around the picture, and no others', async () => {
         const database = setup(
             feature('centre', [174, -41]),
             feature('behind', [174, -41.02]),
@@ -43,8 +43,16 @@ describe('AtlasDatabase: points a video sees', () => {
         const seen = await database.inView(TELEMETRY, 16 / 9, []);
 
         expect(seen.map((p) => p.id)).toEqual(['centre']);
-        expect(seen[0]).toMatchObject({ callsign: 'centre', path: '/', mission: undefined });
-        expect(seen[0].x).toBeCloseTo(0, 6);
+        expect(seen[0]).toEqual({ id: 'centre', callsign: 'centre', path: '/', mission: undefined, point: [174, -41] });
+    });
+
+    it('looks where the alignment says the camera looks', async () => {
+        // Ten degrees of correction puts this point, far to the right, in the middle
+        const database = setup(feature('aside', [174.005, -41]));
+
+        expect(await database.inView({ ...TELEMETRY, hfov: 5 }, 16 / 9, [])).toEqual([]);
+        expect(await database.inView({ ...TELEMETRY, hfov: 5 }, 16 / 9, [], { right: -0.35, down: 0 }))
+            .toMatchObject([{ id: 'aside' }]);
     });
 
     it('includes the markers of the Data Syncs asked for', async () => {

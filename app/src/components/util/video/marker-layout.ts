@@ -2,13 +2,11 @@
  * Where to draw the markers over a picture: dots for points in it, arrows on its
  * edge for those just outside, and callsigns where they do not run into each other
  */
+import type { LngLat } from './klv.ts';
+
 export type ViewedPoint = {
     id: string;
     callsign: string;
-    /** Folder of the marker, for feature visibility */
-    path: string;
-    /** Data Sync the marker belongs to, undefined for the rest of the map */
-    mission?: string;
     /** In half pictures from the middle: -1 to 1 is in the picture, x to the right, y down */
     x: number;
     y: number;
@@ -25,8 +23,21 @@ export type PlacedMarker = {
     label?: { x: number; y: number; anchor: 'start' | 'end' };
 };
 
+/** A point the database found around what the camera sees, still to be placed in the picture */
+export type SightedPoint = {
+    id: string;
+    callsign: string;
+    /** Folder of the marker, for feature visibility */
+    path: string;
+    /** Data Sync the marker belongs to, undefined for the rest of the map */
+    mission?: string;
+    point: LngLat;
+};
+
 /** How far outside the picture, in half pictures from the middle, a point still gets an arrow */
 export const EDGE_REACH = 1.5;
+/** How far out points are fetched, so that dragging brings in ones which were out of reach */
+export const SEARCH_REACH = 3;
 const MAX_INSIDE = 40;
 const MAX_OUTSIDE = 8;
 const EDGE_MARGIN = 10;
