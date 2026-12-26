@@ -6,7 +6,7 @@ import { Worker } from 'node:worker_threads';
 import Shapefile from '../src/transforms/shapefile.js';
 import Geodatabase from '../src/transforms/geodatabase.js';
 import GDALTranslate from '../src/transforms/translate.js';
-import { run } from '../src/utils.js';
+import { run, shareWorkDir } from '../src/utils.js';
 import type { Message, LocalMessage } from '../src/types.js';
 
 const RASTER = path.resolve(import.meta.dirname, 'fixtures/transform-raster');
@@ -27,6 +27,7 @@ function rasterVRT(source: string): string {
 
 test('GDAL input hardening', async (t) => {
     const tmpdir = await fs.promises.mkdtemp('/tmp/gdal-hardening-test-');
+    shareWorkDir(tmpdir);
     const secret = path.join(tmpdir, 'secret.txt');
     await fs.promises.writeFile(secret, 'canary-value,1\n');
 

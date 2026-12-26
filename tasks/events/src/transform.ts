@@ -7,7 +7,7 @@ import { Upload } from '@aws-sdk/lib-storage';
 import path from 'node:path';
 
 import Tippecanoe from './tippecanoe.ts';
-import { countFeatures, run } from './utils.ts';
+import { countFeatures, readStream, run } from './utils.ts';
 import { isPMTiles } from './sniff.ts';
 
 // Formats
@@ -67,7 +67,7 @@ export default class DataTransform {
                 params: {
                     Bucket: this.msg.bucket,
                     Key: `profile/${this.msg.job.username}/${childId}${node.ext}`,
-                    Body: fs.createReadStream(node.path),
+                    Body: readStream(node.path),
                 },
             });
 
@@ -202,11 +202,10 @@ export default class DataTransform {
             // Do it as a stream to ensure memory efficiency
             if (path.parse(conversion.asset).ext === '.geojsonld') {
                 const tmpAsset = path.resolve(this.local.tmpdir, randomUUID() + '.geojsonld');
-                const readStream = fs.createReadStream(conversion.asset);
                 const writeStream = fs.createWriteStream(tmpAsset);
 
                 const rl = readline.createInterface({
-                    input: readStream,
+                    input: readStream(conversion.asset),
                     crlfDelay: Infinity,
                 });
 
@@ -239,7 +238,7 @@ export default class DataTransform {
                 params: {
                     Bucket: this.msg.bucket,
                     Key: `profile/${this.msg.job.username}/${this.asset.id}.geojsonld`,
-                    Body: fs.createReadStream(conversion.asset),
+                    Body: readStream(conversion.asset),
                 },
             });
             await geouploader.done();
@@ -262,7 +261,7 @@ export default class DataTransform {
                 params: {
                     Bucket: this.msg.bucket,
                     Key: `profile/${this.msg.job.username}/${this.asset.id}.parquet`,
-                    Body: fs.createReadStream(parquetPath),
+                    Body: readStream(parquetPath),
                 },
             });
             await parquetuploader.done();
@@ -296,7 +295,7 @@ export default class DataTransform {
 
             console.log(`ok - tiling ${conversion.asset}`);
             await tp.tile(
-                fs.createReadStream(conversion.asset),
+                readStream(conversion.asset),
                 path.resolve(this.local.tmpdir, path.parse(conversion.asset).name + '.pmtiles'), {
                     std: true,
                     quiet: true,
@@ -339,7 +338,7 @@ export default class DataTransform {
             params: {
                 Bucket: this.msg.bucket,
                 Key: `profile/${this.msg.job.username}/${this.asset.id}.pmtiles`,
-                Body: fs.createReadStream(pmtilesPath),
+                Body: readStream(pmtilesPath),
             },
         });
 

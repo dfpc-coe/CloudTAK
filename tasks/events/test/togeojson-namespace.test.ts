@@ -5,6 +5,7 @@ import path from 'node:path';
 import { kml } from '../src/togeojson/index.js';
 import KML from '../src/transforms/kml.js';
 import type { Message, LocalMessage } from '../src/types.js';
+import { shareWorkDir } from '../src/utils.js';
 
 /**
  * ArcGIS "Layer To KML" exports reference the xsi: prefix in
@@ -54,6 +55,7 @@ test('KML with undeclared namespace prefixes', async (t) => {
 
 test('KML Transform - ArcGIS undeclared xsi namespace', async (t: TestContext) => {
     const tmpdir = await fs.mkdtemp('/tmp/kml-test-');
+    shareWorkDir(tmpdir);
     t.after(() => fs.rm(tmpdir, { recursive: true, force: true }));
 
     const raw = path.join(tmpdir, 'test.kml');
