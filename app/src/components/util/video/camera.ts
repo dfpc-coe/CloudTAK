@@ -112,6 +112,13 @@ export function camera(telemetry: Telemetry, aspect = 16 / 9, correction = NO_CO
     };
 }
 
+/** How many metres of ground the picture spans from side to side at the frame centre */
+export function pictureWidth(telemetry: Telemetry): number | undefined {
+    const view = aim(telemetry, 16 / 9);
+    if (!view) return;
+    return 2 * Math.hypot(view.distance, view.drop) * view.across;
+}
+
 /** The correction after what was at `from` in the picture has been dragged to `to` */
 export function drag(
     telemetry: Telemetry,

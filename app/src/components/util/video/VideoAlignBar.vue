@@ -10,14 +10,28 @@
                 v-text='text'
             />
         </div>
-        <div class='video-align-bar__actions d-flex gap-2 ms-auto'>
+        <div class='video-align-bar__actions d-flex flex-wrap justify-content-end gap-2 ms-auto'>
             <TablerButton
+                v-if='picking'
+                class='btn-sm'
+                @click='emit("back")'
+            >
+                Cancel
+            </TablerButton>
+            <TablerButton
+                v-if='!picking'
                 class='btn-sm'
                 @click='emit("reset")'
             >
                 Reset
             </TablerButton>
-            <template v-if='aligning'>
+            <template v-if='aligning && !picking'>
+                <TablerButton
+                    class='btn-sm'
+                    @click='emit("pick")'
+                >
+                    No marker in view
+                </TablerButton>
                 <TablerButton
                     class='btn-sm'
                     @click='emit("cancel")'
@@ -43,6 +57,8 @@ import { IconTarget } from '@tabler/icons-vue';
 
 const props = defineProps<{
     aligning: boolean;
+    picking?: 'video' | 'map';
+    problem?: string;
     /** While aligning: there is a marker in the picture to line up */
     hasTarget: boolean;
     alignedAt?: number;
@@ -53,9 +69,15 @@ const emit = defineEmits<{
     reset: [];
     cancel: [];
     done: [];
+    /** No marker in view: line up by two taps instead */
+    pick: [];
+    /** Give up on the two taps and keep aligning */
+    back: [];
 }>();
 
 const text = computed(() => {
+    if (props.picking === 'video') return 'Tap a spot on the ground in the video';
+    if (props.picking === 'map') return props.problem ?? 'Now tap the same spot on the map';
     if (props.aligning) {
         return props.hasTarget ? 'Drag until a marker sits on its object' : 'No marker in the picture to line up';
     }

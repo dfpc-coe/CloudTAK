@@ -26,6 +26,7 @@ export function useVideoOnMap(options: {
     canShowOnMap: Ref<boolean>,
     opacity: Ref<number>,
     follow: Ref<boolean>,
+    liveMap: () => MapLibreMap | undefined,
     onTelemetry: (telemetry: Telemetry) => void,
     onProtocol: (protocol: PlaybackProtocol) => void
 } {
@@ -150,5 +151,5 @@ export function useVideoOnMap(options: {
 
     onUnmounted(dropOverlay);
 
-    return { onMap, canShowOnMap, opacity, follow, onTelemetry, onProtocol };
+    return { onMap, canShowOnMap, opacity, follow, liveMap, onTelemetry, onProtocol };
 }
