@@ -258,7 +258,7 @@ function onTelemetry(telemetry: Telemetry): void {
     map = current;
     overlay ??= new VideoMapOverlay(map, props.uid, () => {
         return OverlayManager.loaded.find((o) => o.id === -1)?.anchorLayerId();
-    });
+    }, () => metadata.value?.source_type);
     overlay.update(next);
     canShowOnMap.value = !onMap.value;
 
