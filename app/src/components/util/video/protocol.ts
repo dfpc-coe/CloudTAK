@@ -12,13 +12,7 @@ export function protocolName(protocol: PlaybackProtocol): string {
  * is served over WebRTC with HLS as the fallback.
  */
 export function isHlsSource(source?: string | null): boolean {
-    if (!source) return false;
-
-    try {
-        return ['http:', 'https:'].includes(new URL(source).protocol);
-    } catch {
-        return false;
-    }
+    return !!source && /^https?:/i.test(source);
 }
 
 /**

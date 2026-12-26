@@ -3,7 +3,7 @@ import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-gen
 import { Static } from '@sinclair/typebox';
 import { CoreFormResponse } from '../types.js';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { CoreForm, CoreFormChannel } from '../schema.js';
+import { CoreForm, CoreFormChannel, CoreFormColumn, CoreEventBoard, CoreEventBoardColumn } from '../schema.js';
 import { SQL, is, sql, eq, asc, desc } from 'drizzle-orm';
 
 export default class CoreFormModel extends Modeler<typeof CoreForm> {
@@ -150,6 +150,7 @@ export default class CoreFormModel extends Modeler<typeof CoreForm> {
     }
 
     /** Replace the TAK Channels a Form is shared with */
+    /** Replace the sharing of a Form, detaching it from the Board Columns of Channels it is no longer shared with */
     async setChannels(form: string, channels: number[]): Promise<void> {
         await this.pool.delete(CoreFormChannel)
             .where(eq(CoreFormChannel.form, form));
@@ -161,5 +162,20 @@ export default class CoreFormModel extends Modeler<typeof CoreForm> {
                     channel: BigInt(ch),
                 })));
         }
+
+        await this.pool.delete(CoreFormColumn)
+            .where(sql`
+                ${CoreFormColumn.form} = ${form}
+                AND NOT EXISTS (
+                    SELECT 1
+                        FROM ${CoreEventBoardColumn}
+                            INNER JOIN ${CoreEventBoard}
+                                ON ${CoreEventBoardColumn.board} = ${CoreEventBoard.id}
+                            INNER JOIN ${CoreFormChannel}
+                                ON ${CoreFormChannel.channel} = ${CoreEventBoard.channel}
+                        WHERE ${CoreEventBoardColumn.id} = ${CoreFormColumn.column}
+                            AND ${CoreFormChannel.form} = ${form}
+                )
+            `);
     }
 }

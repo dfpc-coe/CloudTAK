@@ -211,21 +211,22 @@ export default class LocalHub implements HubClient {
         const sessions = new Set(revoke.sessions);
         const tokens = new Set(revoke.tokens);
         const usernames = new Set(revoke.usernames);
+        const elevated = new Set(revoke.elevated);
 
         for (const [key, clients] of this.config.wsClients.entries()) {
             for (const client of clients) {
                 const { session, token, username } = client.owner;
 
-                let message: string;
+                let message: string | undefined;
                 if (session && sessions.has(session)) message = 'Session revoked';
                 else if (token && tokens.has(token)) message = 'Token revoked';
                 else if (username && usernames.has(username)) message = 'Access revoked';
-                else continue;
+                else if (!username || !elevated.has(username) || key === username) continue;
 
                 if (client.ws.readyState !== WebSocket.OPEN) continue;
 
                 try {
-                    client.ws.send(JSON.stringify({ type: 'logout', properties: { message } }));
+                    if (message) client.ws.send(JSON.stringify({ type: 'logout', properties: { message } }));
                     client.ws.close();
                 } catch (err) {
                     console.error(`Error: Failed to close a revoked WebSocket of ${key}:`, err);

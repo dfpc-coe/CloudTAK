@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 
@@ -223,7 +224,7 @@ async function main(): Promise<void> {
     const msg: Message = {
         api,
         bucket: 'local-bucket',
-        secret: 'local-secret',
+        token: jwt.sign({ access: 'user', email: 'local@cloudtak.local' }, 'local-secret'),
         job: {
             id: randomUUID(),
             created: new Date().toISOString(),

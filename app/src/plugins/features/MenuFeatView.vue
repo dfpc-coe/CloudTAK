@@ -195,13 +195,12 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useMapStore } from '../../stores/map.ts';
 import { useNavigationStore } from '../routes/navigation.ts';
 import type { LngLatLike, MapGeoJSONFeature } from 'maplibre-gl';
 import type { Feature } from 'geojson';
 import pointOnFeature from '@turf/point-on-feature';
-import { getRuntimeToken } from '../../std.ts';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import FeatureIcon from '../../components/CloudTAK/util/FeatureIcon.vue';
 import Coordinate from '../../components/CloudTAK/util/Coordinate.vue';
@@ -216,7 +215,7 @@ import PropertyRemarks from '../../components/CloudTAK/Property/PropertyRemarks.
 import PropertyOverlay from '../../components/CloudTAK/Property/PropertyOverlay.vue';
 import PropertyBreadcrumb from '../../components/CloudTAK/Property/PropertyBreadcrumb.vue';
 import { cutOverlayFeature, getFeatureOverlay } from '../../components/CloudTAK/util/featureCut.ts';
-import { featureHtmlDescription, proxyHtmlImages } from '../../components/CloudTAK/util/proxyImages.ts';
+import { featureHtmlDescription, inlineHtmlImages } from '../../components/CloudTAK/util/proxyImages.ts';
 import { fetchTitleTemplate, featureTitle as resolveFeatureTitle } from '../../components/CloudTAK/util/titleTemplate.ts';
 import {
     TablerIconButton
@@ -248,12 +247,6 @@ const modeOptions: Array<PropertyTab> = [
     { value: 'default', label: 'Details' },
     { value: 'debug', label: 'Debug' },
 ];
-
-const token = ref<string | null | undefined>(undefined);
-
-onMounted(async () => {
-    token.value = (await getRuntimeToken()) ?? null;
-});
 
 const overlay = computed(() => getFeatureOverlay(feature.value));
 
@@ -289,11 +282,15 @@ const center = computed(() => {
 
 const htmlDescription = computed(() => featureHtmlDescription(feature.value?.properties));
 
-const htmlDisplay = computed(() => {
-    // Empty until the token is read so images are never requested without it
-    if (token.value === undefined || !htmlDescription.value) return '';
-    return proxyHtmlImages(htmlDescription.value, token.value);
-});
+const htmlDisplay = ref('');
+
+watch(htmlDescription, async (html) => {
+    htmlDisplay.value = '';
+    if (!html) return;
+
+    const display = await inlineHtmlImages(html);
+    if (htmlDescription.value === html) htmlDisplay.value = display;
+}, { immediate: true });
 
 const description = computed(() => stringProperty('description'));
 const remarks = computed(() => stringProperty('remarks'));

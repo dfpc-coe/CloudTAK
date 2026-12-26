@@ -15,6 +15,12 @@ import { uniqueViolation } from '../pg-error.js';
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
 type Entry = Static<typeof CoreEntityTimelineResponse>;
 
+export type TimelineEditor = {
+    auth: AuthUser | AuthResource;
+    connection: number | null;
+    author?: TimelineAuthor;
+};
+
 const EXTERNAL_ID_CONFLICT = 'external_id is already used by another entry of this Entity';
 
 export default class TimelineControl extends EntityKindControl {
@@ -26,39 +32,42 @@ export default class TimelineControl extends EntityKindControl {
     }
 
     /**
-     * Whose entries the requester may change - undefined when any: an admin or
-     * a token of the Connection that created the Entity. Other users are limited
-     * to their own entries and other tokens to those of their Connection's Layers
+     * The requester must be able to edit the Entity. An admin or a token of the
+     * Connection that created the Entity may change any entry, other users only
+     * their own and other tokens those written by their Connection
      */
-    async #author(auth: AuthUser | AuthResource, id: string): Promise<TimelineAuthor | undefined> {
+    async editor(auth: AuthUser | AuthResource, id: string): Promise<TimelineEditor> {
+        const { entity, control, connection } = await this.entity(auth, id);
+        await control.ensureEditable(auth, entity, connection);
+
+        let author: TimelineAuthor | undefined;
         if (auth instanceof AuthUser) {
-            return auth.is_admin() ? undefined : { username: auth.email };
+            if (!auth.is_admin()) author = { username: auth.email };
+        } else if (!control.isCreator(auth, entity, connection)) {
+            author = { connection };
         }
 
-        const { entity, control, connection } = await this.entity(auth, id);
-        if (control.isCreator(auth, entity, connection)) return undefined;
-
-        return { layers: connection === null ? [] : await this.config.models.Layer.idsOfConnection(connection) };
+        return { auth, connection, author };
     }
 
-    async ensureAuthor(auth: AuthUser | AuthResource, entity: string, entry: string): Promise<void> {
+    async ensureAuthor(editor: TimelineEditor, entity: string, entry: string): Promise<void> {
         const loaded = await this.#entry(entity, entry);
-        const author = await this.#author(auth, entity);
+        const { author } = editor;
 
         if (!author) return;
         if ('username' in author && loaded.username === author.username) return;
-        if ('layers' in author && loaded.layer !== null && author.layers.includes(loaded.layer)) return;
+        if ('connection' in author && author.connection !== null && loaded.connection === author.connection) return;
 
         throw new Err(403, null, 'Only the author of a Timeline entry may change it');
     }
 
-    /** Users are recorded by username, Layer tokens by their Layer, Connection tokens only by the display name they supply */
-    #attribution(auth: AuthUser | AuthResource, author: string) {
+    /** Users are recorded by username, tokens by their Connection and Layer tokens also by their Layer */
+    #attribution({ auth, connection }: TimelineEditor, author: string) {
         if (auth instanceof AuthUser) {
-            return { username: auth.email, layer: null, author: author || auth.email };
+            return { username: auth.email, connection: null, layer: null, author: author || auth.email };
         } else {
             const layer = auth.access === AuthResourceAccess.LAYER && typeof auth.id === 'number' ? auth.id : null;
-            return { username: null, layer, author };
+            return { username: null, connection, layer, author };
         }
     }
 
@@ -109,10 +118,10 @@ export default class TimelineControl extends EntityKindControl {
         return await this.#hydrateOne(await this.#entry(entity, entry));
     }
 
-    async create(auth: AuthUser | AuthResource, entity: string, input: Static<typeof CoreEntityTimelineInput>): Promise<Entry> {
+    async create(editor: TimelineEditor, entity: string, input: Static<typeof CoreEntityTimelineInput>): Promise<Entry> {
         const entry = await this.config.models.CoreEntityTimeline.generate({
             ...input,
-            ...this.#attribution(auth, input.author),
+            ...this.#attribution(editor, input.author),
             entity,
         }).catch(uniqueViolation(EXTERNAL_ID_CONFLICT));
 
@@ -120,12 +129,12 @@ export default class TimelineControl extends EntityKindControl {
     }
 
     /** Entries with an external_id already present on the Entity are updated in place - only those the requester may change */
-    async upsert(auth: AuthUser | AuthResource, entity: string, entries: Array<Static<typeof CoreEntityTimelineInput>>): Promise<Array<Entry>> {
+    async upsert(editor: TimelineEditor, entity: string, entries: Array<Static<typeof CoreEntityTimelineInput>>): Promise<Array<Entry>> {
         const items = await this.config.models.CoreEntityTimeline.upsertMany(entries.map(entry => ({
             ...entry,
-            ...this.#attribution(auth, entry.author),
+            ...this.#attribution(editor, entry.author),
             entity,
-        })), await this.#author(auth, entity));
+        })), editor.author);
 
         return await this.#hydrate(items);
     }

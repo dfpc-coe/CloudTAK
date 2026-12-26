@@ -201,6 +201,14 @@ async function providerProfile(
         // `phone` is stored as a profile setting rather than a Profile column
         const { phone, ...profile } = await cotak.login(username);
 
+        const stored = await config.models.Profile.optional(username);
+        if (stored && (
+            (stored.system_admin && !profile.system_admin)
+            || (stored.agency_admin || []).some((agency) => !profile.agency_admin.includes(agency))
+        )) {
+            await revokeWebSockets(config, { elevated: [username] });
+        }
+
         if (phone !== undefined) {
             await config.models.ProfileConfig.commit(username, { 'tak::phone': String(phone ?? '') });
         }

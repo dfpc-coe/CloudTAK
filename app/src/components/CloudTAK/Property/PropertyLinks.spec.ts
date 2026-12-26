@@ -6,6 +6,19 @@ vi.mock('../../../std.ts', () => ({
     stdurl: (path: string) => new URL(path, 'http://localhost:8080'),
 }));
 
+vi.mock('../util/AuthImage.vue', async () => {
+    const { defineComponent, h } = await import('vue');
+
+    return {
+        default: defineComponent({
+            props: { src: { type: String, default: undefined }, alt: { type: String, default: undefined } },
+            setup(props) {
+                return () => h('img', { src: props.src, alt: props.alt });
+            }
+        })
+    };
+});
+
 import PropertyLinks from './PropertyLinks.vue';
 import type COT from '../../../base/cot';
 
@@ -46,7 +59,7 @@ describe('PropertyLinks', () => {
         const src = new URL(img.attributes('src')!);
         expect(src.pathname).toBe('/api/proxy/image');
         expect(src.searchParams.get('url')).toBe('https://img.cdn.prod.alertwest.com/data/img/latest.jpg');
-        expect(src.searchParams.get('token')).toBe('abc123');
+        expect(src.searchParams.has('token')).toBe(false);
         expect(img.attributes('alt')).toBe('Latest Image');
         expect(wrapper.find('a[href="https://img.cdn.prod.alertwest.com/data/img/latest.jpg"]').exists()).toBe(true);
     });

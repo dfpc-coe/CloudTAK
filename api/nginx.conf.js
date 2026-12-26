@@ -15,7 +15,9 @@ const csp = {
     'worker-src': [`'self'`, 'blob:'],
     'style-src-elem': [`'self'`, `'unsafe-inline'`],
     'style-src-attr': [`'unsafe-inline'`],
-    'connect-src': [`'self'`]
+    'connect-src': [`'self'`],
+    'form-action': [`'self'`],
+    'base-uri': [`'self'`]
 }
 
 // Additional CSP sources can be appended to any directive above via CSV
@@ -100,8 +102,13 @@ http {
         default $request_uri;
     }
 
+    map $http_referer $log_referer {
+        "~*^(?<log_referer_path>[^?]*)\\?(.*&)?token=" "$log_referer_path?[REDACTED]";
+        default $http_referer;
+    }
+
     log_format main '$remote_addr - $remote_user [$time_local] "$request_method $log_uri $server_protocol" '
-        '$status $body_bytes_sent "$http_referer" '
+        '$status $body_bytes_sent "$log_referer" '
         '"$http_user_agent" "$http_x_forwarded_for"';
 
     access_log  /var/log/nginx/access.log  main;

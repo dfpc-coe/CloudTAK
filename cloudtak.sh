@@ -72,6 +72,30 @@ ensure_rpc_secret() {
     log_ok "Generated GARAGE_RPC_SECRET in .env"
 }
 
+# The API refuses to start without a SigningSecret - generate one when .env has none or still has the old placeholder
+ensure_signing_secret() {
+    local current
+    current=$(grep "^SigningSecret=" .env | cut -d= -f2- || true)
+
+    if [[ -n "$current" && "$current" != "coe-wildland-fire" ]]; then
+        return 0
+    fi
+
+    local secret
+    secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+
+    if grep -q "^SigningSecret=" .env; then
+        sed -i "s/^SigningSecret=.*/SigningSecret=$secret/" .env
+    else
+        echo "SigningSecret=$secret" >> .env
+    fi
+    log_ok "Generated SigningSecret in .env"
+
+    if [[ -n "$current" ]]; then
+        log_warn "Replaced the default SigningSecret - existing logins and API tokens are no longer valid"
+    fi
+}
+
 # Legacy MinIO data lives in .docker-store - the migration tooling was removed in v14
 check_legacy_store() {
     if [[ -d .docker-store ]]; then
@@ -158,13 +182,12 @@ if [[ "$SUBCOMMAND" == "install" ]]; then
     if [[ ! -f .env ]]; then
         log_info "Generating a new .env file from defaults..."
         cp .env.example .env
-        log_info "Generating random SigningSecret"
-        sed -i "s/^SigningSecret=.*/SigningSecret=$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c 32)/" .env
         log_ok ".env created - please review it before starting"
     else
         log_ok ".env already exists - skipping creation"
     fi
 
+    ensure_signing_secret
     ensure_rpc_secret
 
     read -p "Enter the API_URL (e.g. map.example.com): " API_URL
@@ -340,6 +363,7 @@ elif [[ "$SUBCOMMAND" == "start" ]]; then
     fi
 
     check_legacy_store
+    ensure_signing_secret
     ensure_rpc_secret
 
     if ! docker compose ps | grep "cloudtak-postgis" &> /dev/null; then

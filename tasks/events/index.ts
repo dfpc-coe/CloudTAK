@@ -8,6 +8,13 @@ import jwt from 'jsonwebtoken';
 import { fetch } from '@tak-ps/node-safeurl';
 import { segment } from './src/segment.ts';
 
+/**
+ * How long a worker's user-scoped token stays valid. It must outlast the
+ * longest import, since the worker calls back to the API throughout the job,
+ * while bounding how long a leaked worker token can be replayed.
+ */
+const USER_TOKEN_TTL = '6h';
+
 export default class WorkerPool extends EventEmitter {
     interval: NodeJS.Timeout;
 
@@ -92,7 +99,15 @@ export default class WorkerPool extends EventEmitter {
                         job: job,
                         api: this.api,
                         bucket: this.bucket,
-                        secret: this.secret,
+                        // A worker reads untrusted uploaded files, so it is never
+                        // given the signing secret. It receives a token scoped to
+                        // the job's user that expires, instead of a credential that
+                        // could sign a token for any user at any access level.
+                        token: jwt.sign(
+                            { access: 'user', email: job.username },
+                            this.secret,
+                            { expiresIn: USER_TOKEN_TTL },
+                        ),
                     });
                 }
             } catch (err) {
@@ -217,4 +232,9 @@ if (isMainModule) {
         bucket: process.env.ASSET_BUCKET,
         interval: 1000,
     });
+
+    // The pool keeps the secret in memory; worker threads share this process's
+    // environment but not its heap, so removing it here keeps the secret out of
+    // reach of the threads that read uploaded files and of any child process.
+    delete process.env.SigningSecret;
 }

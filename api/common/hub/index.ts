@@ -25,11 +25,15 @@ export type WebSocketOwner = {
     token?: string;
 };
 
-/** WebSockets to close: any opened by one of the login sessions, token hashes or users */
+/**
+ * WebSockets to close: any opened by one of the login sessions, token hashes or users.
+ * `elevated` users keep the WebSockets of their own profile and lose every other
+ */
 export type WebSocketRevoke = {
     sessions?: string[];
     tokens?: string[];
     usernames?: string[];
+    elevated?: string[];
 };
 
 export function tokenHash(token: string): string {

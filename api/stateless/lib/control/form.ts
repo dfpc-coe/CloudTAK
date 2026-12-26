@@ -10,6 +10,7 @@ import type { CoreFormResponse, CoreFormResponseResponse } from '../../../common
 import type ConfigStateless from '../../config.js';
 import { userChannels, userWriteChannels, ensureWriteChannels } from '../../../common/control/tak-channels.js';
 import EntityControl from './entity.js';
+import type { EntityRow } from './entity.js';
 import { isOwner, isOwnerOrAdmin } from '../../../common/access.js';
 
 const regExp = Object.assign((pattern: string) => {
@@ -85,13 +86,39 @@ export default class FormControl {
      * A Form is visible to its author, System Admins, and any user with an
      * active channel the Form has been shared with
      */
-    async ensureFormAccess(user: AuthUser, form: Static<typeof CoreFormResponse>): Promise<void> {
-        if (this.isFormAuthor(user, form)) return;
+    async hasFormAccess(user: AuthUser, form: Static<typeof CoreFormResponse>): Promise<boolean> {
+        if (this.isFormAuthor(user, form)) return true;
 
         const shared = (form.channels || []).map(c => Number(c));
-        if (shared.length) {
-            const active = await userChannels(this.config, user.email);
-            if (shared.some(c => active.has(c))) return;
+        if (!shared.length) return false;
+
+        const active = await userChannels(this.config, user.email);
+        return shared.some(c => active.has(c));
+    }
+
+    async ensureFormAccess(user: AuthUser, form: Static<typeof CoreFormResponse>): Promise<void> {
+        if (await this.hasFormAccess(user, form)) return;
+
+        throw new Err(403, null, 'You do not have permission to access this Form');
+    }
+
+    /**
+     * A Response can be submitted to a Form the requester can see, or to one
+     * tied to every Event the Response is being added to
+     */
+    async ensureSubmittable(user: AuthUser, form: Static<typeof CoreFormResponse>, events: Array<EntityRow<'Event'>>): Promise<void> {
+        if (await this.hasFormAccess(user, form)) return;
+
+        if (events.length) {
+            let tied = true;
+            for (const event of events) {
+                if (!await this.config.models.CoreFormResponse.tied(form.id, event.id, (event.channels || []).map(c => Number(c)))) {
+                    tied = false;
+                    break;
+                }
+            }
+
+            if (tied) return;
         }
 
         throw new Err(403, null, 'You do not have permission to access this Form');
@@ -127,21 +154,32 @@ export default class FormControl {
 
     /**
      * Resolve a Response alongside the Form it was submitted against - the
-     * caller must have access to the Form and the Response must belong to it
+     * caller must have access to the Form or have submitted the Response,
+     * and the Response must belong to the Form
      */
     async responseAccess(user: AuthUser, form: string, id: string): Promise<{
         form: Static<typeof CoreFormResponse>;
         response: Static<typeof CoreFormResponseResponse>;
     }> {
-        const f = await this.from(user, form);
+        const f = await this.config.models.CoreForm.augmented_from(form);
 
-        const response = await this.config.models.CoreFormResponse.augmented_from(id);
+        if (await this.hasFormAccess(user, f)) {
+            const response = await this.config.models.CoreFormResponse.augmented_from(id);
 
-        if (response.form !== f.id) {
-            throw new Err(404, null, 'Response does not belong to this Form');
+            if (response.form !== f.id) {
+                throw new Err(404, null, 'Response does not belong to this Form');
+            }
+
+            return { form: f, response };
         }
 
-        return { form: f, response };
+        const response = await this.config.models.CoreFormResponse.from(id).catch(() => null);
+
+        if (!response || response.form !== f.id || !isOwner(user, response)) {
+            throw new Err(403, null, 'You do not have permission to access this Form');
+        }
+
+        return { form: f, response: await this.config.models.CoreFormResponse.augmented_from(id) };
     }
 
     /** May the requester edit or delete a Response - the submitter, the Form author, or a System Admin */
@@ -150,14 +188,17 @@ export default class FormControl {
     }
 
     /**
-     * Refuse Event links pointing at Events that don't exist or that the
-     * caller cannot access - linking surfaces the Response to the Event's
-     * viewers, so it requires the same access as reading the Event
+     * The Events a Response is being added to - adding surfaces the Response
+     * to the Event's viewers, so it requires the same access as editing the Event
      */
-    async ensureEvents(user: AuthUser, events: string[]): Promise<void> {
+    async editableEvents(user: AuthUser, events: string[]): Promise<Array<EntityRow<'Event'>>> {
+        const rows: Array<EntityRow<'Event'>> = [];
+
         for (const event of events) {
-            await this.eventControl.from(user, event, null);
+            rows.push(await this.eventControl.fromEditable(user, event, null));
         }
+
+        return rows;
     }
 
     /**

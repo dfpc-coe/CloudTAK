@@ -429,13 +429,13 @@ export const useAppStore = defineStore('cloudtak-app', {
 
             // The Identity Provider session lives in the browser that signed in
             if (await this.getSSO()) {
-                if (isNativePlatform()) {
+                if (isBundledPlatform()) {
                     try {
                         await openExternalUrl('/api/logout');
                     } catch (err) {
                         console.warn('Failed to open the SSO logout page', err);
                     }
-                } else if (!isBundledPlatform()) {
+                } else {
                     signedOutUrl = '/api/logout';
                 }
             }

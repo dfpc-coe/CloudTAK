@@ -47,7 +47,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const { column } = await boardControl.columnAccess(user, req.params.column);
+            const { column, board } = await boardControl.columnAccess(user, req.params.column);
 
             const attachments = await config.models.CoreFormColumn.list({
                 limit: Default.BoardListMax,
@@ -64,6 +64,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 });
 
                 for (const form of list.items) {
+                    if (!form.channels.map(c => Number(c)).includes(Number(board.channel))) continue;
+
                     forms.set(form.id, form);
                 }
             }
@@ -72,8 +74,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             for (const attachment of attachments.items) {
                 const form = forms.get(attachment.form);
 
-                // A deleted Form cascades its attachments away - a missing
-                // Form here would be a torn read, not a real attachment
                 if (!form) continue;
 
                 items.push(attachmentResponse(attachment, form));

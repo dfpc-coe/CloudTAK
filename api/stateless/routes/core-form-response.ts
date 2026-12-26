@@ -158,11 +158,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const user = await Auth.as_user(config, req);
 
-            const form = await formControl.from(user, req.params.form);
+            const form = await formControl.fromUnchecked(req.params.form);
+
+            await formControl.ensureSubmittable(user, form, await formControl.editableEvents(user, req.body.events));
 
             formControl.validateResponse(form, req.body.response);
-
-            await formControl.ensureEvents(user, req.body.events);
 
             const response = await config.models.CoreFormResponse.generate({
                 form: form.id,
@@ -238,7 +238,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             if (req.body.events !== undefined) {
-                await formControl.ensureEvents(user, req.body.events);
+                const added = req.body.events.filter(event => !response.events.includes(event));
+
+                if (added.length) {
+                    await formControl.ensureSubmittable(user, form, await formControl.editableEvents(user, added));
+                }
             }
 
             if (req.body.response !== undefined) {

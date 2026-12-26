@@ -779,6 +779,29 @@ test('Timeline - a token cannot change the entries of other authors on a shared 
 
         assert.equal(sibling.body.body, 'Unit cleared');
 
+        const connection = await flight.fetch(url, {
+            method: 'PUT',
+            auth: { bearer: scopedToken },
+            body: { entries: [{ author: 'CAD', body: 'Unit staged', external_id: 'cad-2' }] },
+        }, true);
+
+        const connectionAgain = await flight.fetch(url, {
+            method: 'PUT',
+            auth: { bearer: scopedToken },
+            body: { entries: [{ author: 'CAD', body: 'Unit released', external_id: 'cad-2' }] },
+        }, true);
+
+        assert.equal(connectionAgain.body.items[0].id, connection.body.items[0].id);
+        assert.equal(connectionAgain.body.items[0].body, 'Unit released');
+
+        const byLayer = await flight.fetch(`${url}/${connection.body.items[0].id}`, {
+            method: 'PATCH',
+            auth: { bearer: layerToken },
+            body: { body: 'Unit available' },
+        }, true);
+
+        assert.equal(byLayer.body.body, 'Unit available');
+
         await flight.fetch(`${url}/${own.body.items[0].id}`, {
             method: 'DELETE',
             auth: { bearer: layerToken },
