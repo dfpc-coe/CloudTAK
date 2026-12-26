@@ -155,4 +155,54 @@ describe('useVideoMarkers', () => {
         expect(markers.alignedAt.value).toBeUndefined();
         wrapper.unmount();
     });
+
+    it('lines up a spot tapped in the picture with the same spot tapped on the map', async () => {
+        const { markers, wrapper } = await showing();
+
+        markers.align();
+        markers.pick();
+        markers.pickVideo(ASIDE);
+        expect(markers.picking.value).toBe('map');
+
+        // The post's own position, which the telemetry puts in the middle
+        markers.pickMap([174, -41]);
+
+        expect(markers.picking.value).toBeUndefined();
+        expect(markers.aligning.value).toBe(true);
+        expect(markers.points.value[0].x).toBeCloseTo(0.5, 6);
+        expect(markers.points.value[0].y).toBeCloseTo(0.25, 6);
+        wrapper.unmount();
+    });
+
+    it('asks again for a tap on the map which is nowhere near the picture', async () => {
+        const { markers, wrapper } = await showing();
+
+        markers.align();
+        markers.pick();
+        markers.pickVideo(MIDDLE);
+        markers.pickMap([175, -41]);
+
+        expect(markers.picking.value).toBe('map');
+        expect(markers.pickProblem.value).toContain('Too far');
+        expect(markers.points.value[0].x).toBeCloseTo(0, 6);
+
+        markers.endPick();
+
+        expect(markers.picking.value).toBeUndefined();
+        expect(markers.aligning.value).toBe(true);
+        wrapper.unmount();
+    });
+
+    it('forgets a half made pick when aligning is cancelled', async () => {
+        const { markers, wrapper } = await showing();
+
+        markers.align();
+        markers.pick();
+        markers.pickVideo(MIDDLE);
+        markers.cancel();
+
+        expect(markers.picking.value).toBeUndefined();
+        expect(markers.picked.value).toBeUndefined();
+        wrapper.unmount();
+    });
 });

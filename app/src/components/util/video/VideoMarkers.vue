@@ -1,7 +1,7 @@
 <template>
     <div
         class='video-markers position-absolute'
-        :class='{ "video-markers--aligning": aligning }'
+        :class='{ "video-markers--aligning": aligning, "video-markers--picking": picking === "video" }'
         :style='{ left: `${area.left}px`, top: `${area.top}px`, width: `${area.width}px`, height: `${area.height}px` }'
     >
         <!-- The frame held still while the viewer lines it up -->
@@ -19,6 +19,15 @@
             @pointerup='onPointerUp'
             @pointercancel='onPointerUp'
         >
+            <!-- The spot tapped, to be matched on the map -->
+            <g
+                v-if='crosshair'
+                class='video-markers__crosshair'
+                :transform='`translate(${crosshair.x} ${crosshair.y})`'
+            >
+                <circle r='13' />
+                <path d='M -24 0 H 24 M 0 -24 V 24' />
+            </g>
             <circle
                 v-for='ghost in ghostMarkers'
                 :key='ghost.id'
@@ -89,11 +98,15 @@ const props = defineProps<{
     points: ViewedPoint[];
     ghosts: ViewedPoint[];
     aligning: boolean;
+    /** Without a marker in view: the tap awaited, in the picture or on the map */
+    picking?: 'video' | 'map';
+    picked?: PicturePoint;
 }>();
 
 const emit = defineEmits<{
     /** Positions in half pictures from the middle */
     move: [from: PicturePoint, to: PicturePoint];
+    pick: [at: PicturePoint];
 }>();
 
 /** Where the picture is inside the player, which letterboxes it */
@@ -102,10 +115,19 @@ const still = useTemplateRef<HTMLCanvasElement>('still');
 const grabbedId = ref<string | undefined>();
 let last: PicturePoint | undefined;
 
-const markers = computed(() => layoutMarkers(props.points, area.value.width, area.value.height));
+// The markers are out of the way while a spot is being matched
+const markers = computed(() => layoutMarkers(props.picking ? [] : props.points, area.value.width, area.value.height));
+
+const crosshair = computed(() => {
+    if (!props.picked) return;
+    return {
+        x: (props.picked.x + 1) / 2 * area.value.width,
+        y: (props.picked.y + 1) / 2 * area.value.height
+    };
+});
 
 const ghostMarkers = computed(() => {
-    return layoutMarkers(props.ghosts, area.value.width, area.value.height)
+    return layoutMarkers(props.picking ? [] : props.ghosts, area.value.width, area.value.height)
         .filter((ghost) => ghost.pointing === undefined);
 });
 
@@ -125,7 +147,7 @@ function position(event: PointerEvent): PicturePoint {
 }
 
 function onPointerDown(event: PointerEvent): void {
-    if (!props.aligning) return;
+    if (!props.aligning || props.picking === 'map') return;
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
@@ -141,13 +163,15 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 function onPointerMove(event: PointerEvent): void {
-    if (!last || !props.aligning) return;
+    if (!last || !props.aligning || props.picking) return;
     const next = position(event);
     emit('move', last, next);
     last = next;
 }
 
-function onPointerUp(): void {
+function onPointerUp(event: PointerEvent): void {
+    // Lifting the finger places the spot, so it can be slid into place first
+    if (last && props.picking === 'video' && event.type === 'pointerup') emit('pick', position(event));
     last = undefined;
 }
 
@@ -226,6 +250,16 @@ onUnmounted(unwatch);
     /* A finger drags the markers rather than scrolling */
     touch-action: none;
     user-select: none;
+}
+
+.video-markers--picking {
+    cursor: crosshair;
+}
+
+.video-markers__crosshair {
+    fill: none;
+    stroke: #ffd43b;
+    stroke-width: 2.5;
 }
 
 .video-markers__dot {

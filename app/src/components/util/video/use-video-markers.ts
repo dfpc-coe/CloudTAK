@@ -3,9 +3,9 @@
  * the database which points the camera sees
  */
 import { ref, shallowRef, computed, onUnmounted } from 'vue';
-import { camera, drag, correctFootprint, NO_CORRECTION, type Correction, type PicturePoint } from './camera.ts';
-import type { Footprint, Telemetry } from './klv.ts';
-import type { SightedPoint, ViewedPoint } from './marker-layout.ts';
+import { camera, drag, correctFootprint, pictureWidth, NO_CORRECTION, type Correction, type PicturePoint } from './camera.ts';
+import type { Footprint, LngLat, Telemetry } from './klv.ts';
+import { SEARCH_REACH, type SightedPoint, type ViewedPoint } from './marker-layout.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import OverlayManager from '../../../base/overlay.ts';
 import { FeatureVisibility, GENERAL_SOURCE_ID } from '../../../stores/modules/feature-visibility.ts';
@@ -31,6 +31,12 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     const available = ref(false);
     const shown = ref(false);
     const aligning = ref(false);
+    /** While aligning without a marker in view: which of the two taps is awaited */
+    const picking = ref<'video' | 'map' | undefined>();
+    /** Where in the picture the viewer tapped */
+    const picked = shallowRef<PicturePoint | undefined>();
+    /** Why the tap on the map could not be used */
+    const pickProblem = ref<string | undefined>();
     /** When the viewer's alignment was made, undefined while there is none */
     const alignedAt = ref<number | undefined>();
     const now = ref(Date.now());
@@ -167,7 +173,46 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         correction.value = drag(held.value, aspectRatio.value, correction.value, from, to);
     }
 
+    /** Line up a spot tapped in the picture with the same spot tapped on the map */
+    function pick(): void {
+        if (!held.value) return;
+        picking.value = 'video';
+        picked.value = undefined;
+        pickProblem.value = undefined;
+    }
+
+    function pickVideo(at: PicturePoint): void {
+        if (picking.value !== 'video') return;
+        picked.value = at;
+        picking.value = 'map';
+    }
+
+    function pickMap(point: LngLat): void {
+        if (picking.value !== 'map' || !held.value || !picked.value) return;
+        const at = camera(held.value, aspectRatio.value, correction.value)?.(point);
+        if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > SEARCH_REACH) {
+            pickProblem.value = 'Too far from the picture. Tap the same spot.';
+            return;
+        }
+        move(at, picked.value);
+        endPick();
+        void refresh();
+    }
+
+    function endPick(): void {
+        picking.value = undefined;
+        picked.value = undefined;
+        pickProblem.value = undefined;
+    }
+
+    /** Where the camera of the frame held still was looking, and how much ground its picture spans */
+    function lookingAt(): { centre: LngLat; width: number } | undefined {
+        const width = held.value && pictureWidth(held.value);
+        return width ? { centre: held.value!.centre!, width } : undefined;
+    }
+
     function endAlign(): void {
+        endPick();
         aligning.value = false;
         held.value = undefined;
         void refresh();
@@ -218,7 +263,8 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     });
 
     return {
-        available, shown, points, ghosts, aligning, alignedAt, now,
-        onTelemetry, setShown, clear, align, move, done, cancel, reset, corrected
+        available, shown, points, ghosts, aligning, alignedAt, now, picking, picked, pickProblem,
+        onTelemetry, setShown, clear, align, move, done, cancel, reset, corrected,
+        pick, pickVideo, pickMap, endPick, lookingAt
     };
 }

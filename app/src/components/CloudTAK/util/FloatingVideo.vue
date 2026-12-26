@@ -52,6 +52,7 @@
         :uid='uid'
         :padded='false'
         :offstage='onMap'
+        :peek='peeking'
         class='video-container'
         @close='emit("close")'
     >
@@ -179,7 +180,10 @@
                             :points='markers.points.value'
                             :ghosts='markers.ghosts.value'
                             :aligning='markers.aligning.value'
+                            :picking='markers.picking.value'
+                            :picked='markers.picked.value'
                             @move='markers.move'
+                            @pick='markers.pickVideo'
                         />
                     </template>
                 </VideoPlayer>
@@ -187,11 +191,15 @@
                     v-if='markers.shown.value && (markers.aligning.value || markers.alignedAt.value !== undefined)'
                     :aligning='markers.aligning.value'
                     :has-target='hasTarget'
+                    :picking='markers.picking.value'
+                    :problem='markers.pickProblem.value'
                     :aligned-at='markers.alignedAt.value'
                     :now='markers.now.value'
                     @reset='markers.reset'
                     @cancel='markers.cancel'
                     @done='markers.done'
+                    @pick='markers.pick'
+                    @back='markers.endPick'
                 />
             </div>
         </div>
@@ -204,7 +212,7 @@
  * with stream metadata and push-to-Video-Wall support.
  */
 
-import { ref, computed, watch, onUnmounted, useTemplateRef } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted, useTemplateRef } from 'vue'
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { server } from '../../../std.ts';
 import StatusDot from './../../util/StatusDot.vue';
@@ -214,6 +222,8 @@ import VideoPlayer from '../../util/VideoPlayer.vue';
 import VideoMarkers from '../../util/video/VideoMarkers.vue';
 import VideoAlignBar from '../../util/video/VideoAlignBar.vue';
 import { useVideoMarkers } from '../../util/video/use-video-markers.ts';
+import { takeMapTaps, clearSpot, tapZoom } from '../../util/video/map-tap.ts';
+import { useAppStore } from '../../../stores/app.ts';
 import { footprint, type Telemetry, type Footprint } from '../../util/video/klv.ts';
 import type { PlaybackProtocol } from '../../util/video/protocol.ts';
 import VideoMapOverlay from '../../../lib/video-map.ts';
@@ -240,6 +250,7 @@ import {
 } from '@tak-ps/vue-tabler';
 
 const floatStore = useFloatStore();
+const appStore = useAppStore();
 
 const props = defineProps({
     title: {
@@ -284,6 +295,57 @@ const markers = useVideoMarkers(() => player.value?.videoElement());
 
 /** A marker is in the picture, so there is something to line up */
 const hasTarget = computed(() => markers.points.value.some((p) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1));
+
+/** On a phone the window covers the map, so it shrinks while the map is to be tapped */
+const peeking = computed(() => markers.picking.value === 'map' && appStore.isMobileDetected);
+
+let stopTaps: (() => void) | undefined;
+
+watch(() => markers.picking.value === 'map', async (awaiting) => {
+    stopTaps?.();
+    stopTaps = undefined;
+    const current = liveMap();
+    if (!awaiting || !current) return;
+    stopTaps = takeMapTaps(current, markers.pickMap);
+    // The window has to have shrunk before it can be told where it is
+    await nextTick();
+    showOnMap(current);
+});
+
+onUnmounted(() => stopTaps?.());
+
+/** Bring the ground the camera was looking at into view, clear of the window */
+function showOnMap(current: MapLibreMap): void {
+    const view = markers.lookingAt();
+    const element: unknown = player.value?.$el;
+    const frame = element instanceof Element && element.closest('.floating-pane-modal-frame, .resizable-content');
+    if (!view || !frame) return;
+    const { centre, width } = view;
+
+    const area = current.getContainer().getBoundingClientRect();
+    const pane = frame.getBoundingClientRect();
+    const at = current.project(centre);
+    const [x, y] = [at.x + area.left, at.y + area.top];
+    const covered = x > pane.left && x < pane.right && y > pane.top && y < pane.bottom;
+    const inView = at.x >= 0 && at.y >= 0 && at.x <= area.width && at.y <= area.height;
+    const { offset, room } = clearSpot({
+        left: pane.left - area.left,
+        top: pane.top - area.top,
+        right: pane.right - area.left,
+        bottom: pane.bottom - area.top
+    }, area.width, area.height);
+    // As close as shows the picture's width: a finger's error on the map is many pixels of a zoomed picture
+    const zoom = tapZoom(width, centre[1], room);
+    // Leave a map already showing the place, about as closely, alone
+    if (inView && !covered && current.getZoom() >= zoom - 1) return;
+
+    current.easeTo({
+        center: centre,
+        zoom: Math.max(current.getZoom(), zoom),
+        offset,
+        duration: 500
+    });
+}
 
 let overlay: VideoMapOverlay | undefined;
 /** The map `overlay` is drawn on, CloudTAK can rebuild it while the pane stays open */
@@ -435,6 +497,22 @@ async function pushToWall(): Promise<void> {
     .video-container__stage {
         flex-direction: row;
     }
+}
+
+.floating-pane--peek .video-container__stage {
+    flex-direction: column;
+}
+
+.floating-pane--peek .video-container__stage > .video-player {
+    height: auto !important;
+    aspect-ratio: 16 / 9;
+    flex: none;
+}
+
+.floating-pane--peek .video-align-bar {
+    width: auto;
+    flex-direction: row;
+    border-left: 0;
 }
 
 .video-markers-on {
