@@ -147,6 +147,11 @@ class FCM {
             },
             android: {
                 priority: 'HIGH',
+                // Pushes are short text notifications, so they are safe to deliver over a bandwidth-constrained
+                // or restricted satellite network. Without these flags Android holds them until the device is
+                // back on an unconstrained network
+                bandwidth_constrained_ok: true,
+                restricted_satellite_ok: true,
                 notification: {
                     channel_id: critical ? 'cloudtak_critical' : 'cloudtak_default',
                     default_sound: true,

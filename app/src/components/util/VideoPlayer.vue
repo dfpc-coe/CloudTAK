@@ -100,6 +100,7 @@ import { LiveVideoPlayerElement } from '@videojs/html/live-video';
 import Hls from 'hls.js';
 import WhepReader from './video/WhepReader.ts';
 import { parseTelemetry, type Telemetry } from './video/klv.ts';
+import { exposeStreamSource } from './video/stream-source.ts';
 import {
     isHlsSource,
     playbackOrder,
@@ -226,6 +227,7 @@ function bindVideo(el: Element | ComponentPublicInstance | null): void {
         },
     });
 
+    exposeStreamSource(el);
     videoEl.value = el;
 }
 
