@@ -103,6 +103,17 @@
             </span>
 
             <TablerIconButton
+                v-if='markers.available.value || markers.shown.value'
+                :title='markers.shown.value ? "Hide markers" : "Show markers"'
+                :class='{ "video-markers-on": markers.shown.value }'
+                @click='markers.setShown(!markers.shown.value)'
+            >
+                <IconMapPins
+                    :size='24'
+                    stroke='1'
+                />
+            </TablerIconButton>
+            <TablerIconButton
                 v-if='canShowOnMap'
                 title='Show on map'
                 @click='floatStore.videoOnMap = uid'
@@ -148,7 +159,15 @@
                 @metadata='metadata = $event'
                 @telemetry='onTelemetry'
                 @protocol='onProtocol'
-            />
+            >
+                <template #overlay>
+                    <VideoMarkers
+                        v-if='markers.shown.value && !onMap'
+                        :video='player?.videoElement()'
+                        :points='markers.points.value'
+                    />
+                </template>
+            </VideoPlayer>
         </div>
     </FloatingPane>
 </template>
@@ -166,6 +185,8 @@ import StatusDot from './../../util/StatusDot.vue';
 import VideoLeaseSourceType from './VideoLeaseSourceType.vue';
 import FloatingPane from './FloatingPane.vue';
 import VideoPlayer from '../../util/VideoPlayer.vue';
+import VideoMarkers from '../../util/video/VideoMarkers.vue';
+import { useVideoMarkers } from '../../util/video/use-video-markers.ts';
 import { footprint, type Telemetry, type Footprint } from '../../util/video/klv.ts';
 import type { PlaybackProtocol } from '../../util/video/protocol.ts';
 import VideoMapOverlay from '../../../lib/video-map.ts';
@@ -178,6 +199,7 @@ import { useFloatStore } from '../../../stores/float.ts';
 import type { Pane, PaneVideoConfig } from '../../../stores/float.ts';
 import {
     IconCast,
+    IconMapPins,
     IconMapShare,
     IconPictureInPicture,
     IconUsersGroup,
@@ -230,6 +252,8 @@ const canShowOnMap = ref(false);
 const opacity = ref(85);
 const follow = ref(true);
 const onMap = computed(() => floatStore.videoOnMap === props.uid);
+const markers = useVideoMarkers(() => player.value?.videoElement());
+
 let overlay: VideoMapOverlay | undefined;
 /** The map `overlay` is drawn on, CloudTAK can rebuild it while the pane stays open */
 let map: MapLibreMap | undefined;
@@ -245,6 +269,8 @@ function liveMap(): MapLibreMap | undefined {
 }
 
 function onTelemetry(telemetry: Telemetry): void {
+    markers.onTelemetry(telemetry);
+
     const current = liveMap();
     if (!current) return;
     if (overlay && map !== current) dropOverlay();
@@ -273,7 +299,9 @@ function onTelemetry(telemetry: Telemetry): void {
 
 function onProtocol(protocol: PlaybackProtocol): void {
     // HLS carries no KLV
-    if (protocol !== 'webrtc') dropOverlay();
+    if (protocol === 'webrtc') return;
+    dropOverlay();
+    markers.clear();
 }
 
 function dropOverlay(): void {
@@ -357,6 +385,11 @@ async function pushToWall(): Promise<void> {
 <style>
 .video-container {
     container-type: inline-size;
+}
+
+.video-markers-on {
+    background: rgba(28, 126, 214, 0.45) !important;
+    border-radius: 6px;
 }
 
 .video-map-bar {

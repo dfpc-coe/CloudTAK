@@ -20,6 +20,8 @@ export type Telemetry = {
     hfov?: number;
     vfov?: number;
     relativeAzimuth?: number;
+    /** Metres from the camera to `centre` */
+    slantRange?: number;
     corners?: Quad;
 };
 
@@ -35,7 +37,7 @@ const KEY = [0x06, 0x0e, 0x2b, 0x34, 0x02, 0x0b, 0x01, 0x01, 0x0e, 0x01, 0x03, 0
  * TAK ICU sends four corners, but they are a fixed rectangle 100 to 200 m ahead
  * of the phone which does not follow the camera's tilt
  */
-const PLACEHOLDER_PLATFORMS = new Set(['ANDROID-TAK-ICU']);
+export const PLACEHOLDER_PLATFORMS = new Set(['ANDROID-TAK-ICU']);
 
 const METRES_PER_DEGREE_LAT = 110950;
 /** At the equator */
@@ -144,6 +146,7 @@ export function parseTelemetry(data: Uint8Array): Telemetry | undefined {
         hfov: scaled(items.get(16), 0, 180),
         vfov: scaled(items.get(17), 0, 180),
         relativeAzimuth: scaled(items.get(18), 0, 360),
+        slantRange: scaled(items.get(21), 0, 5000000),
         centre,
         centreElevation: scaled(items.get(25), -900, 19000),
         corners

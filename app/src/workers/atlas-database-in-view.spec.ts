@@ -1,0 +1,58 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../std.ts', () => ({ server: { GET: vi.fn() }, bearer: () => undefined, stdurl: (url: string) => url }));
+const subscription = vi.hoisted(() => vi.fn());
+vi.mock('../base/subscription.ts', () => ({ default: { from: subscription } }));
+
+import AtlasDatabase from './atlas-database.ts';
+import type { Telemetry } from '../components/util/video/klv.ts';
+
+/** Looking north and down at 41 S 174 E */
+const TELEMETRY: Telemetry = {
+    sensor: [174, -41.01],
+    centre: [174, -41],
+    altitude: 500,
+    centreElevation: 0,
+    hfov: 30,
+    vfov: 17,
+};
+
+function feature(id: string, coordinates: number[], properties: Record<string, unknown> = {}) {
+    return { id, path: '/', geometry: { type: 'Point', coordinates }, properties: { callsign: id, ...properties } };
+}
+
+function setup(...features: Array<ReturnType<typeof feature> & { is_self?: boolean }>) {
+    const atlas = { postMessage: vi.fn(), profile: {} };
+    const database = new AtlasDatabase(atlas as never);
+    for (const feat of features) database.cots.set(feat.id, feat as never);
+    return database;
+}
+
+describe('AtlasDatabase: points a video sees', () => {
+    it('returns the points in or near the picture, and no others', async () => {
+        const database = setup(
+            feature('centre', [174, -41]),
+            feature('behind', [174, -41.02]),
+            feature('away', [174.1, -41]),
+            { ...feature('me', [174, -41]), is_self: true },
+            feature('aircraft', [174, -41, 300], { type: 'a-f-A-M-F' }),
+            { ...feature('line', [174, -41]), geometry: { type: 'LineString', coordinates: [[174, -41]] as never } },
+        );
+
+        const seen = await database.inView(TELEMETRY, 16 / 9, []);
+
+        expect(seen.map((p) => p.id)).toEqual(['centre']);
+        expect(seen[0]).toMatchObject({ callsign: 'centre', path: '/', mission: undefined });
+        expect(seen[0].x).toBeCloseTo(0, 6);
+    });
+
+    it('includes the markers of the Data Syncs asked for', async () => {
+        subscription.mockResolvedValue({ feature: { list: async () => [feature('shared', [174, -41])] } });
+
+        const seen = await setup().inView(TELEMETRY, 16 / 9, ['guid-1']);
+
+        expect(seen).toMatchObject([{ id: 'shared', mission: 'guid-1' }]);
+        expect(subscription).toHaveBeenCalledWith('guid-1', { subscribed: true });
+    });
+});

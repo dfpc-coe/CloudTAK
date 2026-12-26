@@ -36,7 +36,7 @@
             />
         </template>
         <template v-else>
-            <div class='position-relative w-100 h-100'>
+            <div class='video-player__stage position-relative w-100 h-100'>
                 <live-video-player
                     :ref='bindPlayer'
                     class='live-video'
@@ -49,6 +49,8 @@
                         />
                     </live-video-skin>
                 </live-video-player>
+
+                <slot name='overlay' />
 
                 <TablerBadge
                     v-if='protocolLabel'
