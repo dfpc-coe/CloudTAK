@@ -47,6 +47,37 @@ describe('layoutMarkers', () => {
         expect(markers[0].id).toBe('P0');
     });
 
+    it('keeps a callsign clear of its icon', () => {
+        const image = { href: 'data:,', width: 32, height: 32 };
+        const [marker] = layoutMarkers([{ ...point('Shed', 0, 0), image }], 800, 450);
+
+        expect(marker).toMatchObject({ at: { x: 400, y: 225 }, label: { x: 419, anchor: 'start' } });
+    });
+
+    it('draws the icon of a point off the picture just inside its arrow', () => {
+        const image = { href: 'data:,', width: 32, height: 32 };
+        const [marker] = layoutMarkers([{ ...point('Left', -1.2, 0), image }], 800, 450);
+
+        expect(marker).toMatchObject({ x: 10, y: 225, at: { x: 36, y: 225 }, label: { x: 55, anchor: 'start' } });
+    });
+
+    it('keeps an icon whole in a corner of the picture', () => {
+        const image = { href: 'data:,', width: 32, height: 32 };
+        const [marker] = layoutMarkers([{ ...point('Corner', 1.4, 1.4), image }], 800, 450);
+
+        expect(marker.at.x).toBeLessThanOrEqual(800 - 16);
+        expect(marker.at.y).toBeLessThanOrEqual(450 - 16);
+    });
+
+    it('shrinks icons on a small picture, as on a phone, but not below a readable size', () => {
+        const image = { href: 'data:,', width: 30, height: 20 };
+        const at = (width: number) => layoutMarkers([{ ...point('Shed', 0, 0), image }], width, width * 9 / 16)[0].image;
+
+        expect(at(1000)).toEqual({ href: 'data:,', width: 30, height: 20 });
+        expect(at(576)).toEqual({ href: 'data:,', width: 24, height: 16 });
+        expect(at(300)).toEqual({ href: 'data:,', width: 18, height: 12 });
+    });
+
     it('draws nothing before the picture has a size', () => {
         expect(layoutMarkers([point('Shed', 0, 0)], 0, 0)).toEqual([]);
     });

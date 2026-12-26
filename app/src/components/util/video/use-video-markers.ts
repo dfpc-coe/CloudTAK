@@ -68,9 +68,9 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         const telemetry = held.value ?? live.value;
         const project = telemetry && camera(telemetry, aspectRatio.value, by);
         if (!project) return [];
-        return sighted.value.flatMap(({ id, callsign, point }) => {
+        return sighted.value.flatMap(({ id, callsign, icon, color, point }) => {
             const at = project(point);
-            return at ? [{ id, callsign, ...at }] : [];
+            return at ? [{ id, callsign, icon, color, ...at }] : [];
         });
     }
 

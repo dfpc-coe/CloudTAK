@@ -49,7 +49,7 @@
                     class='video-markers__grabbed'
                     :cx='grabbed.marker.x'
                     :cy='grabbed.marker.y'
-                    r='17'
+                    :r='Math.max(17, Math.max(...halfSize(grabbed.marker.image)) + 5)'
                 />
             </g>
             <g
@@ -62,12 +62,22 @@
                     d='M 8 0 L -6 -8 L -6 8 Z'
                     :transform='`translate(${marker.x} ${marker.y}) rotate(${marker.pointing})`'
                 />
+                <image
+                    v-if='marker.image'
+                    class='video-markers__icon'
+                    :href='marker.image.href'
+                    :x='marker.at.x - marker.image.width / 2'
+                    :y='marker.at.y - marker.image.height / 2'
+                    :width='marker.image.width'
+                    :height='marker.image.height'
+                />
                 <circle
                     v-else
                     class='video-markers__dot'
-                    :cx='marker.x'
-                    :cy='marker.y'
+                    :cx='marker.at.x'
+                    :cy='marker.at.y'
                     r='6'
+                    :style='{ fill: marker.color }'
                 />
                 <text
                     v-if='marker.label'
@@ -83,11 +93,13 @@
 
 <script setup lang='ts'>
 /**
- * Callsigns of the map's markers drawn over the picture of a video. While aligning
- * the picture is held still and dragging on it moves all the markers together
+ * The map's markers drawn over the picture of a video, with their icons and
+ * callsigns. While aligning the picture is held still and dragging on it moves
+ * all the markers together
  */
 import { ref, computed, watch, onUnmounted, useTemplateRef } from 'vue';
-import { layoutMarkers, type ViewedPoint, type PlacedMarker } from './marker-layout.ts';
+import { layoutMarkers, halfSize, type ViewedPoint, type PlacedMarker } from './marker-layout.ts';
+import { useMarkerImages } from './marker-images.ts';
 import type { PicturePoint } from './camera.ts';
 
 /** How near a marker a drag has to start for that marker to be the one followed */
@@ -115,8 +127,19 @@ const still = useTemplateRef<HTMLCanvasElement>('still');
 const grabbedId = ref<string | undefined>();
 let last: PicturePoint | undefined;
 
-// The markers are out of the way while a spot is being matched
-const markers = computed(() => layoutMarkers(props.picking ? [] : props.points, area.value.width, area.value.height));
+const markerImage = useMarkerImages();
+
+function layout(points: ViewedPoint[]): PlacedMarker[] {
+    // The markers are out of the way while a spot is being matched
+    const shown = props.picking ? [] : points;
+    return layoutMarkers(
+        shown.map((point) => ({ ...point, image: point.icon ? markerImage(point.icon) : undefined })),
+        area.value.width,
+        area.value.height
+    );
+}
+
+const markers = computed(() => layout(props.points));
 
 const crosshair = computed(() => {
     if (!props.picked) return;
@@ -127,7 +150,7 @@ const crosshair = computed(() => {
 });
 
 const ghostMarkers = computed(() => {
-    return layoutMarkers(props.picking ? [] : props.ghosts, area.value.width, area.value.height)
+    return layout(props.ghosts)
         .filter((ghost) => ghost.pointing === undefined);
 });
 
@@ -266,6 +289,11 @@ onUnmounted(unwatch);
     fill: #1c7ed6;
     stroke: #fff;
     stroke-width: 2;
+}
+
+/* An icon covers the object it marks, which has to be seen to line the two up */
+.video-markers--aligning .video-markers__icon {
+    opacity: 0.6;
 }
 
 .video-markers__arrow {

@@ -25,6 +25,7 @@ t CHANGELOG
 ### Pending Release
 
 - :tada: A video with MISB 0601 (KLV) metadata now shows the camera's ground footprint on the map while its window is open, and a new `Show on map` button draws the live picture inside it (WebRTC playback only) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2220
+- :tada: A new `Show markers` button in the video window draws the map's points over a video with MISB 0601 (KLV) metadata, with their icons and callsigns (WebRTC playback only). `Align markers` corrects telemetry errors by dragging a marker onto its object, or by tapping the same spot in the video and on the map - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2228
 
 ### v14.22.0 - 2026-12-26
 
