@@ -429,7 +429,7 @@ test('POST: api/core/device - 400 for channels the user is not a member of', asy
         }, false);
 
         assert.equal(res.status, 400);
-        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not a member of: 99');
+        assert.equal(res.body.message, 'channels contains Channels that do not exist or that you are not able to send to: 99');
     } catch (err) {
         assert.ifError(err);
     }
@@ -742,7 +742,7 @@ const channelSeven = async (request: IncomingMessage, response: ServerResponse):
     response.write(JSON.stringify({
         version: '3',
         type: 'com.bbn.marti.remote.groups.Group',
-        data: [{ name: 'SAR', direction: 'IN', created: '2026-01-01', type: 'SYSTEM', bitpos: 7, active: true, description: '' }],
+        data: ['IN', 'OUT'].map(direction => ({ name: 'SAR', direction, created: '2026-01-01', type: 'SYSTEM', bitpos: 7, active: true, description: '' })),
     }));
     response.end();
     return true;

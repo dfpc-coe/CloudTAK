@@ -21,7 +21,7 @@ WORKDIR $APP_ROOT/tasks/events
 COPY --from=build /usr/local/bin/tippecanoe* /usr/local/bin/
 COPY --from=build /usr/local/bin/tile-join /usr/local/bin/
 
-RUN apk add --no-cache curl libstdc++ sqlite-libs zlib \
+RUN apk add --no-cache curl gcompat libstdc++ sqlite-libs zlib \
     gdal-tools gdal-driver-all
 
 # PMTiles: https://github.com/protomaps/go-pmtiles/releases

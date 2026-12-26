@@ -900,7 +900,7 @@ test('POST: api/connection/1/submit - 400 for mapped channels the Connection is 
         assert.equal(res.status, 400);
         assert.equal(res.body.events, 0);
         assert.equal(res.body.errors.length, 1);
-        assert.equal(res.body.errors[0].error, 'channels contains Channels that do not exist or that the Connection is not a member of: 99');
+        assert.equal(res.body.errors[0].error, 'channels contains Channels that do not exist or that the Connection is not able to send to: 99');
     } catch (err) {
         assert.ifError(err);
     }

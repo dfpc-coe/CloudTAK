@@ -405,6 +405,40 @@ test('KML Transform — NetworkLink', async (t) => {
         assert.ok(await fs.stat(result.children![0].path).then(() => true).catch(() => false), 'PMTiles output should exist on disk');
     });
 
+    await t.test('GroundOverlay image outside the upload directory is ignored', async (st) => {
+        const outside = await fs.mkdtemp('/tmp/kml-outside-');
+        st.after(() => fs.rm(outside, { recursive: true, force: true }));
+        await fs.writeFile(path.join(outside, 'tile.png'), ONE_PIXEL_PNG);
+
+        const overlay = (href: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><GroundOverlay>
+  <Icon><href>${href}</href></Icon>
+  <LatLonBox><north>51.0</north><south>50.0</south><east>12.0</east><west>11.0</west></LatLonBox>
+</GroundOverlay></Document></kml>`;
+
+        const absolute = await makeTransform(st, overlay(path.join(outside, 'tile.png')));
+        assert.ok(!(await absolute.transform.convert()).children?.length, 'absolute path outside the upload must be skipped');
+
+        const linked = await makeTransform(st, overlay('link.png'));
+        await fs.symlink(path.join(outside, 'tile.png'), path.join(linked.tmpdir, 'link.png'));
+        assert.ok(!(await linked.transform.convert()).children?.length, 'symlink leaving the upload must be skipped');
+    });
+
+    await t.test('GroundOverlay VRT image is not followed', async (st) => {
+        const outside = await fs.mkdtemp('/tmp/kml-outside-');
+        st.after(() => fs.rm(outside, { recursive: true, force: true }));
+        await fs.writeFile(path.join(outside, 'tile.png'), ONE_PIXEL_PNG);
+
+        const { transform, tmpdir } = await makeTransform(st, `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><GroundOverlay>
+  <Icon><href>tile.png</href></Icon>
+  <LatLonBox><north>51.0</north><south>50.0</south><east>12.0</east><west>11.0</west></LatLonBox>
+</GroundOverlay></Document></kml>`);
+        await fs.writeFile(path.join(tmpdir, 'tile.png'), `<VRTDataset rasterXSize="1" rasterYSize="1"><VRTRasterBand dataType="Byte" band="1"><SimpleSource><SourceFilename>${path.join(outside, 'tile.png')}</SourceFilename><SourceBand>1</SourceBand></SimpleSource></VRTRasterBand></VRTDataset>`);
+
+        await assert.rejects(() => transform.convert());
+    });
+
     await t.test('KMZ JPEG GroundOverlay is converted to a child raster asset', async (st) => {
         const tmpdir = await fs.mkdtemp('/tmp/kml-test-');
         st.after(() => fs.rm(tmpdir, { recursive: true, force: true }));

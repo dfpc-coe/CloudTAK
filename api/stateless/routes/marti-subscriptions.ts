@@ -19,10 +19,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Helper API to list subscriptions that the client can see',
         query: ListSubscriptionInput,
         res: TAKList(Subscription),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const user = await Auth.as_user(config, req);
             const profile = await authenticatedProfile(config, user.email);
             const api = await takserver.withAuth(profile.auth);
@@ -50,10 +49,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             clientuid: Type.String(),
         }),
         res: Subscription,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_auth(config, req);
-
             const user = await Auth.as_user(config, req);
             const profile = await authenticatedProfile(config, user.email);
             const api = await takserver.withAuth(profile.auth);

@@ -10,12 +10,15 @@ import Auth from '../../common/auth.js';
 import { ProfileFeature } from '../../common/schema.js';
 import { StandardResponse, FeatureResponse, GeoJSONFeatureCollection, GeoJSONFeature } from '../../common/types.js';
 import { ExportFeatureFormat } from '../../common/enums.js';
-import { enabledGeofence, isUserPuck } from '../lib/control/feature.js';
+import { enabledGeofence, isUserPuck, isDegenerateGeometry } from '../lib/control/feature.js';
 import ConnectionEvents, { ConnectionEventDataType, ConnectionEventAction } from '../lib/connection-events.js';
 import { sql } from 'drizzle-orm';
 import * as Default from '../lib/constants.js';
+import { ProfileFeatureControl } from '../../common/control/personal.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const featureControl = new ProfileFeatureControl(config);
+
     await schema.get('/profile/feature', {
         name: 'Get Features',
         group: 'ProfileFeature',
@@ -142,6 +145,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -228,6 +232,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         }),
         body: FeatureResponse,
         res: FeatureResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -261,6 +266,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             if (isUserPuck(req.body.id, req.body.properties)) {
                 throw new Err(400, null, 'User markers cannot be saved as features');
+            }
+
+            if (isDegenerateGeometry(req.body.geometry)) {
+                throw new Err(400, null, 'Geometry does not have enough positions');
             }
 
             // Saving to database implies archived
@@ -313,6 +322,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.String(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -351,13 +361,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.String(),
         }),
         res: FeatureResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const feat = await config.models.ProfileFeature.from(sql`
-                id = ${req.params.id} AND username = ${user.email}
-            `);
+            const feat = await featureControl.from(user, req.params.id);
 
             feat.properties.archived = true;
 

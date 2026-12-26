@@ -64,6 +64,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ChatroomResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -86,6 +87,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             members: Type.Optional(Type.Array(ChatMember, { description: 'Other Members of a Group' })),
         }),
         res: ChatroomResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -111,6 +113,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Get a Chatroom the user is a Member of',
         params: ChatroomParams,
         res: ChatroomResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -131,6 +134,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             last_read: Type.Optional(Type.String({ format: 'uuid', description: 'ID of the newest Message the user has seen' })),
         }),
         res: ChatroomResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -146,6 +150,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Leave a Chatroom - the owner of a Group deletes it for every Member, a Direct Chatroom is cleared for the user only',
         params: ChatroomParams,
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -166,6 +171,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             members: Type.Array(ChatMember),
         }),
         res: ChatroomResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -190,6 +196,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ChatMessageResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -211,6 +218,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             metadata: Type.Optional(ChatMessageMetadata),
         }),
         res: ChatMessageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -229,6 +237,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             body: Type.String({ minLength: 1, maxLength: 8192 }),
         }),
         res: ChatMessageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -244,6 +253,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Delete a Message the user sent for every Member - TAK clients keep their copy',
         params: ChatMessageParams,
         res: ChatMessageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -263,6 +273,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             active: Type.Boolean({ default: true }),
         }),
         res: ChatMessageResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);

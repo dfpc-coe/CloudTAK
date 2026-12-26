@@ -20,7 +20,7 @@ export default class FeatureServerBasemap extends BasemapProtocol {
     isValidURL(str: string): void {
         super.isValidURL(str);
 
-        if (!str.match(/\/FeatureServer\/\d+$/)) {
+        if (/[?#]/.test(str) || !str.match(/\/FeatureServer\/\d+$/)) {
             throw new Err(400, null, 'FeatureServer protocol requires a URL ending with /FeatureServer/{id}');
         }
     }
@@ -49,19 +49,19 @@ export default class FeatureServerBasemap extends BasemapProtocol {
             spatialReference: { wkid: 4326, latestWkid: 4326 },
         };
 
-        const urlBuilder = new URL(url + '/query');
-        const formData = new FormData();
-        formData.append('where', '1=1');
-        formData.append('outFields', '*');
-        formData.append('f', 'json');
-        formData.append('outSR', '4326');
-        formData.append('geometryType', 'esriGeometryPolygon');
-        formData.append('spatialRel', 'esriSpatialRelIntersects');
-        formData.append('geometry', JSON.stringify(esriPolygon));
-
-        const res = await fetch(urlBuilder, {
+        const res = await typedFetch(new URL(url + '/query'), {
+            maxBytes: Default.ExternalFeatureBytes,
             method: 'POST',
-            body: formData,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+                where: '1=1',
+                outFields: '*',
+                f: 'json',
+                outSR: '4326',
+                geometryType: 'esriGeometryPolygon',
+                spatialRel: 'esriSpatialRelIntersects',
+                geometry: JSON.stringify(esriPolygon),
+            }),
         });
 
         if (!res.ok) throw new Err(400, null, `Upstream Error: ${await res.text()}`);

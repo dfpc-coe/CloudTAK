@@ -101,10 +101,7 @@ export class GeolocateControl implements IControl {
 
         this.setupMarkers();
 
-        map.on('zoom', this.onMapUpdate);
         map.on('move', this.onMapUpdate);
-        map.on('rotate', this.onMapUpdate);
-        map.on('pitch', this.onMapUpdate);
 
         // Render immediately if a location was supplied before the control was
         // added to the map.
@@ -115,10 +112,7 @@ export class GeolocateControl implements IControl {
 
     onRemove(): void {
         if (this.map) {
-            this.map.off('zoom', this.onMapUpdate);
             this.map.off('move', this.onMapUpdate);
-            this.map.off('rotate', this.onMapUpdate);
-            this.map.off('pitch', this.onMapUpdate);
         }
 
         this.dotMarker?.remove();

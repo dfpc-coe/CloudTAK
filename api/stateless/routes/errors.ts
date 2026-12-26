@@ -8,8 +8,11 @@ import * as Default from '../lib/constants.js';
 import { ErrorResponse, StandardResponse } from '../../common/types.js';
 import type ConfigStateless from '../config.js';
 import { Errors } from '../../common/schema.js';
+import { ErrorsControl } from '../../common/control/admin.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const errorsControl = new ErrorsControl(config);
+
     await schema.get('/error', {
         name: 'List Errors',
         group: 'Errors',
@@ -37,8 +40,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.Errors.list({
                 limit: req.query.limit,
                 page: req.query.page,
@@ -68,9 +69,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
-            const error = await config.models.Errors.from(req.params.errorid);
+            const error = await errorsControl.from(await Auth.as_user(config, req), req.params.errorid);
 
             res.json(error);
         } catch (err) {
@@ -87,6 +86,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             trace: Type.Optional(Type.String()),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -117,8 +117,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await config.models.Errors.delete(req.params.errorid);
 
             res.json({
@@ -146,8 +144,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             await config.models.Errors.delete(sql`
                 (${Param(req.query.username)}::TEXT IS NULL OR lower(${Param(req.query.username)}::TEXT) = username)
                 AND (${Param(req.query.session_id)}::UUID IS NULL OR ${Param(req.query.session_id)}::UUID = session_id)

@@ -4,14 +4,19 @@ import { Param } from '@openaddresses/batch-generic';
 import Alarm from '../lib/aws/alarm.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth, { AuthResourceAccess, AuthUser, AuthUserAccess } from '../../common/auth.js';
+import Auth, { AuthResourceAccess, AuthUser } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import DataMission from '../lib/data-mission.js';
 import { DataResponse, LayerResponse } from '../../common/types.js';
 import { Layer } from '../../common/schema.js';
 import * as Default from '../lib/constants.js';
+import LayerControl from '../lib/control/layer.js';
+import { DataControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
+    const layerControl = new LayerControl(config);
+
     const alarm = new Alarm(config.StackName);
 
     await schema.get('/layer', {
@@ -48,8 +53,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             const list = await config.models.Layer.augmented_list({
                 limit: req.query.limit,
                 page: req.query.page,
@@ -110,20 +113,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ user: false, resources: [AuthResourceAccess.DATA] }),
     }, async (req, res) => {
         try {
-            const auth = await Auth.as_resource(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                ],
-            });
+            const auth = await Auth.as_resource(config, req, { data: req.params.dataid });
 
             if (auth instanceof AuthUser) {
                 const a = auth as AuthUser;
-                if (a.access !== AuthUserAccess.ADMIN) {
+                if (!a.is_admin()) {
                     throw new Err(401, null, 'User must be a System Administrator to access this resource');
                 }
             }
 
-            const data = await config.models.Data.from(req.params.dataid);
+            const data = await dataControl.fromUnchecked(req.params.dataid);
 
             try {
                 await DataMission.sync(config, data);
@@ -165,22 +164,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            const auth = await Auth.is_auth(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.LAYER, id: req.params.layerid },
-                ],
-            });
+            const auth = await Auth.is_auth(config, req, { layer: req.params.layerid });
 
-            const layer = await config.models.Layer.augmented_from(req.params.layerid);
-
-            // is_auth scopes Layer tokens to this Layer but leaves User tokens unbounded
-            if (auth instanceof AuthUser) {
-                if (layer.connection === null) {
-                    await Auth.as_user(config, req, { admin: true });
-                } else {
-                    await Auth.is_connection_auth(config, auth, layer.connection);
-                }
-            }
+            const layer = await layerControl.fromAuth(auth, req.params.layerid);
 
             let status = 'unknown';
             if (config.StackName !== 'test' && req.query.alarms) {

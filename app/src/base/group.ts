@@ -1,16 +1,16 @@
-import { db, liveQuery } from '../database.ts';
-import type { Observable } from 'dexie';
+import { db } from '../database.ts';
 import { server } from '../std.ts';
-import type { Group, GroupChannel } from '../types.ts';
-import BaseInterface from './interface.ts';
+import type { Group, GroupChannel, ChannelDirection } from '../types.ts';
+import BaseInterface, { coalesce } from './interface.ts';
 import type {
     BaseInterface_ListOptions,
-    BaseInterface_FromOptions
+    BaseInterface_FromOptions,
+    BaseInterface_SyncOptions
 } from './interface.ts';
 
 export type Group_ListOptions = BaseInterface_ListOptions & {
     active?: boolean;
-    direction?: string;
+    direction?: ChannelDirection;
 };
 
 export default class GroupManager extends BaseInterface {
@@ -24,14 +24,16 @@ export default class GroupManager extends BaseInterface {
         const map: Record<string, GroupChannel> = {};
 
         for (const group of groups) {
+            const direction = group.direction as ChannelDirection;
+
             if (map[group.name]) {
-                if (!map[group.name].direction.includes(group.direction)) {
-                    map[group.name].direction.push(group.direction);
+                if (!map[group.name].direction.includes(direction)) {
+                    map[group.name].direction.push(direction);
                 }
             } else {
                 map[group.name] = {
                     ...group,
-                    direction: [group.direction]
+                    direction: [direction]
                 };
             }
         }
@@ -62,24 +64,8 @@ export default class GroupManager extends BaseInterface {
         return (await this.query(opts)).length;
     }
 
-    static liveCount(opts: Omit<Group_ListOptions, 'sync'> = {}): Observable<number> {
-        return liveQuery(async () => {
-            return await this.count(opts);
-        });
-    }
-
-    static liveList(opts: Group_ListOptions = {}): Observable<GroupChannel[]> {
-        return liveQuery(async () => {
-            return await this.list(opts);
-        });
-    }
-
     static async list(opts: Group_ListOptions = {}): Promise<GroupChannel[]> {
-        const cache = await this.hydrated();
-
-        if (!cache || opts.sync) {
-            await this.sync();
-        }
+        await this.hydrate(opts);
 
         return await this.query(opts);
     }
@@ -98,12 +84,6 @@ export default class GroupManager extends BaseInterface {
         return await db.group.get(name);
     }
 
-    static liveFrom(name: string): Observable<GroupChannel | undefined> {
-        return liveQuery(async () => {
-            return await db.group.get(name);
-        });
-    }
-
     /**
      * Put one or more GroupChannels into the database.
      */
@@ -112,14 +92,16 @@ export default class GroupManager extends BaseInterface {
         await db.group.bulkPut(channels);
     }
 
-    static async sync(): Promise<void> {
-        const { data, error } = await server.GET('/api/marti/group', {
-            params: { query: { useCache: true } }
+    static async sync(opts: BaseInterface_SyncOptions = {}): Promise<void> {
+        await coalesce(this.listCacheKey, opts, async () => {
+            const { data, error } = await server.GET('/api/marti/group', {
+                params: { query: { useCache: true } }
+            });
+
+            if (error || !data) throw new Error('Failed to sync groups');
+
+            await this.cache(GroupManager.merge(data.data as Group[]));
         });
-
-        if (error || !data) throw new Error('Failed to sync groups');
-
-        await this.cache(GroupManager.merge(data.data as Group[]));
     }
 
     /**
@@ -160,7 +142,7 @@ export default class GroupManager extends BaseInterface {
         }
 
         if (opts.direction !== undefined) {
-            collection = collection.filter((g) => g.direction.includes(opts.direction as string));
+            collection = collection.filter((g) => g.direction.includes(opts.direction as ChannelDirection));
         }
 
         return await collection.toArray();

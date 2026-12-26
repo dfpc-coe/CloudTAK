@@ -94,7 +94,12 @@ test('Hub RPC: connectionChannels round trip', async () => {
     const admin = await hub.connectionChannels(0);
     if (admin !== null) {
         assert.ok(Array.isArray(admin));
-        assert.ok(admin.every(bitpos => Number.isInteger(bitpos)));
+        for (const channel of admin) {
+            assert.ok(Number.isInteger(channel.bitpos));
+            assert.equal(typeof channel.name, 'string');
+            assert.equal(typeof channel.active, 'boolean');
+            assert.ok(['IN', 'OUT', 'BOTH'].includes(channel.direction));
+        }
     }
 });
 

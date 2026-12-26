@@ -30,8 +30,6 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ admin: true }),
     }, async (req, res) => {
         try {
-            await Auth.as_user(config, req);
-
             res.json(await retention.run({
                 name: req.body.action,
             }));

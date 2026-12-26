@@ -10,8 +10,12 @@ import Schema from '@openaddresses/batch-schema';
 import { StandardResponse, CreateConnectionTokenResponse, ConnectionTokenResponse } from '../../common/types.js';
 import * as Default from '../lib/constants.js';
 import LayerControl from '../../common/control/layer.js';
+import { ConnectionTokenControl } from '../../common/control/nested.js';
+import { revokeTokens } from '../lib/user/session.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const tokenControl = new ConnectionTokenControl(config);
+
     await schema.get('/connection/:connectionid/token', {
         name: 'List Tokens',
         group: 'ConnectionToken',
@@ -33,9 +37,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ConnectionTokenResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
@@ -70,9 +75,10 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: CreateConnectionTokenResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { auth, connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { auth, connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
@@ -107,16 +113,16 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             })),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
             LayerControl.validatePermissions(req.body.permissions);
 
-            const token = await config.models.ConnectionToken.from(sql`id = ${req.params.id}::INT`);
-            if (token.connection !== req.params.connectionid) throw new Err(400, null, `Token does not belong to Connection ${req.params.connectionid}`);
+            const token = await tokenControl.from(req.params.connectionid, sql`id = ${req.params.id}::INT`);
 
             await config.models.ConnectionToken.commit(sql`id = ${token.id}::INT`, {
                 updated: sql`Now()`,
@@ -138,16 +144,18 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.Integer({ minimum: 1 }),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {}, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
-            const token = await config.models.ConnectionToken.from(sql`id = ${req.params.id}::INT`);
-            if (token.connection !== req.params.connectionid) throw new Err(400, null, `Token does not belong to Connection ${req.params.connectionid}`);
+            const token = await tokenControl.from(req.params.connectionid, sql`id = ${req.params.id}::INT`);
 
             await config.models.ConnectionToken.delete(sql`id = ${token.id}::INT`);
+
+            await revokeTokens(config, [token.token]);
 
             res.json({ status: 200, message: 'Connection Token Deleted' });
         } catch (err) {

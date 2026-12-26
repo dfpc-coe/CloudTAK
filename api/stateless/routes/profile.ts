@@ -18,10 +18,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         group: 'Profile',
         description: 'Get User\'s Profile',
         res: ProfileResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const profile = await profileControl.from(user.email);
+            const profile = await profileControl.augmented_from(user, user.email);
 
             res.json(profile);
         } catch (err) {
@@ -35,6 +36,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         description: 'Update User\'s Profile',
         body: ProfilePatchBody,
         res: ProfileResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -51,7 +53,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 updated: sql`Now()`,
             });
 
-            const profile = await profileControl.from(user.email);
+            const profile = await profileControl.augmented_from(user, user.email);
 
             res.json(profile);
         } catch (err) {

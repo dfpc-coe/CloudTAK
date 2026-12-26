@@ -10,6 +10,7 @@ import type { CertificateValidation, CertificateProbe } from '@tak-ps/node-tak/l
 import UserControl from './control/user.js';
 import { canonicalUsername } from '../../common/models/Profile.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import ProfileControl from '../../common/control/profile.js';
 
 /**
  * Certificates expiring within this window are treated as requiring renewal
@@ -75,16 +76,25 @@ export default class AuthProvider {
         }
     }
 
-    async login(username: string, password: string): Promise<string> {
+    /**
+     * Check a password with the TAK Server - nothing is created or changed
+     */
+    async authenticate(username: string, password: string): Promise<{ api: TAKAPI; username: string }> {
         const auth = new APIAuthPassword(username, password);
         const api = await TAKAPI.init(new URL(this.config.server.webtak), auth);
 
-        const contents = api.OAuth.parse(auth.jwt);
-        const canonical = canonicalUsername(contents.sub);
+        return {
+            api,
+            username: canonicalUsername(api.OAuth.parse(auth.jwt).sub),
+        };
+    }
+
+    async login(username: string, password: string): Promise<string> {
+        const { api, username: canonical } = await this.authenticate(username, password);
 
         let profile;
         try {
-            profile = await this.config.models.Profile.from(canonical);
+            profile = await new ProfileControl(this.config).fromUnchecked(canonical);
         } catch (err) {
             if (err instanceof Error && err.message.includes('Item Not Found')) {
                 profile = await this.userControl.generate({

@@ -1,12 +1,12 @@
-import type { Observable } from 'dexie';
-import { db, type DBIconset, liveQuery } from '../database.ts';
+import { db, type DBIconset } from '../database.ts';
 import type { paths } from '@cloudtak/api-types';
 import type { Iconset, IconsetList } from '../types.ts';
 import { downloadUrl, server } from '../std.ts';
-import BaseInterface from './interface.ts';
+import BaseInterface, { coalesce } from './interface.ts';
 import type {
     BaseInterface_ListOptions,
-    BaseInterface_FromOptions
+    BaseInterface_FromOptions,
+    BaseInterface_SyncOptions
 } from './interface.ts';
 
 export type Iconset_DeleteOptions = {
@@ -26,11 +26,7 @@ export default class IconsetManager extends BaseInterface {
      * Return all locally cached iconsets ordered by name.
      */
     static async list(opts: Iconset_ListOptions = {}): Promise<DBIconset[]> {
-        const cache = await this.hydrated();
-
-        if (!cache || opts.sync) {
-            await this.sync();
-        }
+        await this.hydrate(opts);
 
         let collection = db.iconset.orderBy('name');
         const filter = opts.filter?.trim().toLowerCase();
@@ -52,12 +48,6 @@ export default class IconsetManager extends BaseInterface {
         return await collection.toArray();
     }
 
-    static liveList(opts: Iconset_ListOptions = {}): Observable<DBIconset[]> {
-        return liveQuery(async () => {
-            return await this.list(opts);
-        });
-    }
-
     static async from(
         uid: string,
         opts?: BaseInterface_FromOptions
@@ -67,12 +57,6 @@ export default class IconsetManager extends BaseInterface {
         }
 
         return await db.iconset.get(uid);
-    }
-
-    static liveFrom(uid: string): Observable<DBIconset | undefined> {
-        return liveQuery(async () => {
-            return await db.iconset.get(uid);
-        });
     }
 
     /** Write a server row, keeping the icon sync marker set by base/icon.ts */
@@ -152,35 +136,37 @@ export default class IconsetManager extends BaseInterface {
         });
     }
 
-    static async sync(): Promise<void> {
-        const res = await server.GET('/api/iconset', {
-            params: {
-                query: {
-                    limit: 0,
-                    page: 0,
-                    order: 'asc',
-                    sort: 'name',
-                    filter: ''
+    static async sync(opts: BaseInterface_SyncOptions = {}): Promise<void> {
+        await coalesce(this.listCacheKey, opts, async () => {
+            const res = await server.GET('/api/iconset', {
+                params: {
+                    query: {
+                        limit: 0,
+                        page: 0,
+                        order: 'asc',
+                        sort: 'name',
+                        filter: ''
+                    }
                 }
-            }
-        });
+            });
 
-        if (res.error) throw new Error(res.error.message);
-        if (!res.data) throw new Error('Failed to sync iconsets');
+            if (res.error) throw new Error(res.error.message);
+            if (!res.data) throw new Error('Failed to sync iconsets');
 
-        const list = res.data as IconsetList;
+            const list = res.data as IconsetList;
 
-        await db.transaction('rw', db.iconset, db.cache, async () => {
-            const cached = new Map((await db.iconset.toArray()).map((iconset) => [iconset.uid, iconset]));
-            await db.iconset.clear();
+            await db.transaction('rw', db.iconset, db.cache, async () => {
+                const cached = new Map((await db.iconset.toArray()).map((iconset) => [iconset.uid, iconset]));
+                await db.iconset.clear();
 
-            if (list.items.length) {
-                await db.iconset.bulkPut(list.items.map((item) => ({ ...cached.get(item.uid), ...item })));
-            }
+                if (list.items.length) {
+                    await db.iconset.bulkPut(list.items.map((item) => ({ ...cached.get(item.uid), ...item })));
+                }
 
-            await db.cache.put({
-                key: this.listCacheKey,
-                updated: Date.now()
+                await db.cache.put({
+                    key: this.listCacheKey,
+                    updated: Date.now()
+                });
             });
         });
     }

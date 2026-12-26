@@ -6,6 +6,8 @@ import {
 } from '../../../common/enums.js';
 import { ProfileResponse } from '../../../common/types.js';
 import ProfileOverlayControl from '../../../common/control/profile-overlay.js';
+import CommonProfileControl from '../../../common/control/profile.js';
+import type { Requester } from '../../../common/access.js';
 
 export const ProfileConfigDefaults = {
     'display::stale': Profile_Stale.TenMinutes,
@@ -123,10 +125,11 @@ export const DefaultUnits = Type.Object({
     }),
 });
 
-export default class ProfileControl {
+export default class ProfileControl extends CommonProfileControl {
     config: ConfigStateless;
 
     constructor(config: ConfigStateless) {
+        super(config);
         this.config = config;
     }
 
@@ -140,8 +143,8 @@ export default class ProfileControl {
         return await new ProfileOverlayControl(this.config).subscription(username, guid);
     }
 
-    async from(email: string): Promise<Static<typeof ProfileResponse>> {
-        const profile = await this.config.models.Profile.from(email);
+    async augmented_from(user: Requester, email: string): Promise<Static<typeof ProfileResponse>> {
+        const profile = await this.from(user, email);
         const configs = await this.config.models.ProfileConfig.from(email);
 
         const full_config = {

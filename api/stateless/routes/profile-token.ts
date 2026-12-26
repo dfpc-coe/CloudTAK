@@ -8,8 +8,12 @@ import { sql } from 'drizzle-orm';
 import { ProfileToken } from '../../common/schema.js';
 import { StandardResponse, CreateProfileTokenResponse, ProfileTokenResponse } from '../../common/types.js';
 import * as Default from '../lib/constants.js';
+import { ProfileTokenControl } from '../../common/control/personal.js';
+import { revokeTokens } from '../lib/user/session.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const tokenControl = new ProfileTokenControl(config);
+
     await schema.get('/profile/token', {
         name: 'List Tokens',
         group: 'ProfileToken',
@@ -28,6 +32,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(ProfileTokenResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
@@ -57,9 +62,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             name: Type.String(),
         }),
         res: CreateProfileTokenResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
+
+            if (user.is_api_token()) throw new Err(403, null, 'An API Token cannot create API Tokens');
 
             const token = await config.models.ProfileToken.generate({
                 ...req.body,
@@ -84,12 +92,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             name: Type.Optional(Type.String()),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
 
-            const token = await config.models.ProfileToken.from(sql`id = ${Number(req.params.id)}::INT`);
-            if (token.username !== user.email) throw new Err(403, null, 'You can only modify your own tokens');
+            const token = await tokenControl.from(user, sql`id = ${Number(req.params.id)}::INT`);
 
             await config.models.ProfileToken.commit(sql`id = ${token.id}::INT`, {
                 updated: sql`Now()`,
@@ -110,13 +118,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             id: Type.Integer(),
         }),
         res: StandardResponse,
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const user = await Auth.as_user(config, req);
-            const token = await config.models.ProfileToken.from(sql`id = ${Number(req.params.id)}::INT`);
-            if (token.username !== user.email) throw new Err(403, null, 'You can only modify your own tokens');
+            const token = await tokenControl.from(user, sql`id = ${Number(req.params.id)}::INT`);
 
             await config.models.ProfileToken.delete(sql`id = ${token.id}::INT`);
+
+            await revokeTokens(config, [token.token]);
 
             res.json({ status: 200, message: 'Token Deleted' });
         } catch (err) {

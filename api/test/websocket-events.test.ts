@@ -133,12 +133,47 @@ test('LocalHub.wsRevoke: only the revoked sessions are told to log out and close
         ]),
     } as unknown as ConfigStateful);
 
-    await hub.wsRevoke(['session-a', 'session-c']);
+    await hub.wsRevoke({ sessions: ['session-a', 'session-c'] });
 
     assert.deepEqual(revokedSent, [JSON.stringify({ type: 'logout', properties: { message: 'Session revoked' } })]);
     assert.equal(revokedClosed.count, 1);
     assert.deepEqual(adminSent, [JSON.stringify({ type: 'logout', properties: { message: 'Session revoked' } })]);
     assert.equal(adminClosed.count, 1);
+    assert.deepEqual(keptSent, []);
+    assert.equal(keptClosed.count, 0);
+});
+
+test('LocalHub.wsRevoke: WebSockets opened with a revoked token or by a revoked user are closed', async () => {
+    const tokenSent: string[] = [];
+    const tokenClosed = { count: 0 };
+    const userSent: string[] = [];
+    const userClosed = { count: 0 };
+    const connectionSent: string[] = [];
+    const connectionClosed = { count: 0 };
+    const keptSent: string[] = [];
+    const keptClosed = { count: 0 };
+
+    const hub = new LocalHub({
+        wsClients: new Map([
+            ['user@example.com', [
+                new ConnectionWebSocket(fakeSocket(tokenSent, tokenClosed), 'geojson', [WebSocket_Event.MAP], undefined, undefined, { username: 'user@example.com', token: 'hash-a' }),
+                new ConnectionWebSocket(fakeSocket(keptSent, keptClosed), 'geojson', [WebSocket_Event.MAP], undefined, 'session-a', { username: 'user@example.com', token: 'hash-b' }),
+            ]],
+            ['1', [
+                new ConnectionWebSocket(fakeSocket(userSent, userClosed), 'geojson', [WebSocket_Event.MAP], undefined, undefined, { username: 'other@example.com', token: 'hash-c' }),
+                new ConnectionWebSocket(fakeSocket(connectionSent, connectionClosed), 'geojson', [WebSocket_Event.MAP], undefined, undefined, { token: 'hash-d' }),
+            ]],
+        ]),
+    } as unknown as ConfigStateful);
+
+    await hub.wsRevoke({ tokens: ['hash-a', 'hash-d'], usernames: ['other@example.com'] });
+
+    assert.deepEqual(tokenSent, [JSON.stringify({ type: 'logout', properties: { message: 'Token revoked' } })]);
+    assert.equal(tokenClosed.count, 1);
+    assert.deepEqual(connectionSent, [JSON.stringify({ type: 'logout', properties: { message: 'Token revoked' } })]);
+    assert.equal(connectionClosed.count, 1);
+    assert.deepEqual(userSent, [JSON.stringify({ type: 'logout', properties: { message: 'Access revoked' } })]);
+    assert.equal(userClosed.count, 1);
     assert.deepEqual(keptSent, []);
     assert.equal(keptClosed.count, 0);
 });

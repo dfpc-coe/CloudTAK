@@ -33,7 +33,8 @@ export async function basemapTileJSON(
         upstreamToken: string;
     },
 ): Promise<Static<typeof TileJSON>> {
-    const pmtilesHost = new URL(config.PMTILES_URL || 'http://localhost:5001').hostname;
+    const pmtiles = new URL(config.PMTILES_URL || 'http://localhost:5001');
+    const pmtilesHost = pmtiles.hostname;
     const hosted = basemap.url.includes(pmtilesHost);
 
     let tileURL = applyTileArgs(hosted ? basemap.url : `${config.BASEMAP_TILES_URL}/${basemap.id}/tiles/{z}/{x}/{y}`, basemap.args);
@@ -62,17 +63,20 @@ export async function basemapTileJSON(
         const url = new URL(applyTileArgs(basemap.tilejson, basemap.args));
 
         if (url.hostname === pmtilesHost) {
+            url.protocol = pmtiles.protocol;
+            url.port = pmtiles.port;
+            url.username = '';
+            url.password = '';
             url.searchParams.set('token', opts.upstreamToken);
         } else {
-            // Skip isSafeUrl check when StackName=test (test mode)
-            if (process.env.StackName !== 'test') {
+            if (!config.nosafeurl) {
                 const { safe, reason } = await isSafeUrl(basemap.tilejson);
                 if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
             }
         }
 
         const tj = await safeFetch(url, {
-            safeUrl: url.hostname !== pmtilesHost && process.env.StackName !== 'test',
+            safeUrl: url.hostname !== pmtilesHost && !config.nosafeurl,
             maxBytes: Default.ExternalResponseBytes,
         });
 

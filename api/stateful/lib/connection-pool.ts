@@ -13,6 +13,8 @@ import { MachineConnConfig, ProfileConnConfig, AdminConnConfig, isCoreEntitySubm
 import { ChatMessageStatus, WebSocket_Event } from '../../common/enums.js';
 import ChatControl from '../../common/control/chat.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import { apiChannels } from '../../common/control/tak-channels.js';
+import type { Channel } from '../../common/control/tak-channels.js';
 import { version } from '../../common/version.js';
 
 
@@ -39,10 +41,10 @@ export class ConnectionClient {
     secure: boolean;
 
     /**
-     * Set of bitpos integers representing the active channels
-     * this connection is currently bound to
+     * Every channel this connection is a member of, active or not,
+     * by bitpos
      */
-    channels: Set<number>;
+    channels: Map<number, Channel>;
 
     channelsLoaded: boolean;
 
@@ -58,7 +60,7 @@ export class ConnectionClient {
         this.initial = true;
         this.retrying = false;
         this.secure = false;
-        this.channels = new Set();
+        this.channels = new Map();
         this.channelsLoaded = false;
 
         this.tak.setMaxListeners(64);
@@ -69,21 +71,16 @@ export class ConnectionClient {
     }
 
     /**
-     * Refresh the set of active channel bitpos integers
-     * by querying the group list API
+     * Refresh the channels of the connection by querying the group list API
      */
     async refreshChannels(): Promise<void> {
         try {
-            const list = await this.api.Group.list({ useCache: true });
-            const active = new Set<number>();
-            for (const group of list.data) {
-                if (group.active) {
-                    active.add(group.bitpos);
-                }
-            }
-            this.channels = active;
+            const channels = await apiChannels(this.api);
+            this.channels = new Map(channels.map(channel => [channel.bitpos, channel]));
             this.channelsLoaded = true;
-            console.log(`ok - ${this.config.id} - ${this.config.name} - refreshed channels: [${[...active].join(', ')}]`);
+
+            const summary = channels.map(channel => `${channel.bitpos}:${channel.direction}${channel.active ? '' : ':inactive'}`);
+            console.log(`ok - ${this.config.id} - ${this.config.name} - refreshed channels: [${summary.join(', ')}]`);
         } catch (err) {
             this.channelsLoaded = false;
             console.error(`not ok - ${this.config.id} - ${this.config.name} - failed to refresh channels: ${err instanceof Error ? err.message : String(err)}`);
@@ -249,30 +246,6 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         }
 
         this.clear();
-    }
-
-    async activeChannels(connection: number | string, fallbackApi?: TAKAPI): Promise<Set<number>> {
-        const conn = this.get(connection);
-        if (conn?.channels.size) {
-            return new Set(conn.channels);
-        }
-
-        const api = conn?.api || fallbackApi;
-        if (!api) {
-            return new Set();
-        }
-
-        const channels = new Set(
-            (await api.Group.list({ useCache: true })).data
-                .filter(group => group.active)
-                .map(group => group.bitpos),
-        );
-
-        if (conn) {
-            conn.channels = channels;
-        }
-
-        return channels;
     }
 
     async loadGeofences(connConfig: ConnectionConfig): Promise<void> {

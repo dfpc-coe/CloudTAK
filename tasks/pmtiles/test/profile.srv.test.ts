@@ -67,9 +67,29 @@ test('GET /tiles/profile/:username/:file - Unauthorized (Wrong Access)', async (
     }
 });
 
-test('GET /tiles/profile/:username/:file - Success (Auth passes, S3 fails)', async () => {
+test('GET /tiles/profile/:username/:file - Unauthorized (Token issued for another file)', async () => {
+    try {
+        const token = jwt.sign({ email: 'user@example.com', access: 'profile', file: 'user@example.com/other' }, process.env.SigningSecret!);
+        const res = await fetch(`${getAddress()}/tiles/profile/user@example.com/map?token=${token}`);
+        assert.equal(res.status, 401, 'Returns 401');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET /tiles/profile/:username/:file - Unauthorized (Owner token without a file)', async () => {
     try {
         const token = jwt.sign({ email: 'user@example.com', access: 'profile' }, process.env.SigningSecret!);
+        const res = await fetch(`${getAddress()}/tiles/profile/user@example.com/map?token=${token}`);
+        assert.equal(res.status, 401, 'Returns 401');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET /tiles/profile/:username/:file - Success (Auth passes, S3 fails)', async () => {
+    try {
+        const token = jwt.sign({ email: 'user@example.com', access: 'profile', file: 'user@example.com/map' }, process.env.SigningSecret!);
         const res = await fetch(`${getAddress()}/tiles/profile/user@example.com/map?token=${token}`);
 
         // We expect a 500 or similar because S3 is not mocked and will fail

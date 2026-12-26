@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import { fetch } from '@tak-ps/node-safeurl';
+import { segment } from './src/segment.ts';
 
 export default class WorkerPool extends EventEmitter {
     interval: NodeJS.Timeout;
@@ -101,7 +102,7 @@ export default class WorkerPool extends EventEmitter {
     }
 
     async success(importid: string): Promise<boolean> {
-        const res = await fetch(new URL(`/api/import/${importid}`, this.api), {
+        const res = await fetch(new URL(`/api/import/${segment(importid)}`, this.api), {
             safeUrlAllow: [this.api],
             method: 'PATCH',
             headers: {
@@ -119,7 +120,7 @@ export default class WorkerPool extends EventEmitter {
     }
 
     async lock(importid: string): Promise<Import> {
-        const res = await fetch(new URL(`/api/import/${importid}`, this.api), {
+        const res = await fetch(new URL(`/api/import/${segment(importid)}`, this.api), {
             safeUrlAllow: [this.api],
             method: 'PATCH',
             headers: {
@@ -140,7 +141,7 @@ export default class WorkerPool extends EventEmitter {
         importid: string,
         error: string,
     ): Promise<boolean> {
-        const res = await fetch(new URL(`/api/import/${importid}`, this.api), {
+        const res = await fetch(new URL(`/api/import/${segment(importid)}`, this.api), {
             safeUrlAllow: [this.api],
             method: 'PATCH',
             headers: {

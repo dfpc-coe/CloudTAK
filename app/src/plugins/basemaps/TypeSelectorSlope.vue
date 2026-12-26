@@ -71,7 +71,7 @@
 
 <script setup lang='ts'>
 import { ref } from 'vue';
-import { server, getRuntimeToken, getTiles } from '../../std.ts';
+import { getRuntimeToken, getTiles, getTilesConfig } from '../../std.ts';
 import BasemapPicker from './BasemapPicker.vue';
 import type { PickableBasemap } from './BasemapPicker.vue';
 import SlopeClasses from './SlopeClasses.vue';
@@ -120,10 +120,7 @@ const source = ref<SlopeSource | null>(parseSlopeSource(editing.value.url));
 async function select(dem: PickableBasemap): Promise<void> {
     loading.value = true;
     try {
-        const config = await server.GET('/api/config/tiles');
-        if (config.error) throw new Error(config.error.message);
-
-        const host = config.data.url;
+        const host = (await getTilesConfig()).url;
 
         const tiles = await getTiles();
         const res = await tiles.GET('/tiles/slope/{:basemapid}', {
