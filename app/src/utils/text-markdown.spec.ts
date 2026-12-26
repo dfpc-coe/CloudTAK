@@ -64,7 +64,7 @@ describe('textToMarkdown', () => {
 
         expect(html).not.toContain('<pre>');
         expect(html).not.toContain('&lt;');
-        expect(html).toContain('<a href="http://www.airnow.gov/">National Air Quality</a>');
+        expect(html).toContain('<a href="http://www.airnow.gov/" rel="noopener noreferrer">National Air Quality</a>');
         expect(html).toContain('AIR&nbsp;QUALITY&nbsp;INFORMATION');
     });
 
