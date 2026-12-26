@@ -1,52 +1,155 @@
 <template>
-    <svg
+    <div
         class='video-markers position-absolute'
-        :style='{ left: `${area.left}px`, top: `${area.top}px` }'
-        :width='area.width'
-        :height='area.height'
+        :class='{ "video-markers--aligning": aligning }'
+        :style='{ left: `${area.left}px`, top: `${area.top}px`, width: `${area.width}px`, height: `${area.height}px` }'
     >
-        <g
-            v-for='marker in markers'
-            :key='marker.id'
+        <!-- The frame held still while the viewer lines it up -->
+        <canvas
+            v-show='aligning'
+            ref='still'
+            class='position-absolute top-0 start-0 w-100 h-100'
+        />
+        <svg
+            class='position-absolute top-0 start-0'
+            :width='area.width'
+            :height='area.height'
+            @pointerdown='onPointerDown'
+            @pointermove='onPointerMove'
+            @pointerup='onPointerUp'
+            @pointercancel='onPointerUp'
         >
-            <path
-                v-if='marker.pointing !== undefined'
-                class='video-markers__arrow'
-                d='M 8 0 L -6 -8 L -6 8 Z'
-                :transform='`translate(${marker.x} ${marker.y}) rotate(${marker.pointing})`'
-            />
             <circle
-                v-else
-                class='video-markers__dot'
-                :cx='marker.x'
-                :cy='marker.y'
+                v-for='ghost in ghostMarkers'
+                :key='ghost.id'
+                class='video-markers__ghost'
+                :cx='ghost.x'
+                :cy='ghost.y'
                 r='6'
             />
-            <text
-                v-if='marker.label'
-                class='video-markers__label'
-                :x='marker.label.x'
-                :y='marker.label.y'
-                :text-anchor='marker.label.anchor'
-            >{{ marker.callsign }}</text>
-        </g>
-    </svg>
+            <g v-if='grabbed'>
+                <line
+                    v-if='grabbed.from'
+                    class='video-markers__trail'
+                    :x1='grabbed.from.x'
+                    :y1='grabbed.from.y'
+                    :x2='grabbed.marker.x'
+                    :y2='grabbed.marker.y'
+                />
+                <circle
+                    class='video-markers__grabbed'
+                    :cx='grabbed.marker.x'
+                    :cy='grabbed.marker.y'
+                    r='17'
+                />
+            </g>
+            <g
+                v-for='marker in markers'
+                :key='marker.id'
+            >
+                <path
+                    v-if='marker.pointing !== undefined'
+                    class='video-markers__arrow'
+                    d='M 8 0 L -6 -8 L -6 8 Z'
+                    :transform='`translate(${marker.x} ${marker.y}) rotate(${marker.pointing})`'
+                />
+                <circle
+                    v-else
+                    class='video-markers__dot'
+                    :cx='marker.x'
+                    :cy='marker.y'
+                    r='6'
+                />
+                <text
+                    v-if='marker.label'
+                    class='video-markers__label'
+                    :x='marker.label.x'
+                    :y='marker.label.y'
+                    :text-anchor='marker.label.anchor'
+                >{{ marker.callsign }}</text>
+            </g>
+        </svg>
+    </div>
 </template>
 
 <script setup lang='ts'>
-/** Callsigns of the map's markers drawn over the picture of a video */
-import { ref, computed, watch, onUnmounted } from 'vue';
-import { layoutMarkers, type ViewedPoint } from './marker-layout.ts';
+/**
+ * Callsigns of the map's markers drawn over the picture of a video. While aligning
+ * the picture is held still and dragging on it moves all the markers together
+ */
+import { ref, computed, watch, onUnmounted, useTemplateRef } from 'vue';
+import { layoutMarkers, type ViewedPoint, type PlacedMarker } from './marker-layout.ts';
+import type { PicturePoint } from './camera.ts';
+
+/** How near a marker a drag has to start for that marker to be the one followed */
+const GRAB_REACH = 40;
 
 const props = defineProps<{
     video?: HTMLVideoElement;
     points: ViewedPoint[];
+    ghosts: ViewedPoint[];
+    aligning: boolean;
+}>();
+
+const emit = defineEmits<{
+    /** Positions in half pictures from the middle */
+    move: [from: PicturePoint, to: PicturePoint];
 }>();
 
 /** Where the picture is inside the player, which letterboxes it */
 const area = ref({ left: 0, top: 0, width: 0, height: 0 });
+const still = useTemplateRef<HTMLCanvasElement>('still');
+const grabbedId = ref<string | undefined>();
+let last: PicturePoint | undefined;
 
 const markers = computed(() => layoutMarkers(props.points, area.value.width, area.value.height));
+
+const ghostMarkers = computed(() => {
+    return layoutMarkers(props.ghosts, area.value.width, area.value.height)
+        .filter((ghost) => ghost.pointing === undefined);
+});
+
+const grabbed = computed<{ marker: PlacedMarker; from?: PlacedMarker } | undefined>(() => {
+    const marker = props.aligning && markers.value.find((m) => m.id === grabbedId.value);
+    if (!marker) return;
+    return { marker, from: ghostMarkers.value.find((g) => g.id === marker.id) };
+});
+
+/** A pointer position in half pictures from the middle */
+function position(event: PointerEvent): PicturePoint {
+    const box = (event.currentTarget as Element).getBoundingClientRect();
+    return {
+        x: (event.clientX - box.left) / box.width * 2 - 1,
+        y: (event.clientY - box.top) / box.height * 2 - 1
+    };
+}
+
+function onPointerDown(event: PointerEvent): void {
+    if (!props.aligning) return;
+    event.preventDefault();
+    event.stopPropagation();
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    last = position(event);
+
+    const x = (last.x + 1) / 2 * area.value.width;
+    const y = (last.y + 1) / 2 * area.value.height;
+    const near = markers.value
+        .filter((m) => m.pointing === undefined)
+        .map((m) => ({ id: m.id, gap: Math.hypot(m.x - x, m.y - y) }))
+        .sort((a, b) => a.gap - b.gap)[0];
+    grabbedId.value = near && near.gap <= GRAB_REACH ? near.id : undefined;
+}
+
+function onPointerMove(event: PointerEvent): void {
+    if (!last || !props.aligning) return;
+    const next = position(event);
+    emit('move', last, next);
+    last = next;
+}
+
+function onPointerUp(): void {
+    last = undefined;
+}
 
 function measure(): void {
     const video = props.video;
@@ -66,6 +169,14 @@ function measure(): void {
         width,
         height
     };
+}
+
+function holdFrame(): void {
+    const { video } = props;
+    if (!video?.videoWidth || !still.value) return;
+    still.value.width = video.videoWidth;
+    still.value.height = video.videoHeight;
+    still.value.getContext('2d')?.drawImage(video, 0, 0);
 }
 
 const resizes = new ResizeObserver(measure);
@@ -92,6 +203,12 @@ watch(() => props.video, (video) => {
 
 watch(() => props.points, measure);
 
+watch(() => props.aligning, (aligning) => {
+    last = undefined;
+    grabbedId.value = undefined;
+    if (aligning) holdFrame();
+}, { flush: 'post' });
+
 onUnmounted(unwatch);
 </script>
 
@@ -101,6 +218,14 @@ onUnmounted(unwatch);
     /* The player's own controls are underneath */
     pointer-events: none;
     z-index: 1;
+}
+
+.video-markers--aligning {
+    pointer-events: auto;
+    cursor: move;
+    /* A finger drags the markers rather than scrolling */
+    touch-action: none;
+    user-select: none;
 }
 
 .video-markers__dot {
@@ -113,6 +238,25 @@ onUnmounted(unwatch);
     fill: #f08c00;
     stroke: #fff;
     stroke-width: 1.5;
+}
+
+.video-markers__ghost {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1.5;
+    stroke-dasharray: 3;
+    opacity: 0.55;
+}
+
+.video-markers__grabbed {
+    fill: rgba(255, 212, 59, 0.3);
+    stroke: #ffd43b;
+    stroke-width: 2;
+}
+
+.video-markers__trail {
+    stroke: #ffd43b;
+    stroke-width: 3;
 }
 
 .video-markers__label {

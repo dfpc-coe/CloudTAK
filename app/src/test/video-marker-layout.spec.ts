@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { layoutMarkers, type ViewedPoint } from '../components/util/video/marker-layout.ts';
 
 function point(callsign: string, x: number, y: number): ViewedPoint {
-    return { id: callsign, callsign, path: '/', x, y };
+    return { id: callsign, callsign, x, y };
 }
 
 describe('layoutMarkers', () => {

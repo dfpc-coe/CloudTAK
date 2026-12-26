@@ -15,9 +15,9 @@ import { coordEach } from '@turf/meta'
 import COT, { OriginMode } from '../base/cot.ts';
 import FeatureOutbox, { OutboxState, isPendingFeature } from '../base/feature-outbox.ts';
 import ContactManager from '../base/contact.ts';
-import { camera } from '../components/util/video/camera.ts';
-import { EDGE_REACH, type ViewedPoint } from '../components/util/video/marker-layout.ts';
-import type { Telemetry } from '../components/util/video/klv.ts';
+import { camera, type Correction } from '../components/util/video/camera.ts';
+import { SEARCH_REACH, type SightedPoint } from '../components/util/video/marker-layout.ts';
+import type { LngLat, Telemetry } from '../components/util/video/klv.ts';
 import TAKNotification, { NotificationType } from '../base/notification.ts';
 import { WorkerMessageType } from '../utils/events.ts';
 import { entityLink, entityLabel } from '../utils/core-entity.ts';
@@ -575,19 +575,20 @@ export default class AtlasDatabase {
     private viewable = new Map<string, { at: number; features: Feature[] }>();
 
     /**
-     * The points a video's camera sees, or nearly sees: those on the map and
+     * The points around what a video's camera sees: those on the map and
      * those of the given Data Syncs. Aircraft the map draws at their height are
      * left out, as they are not on the ground the camera model assumes
      */
     async inView(
         telemetry: Telemetry,
         aspect: number | undefined,
-        missions: string[]
-    ): Promise<ViewedPoint[]> {
-        const project = camera(telemetry, aspect);
+        missions: string[],
+        correction?: Correction
+    ): Promise<SightedPoint[]> {
+        const project = camera(telemetry, aspect, correction);
         if (!project) return [];
 
-        const seen = new Map<string, ViewedPoint>();
+        const seen = new Map<string, SightedPoint>();
         const consider = (
             id: string,
             path: string,
@@ -597,9 +598,10 @@ export default class AtlasDatabase {
             const { geometry, properties } = feature;
             if (geometry.type !== 'Point' || seen.has(id)) return;
             if (COT.renderedElevation(feature) !== undefined) return;
-            const at = project([geometry.coordinates[0], geometry.coordinates[1]]);
-            if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > EDGE_REACH) return;
-            seen.set(id, { id, callsign: properties.callsign || '', path, mission, ...at });
+            const point: LngLat = [geometry.coordinates[0], geometry.coordinates[1]];
+            const at = project(point);
+            if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > SEARCH_REACH) return;
+            seen.set(id, { id, callsign: properties.callsign || '', path, mission, point });
         };
 
         for (const cot of this.cots.values()) {
