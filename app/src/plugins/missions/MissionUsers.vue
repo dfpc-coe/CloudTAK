@@ -175,23 +175,28 @@
                         v-if='canManageRoles && editingUid === sub.clientUid'
                         #expanded
                     >
-                        <div class='d-flex align-items-center gap-2'>
+                        <div class='d-flex flex-column align-items-start gap-1'>
                             <select
                                 class='form-select form-select-sm'
                                 style='width: auto;'
                                 :value='sub.role.type'
                                 @change='changeRole(sub, ($event.target as HTMLSelectElement).value as MissionRoleType)'
                             >
-                                <option value='MISSION_OWNER'>
-                                    Owner
-                                </option>
-                                <option value='MISSION_SUBSCRIBER'>
-                                    Subscriber
-                                </option>
-                                <option value='MISSION_READONLY_SUBSCRIBER'>
-                                    Read Only
+                                <option
+                                    v-for='option of roleOptions'
+                                    :key='option.value'
+                                    :value='option.value'
+                                    :disabled='!!roleDisabledReason(sub, option.value)'
+                                    :title='roleDisabledReason(sub, option.value)'
+                                >
+                                    {{ option.label }}
                                 </option>
                             </select>
+                            <small
+                                v-if='lowerRolesBlockedReason'
+                                class='text-secondary'
+                                v-text='lowerRolesBlockedReason'
+                            />
                         </div>
                     </template>
                 </Contact>
@@ -230,6 +235,22 @@ const userError = ref<Error | undefined>();
 const showInvites = ref(false);
 const editingUid = ref<string | null>(null);
 
+const roleOptions: Array<{ value: MissionRoleType, label: string }> = [
+    { value: 'MISSION_OWNER', label: 'Owner' },
+    { value: 'MISSION_SUBSCRIBER', label: 'Subscriber' },
+    { value: 'MISSION_READONLY_SUBSCRIBER', label: 'Read Only' },
+];
+
+const roleRank: Record<MissionRoleType, number> = {
+    MISSION_READONLY_SUBSCRIBER: 0,
+    MISSION_SUBSCRIBER: 1,
+    MISSION_OWNER: 2,
+};
+
+function roleLabel(role: MissionRoleType): string {
+    return roleOptions.find((option) => option.value === role)?.label || role;
+}
+
 const isOffline = computed(() => !deviceStore.network.isOnline);
 
 const canInvite = computed(() => {
@@ -243,6 +264,32 @@ const canManageRoles = computed(() => {
     return props.subscription.role.type === 'MISSION_OWNER'
         || props.subscription.role.permissions.includes('MISSION_SET_ROLE');
 });
+
+// TAK Server refuses to assign a role below the default role of a Mission,
+// unless the Mission is password protected
+const roleFloor = computed<MissionRoleType | undefined>(() => {
+    if (props.subscription.meta.passwordProtected) return undefined;
+    return props.subscription.meta.defaultRole?.type;
+});
+
+const lowerRolesBlockedReason = computed(() => {
+    if (!roleFloor.value || roleRank[roleFloor.value] === 0) return undefined;
+    return `Roles below ${roleLabel(roleFloor.value)} (the default role) can't be assigned unless the Data Sync is password protected or its default role is lowered`;
+});
+
+function roleDisabledReason(sub: MissionSubscriptions[number], role: MissionRoleType): string | undefined {
+    if (role === sub.role.type) return undefined;
+
+    if (roleRank[role] > roleRank[props.subscription.role.type]) {
+        return `Your own role can't grant ${roleLabel(role)}`;
+    }
+
+    if (roleFloor.value && roleRank[role] < roleRank[roleFloor.value]) {
+        return `Below the default role (${roleLabel(roleFloor.value)}), only allowed on password protected Data Syncs`;
+    }
+
+    return undefined;
+}
 
 const excludeUids = computed(() => {
     const uids = subscriptions.value.map(sub => sub.clientUid);
@@ -350,7 +397,7 @@ function toContact(sub: MissionSubscriptions[number]): ContactType {
         uid: sub.clientUid,
         callsign: sub.username,
         role: sub.role.type,
-        notes: sub.role.type,
+        notes: roleLabel(sub.role.type),
         team: '',
         takv: '',
         filterGroups: null

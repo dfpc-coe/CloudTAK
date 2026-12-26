@@ -178,6 +178,21 @@ describe('Subscription', () => {
         await vi.waitFor(() => expect(live.role.type).toBe('MISSION_OWNER'));
         live.close();
     });
+    it('reports the reason TAK Server gives when a role change is refused', async () => {
+        server.PUT.mockResolvedValueOnce({
+            error: { message: 'validateRoleAssignment failed! Illegal attempt to assign role MISSION_READONLY_SUBSCRIBER' }
+        });
+        const sub = await Subscription.from(GUID);
+        if (!sub) throw new Error('missing subscription');
+        await expect(sub.changeRole({ clientUid: 'client', username: 'user' }, 'MISSION_READONLY_SUBSCRIBER'))
+            .rejects.toThrow('validateRoleAssignment failed! Illegal attempt to assign role MISSION_READONLY_SUBSCRIBER');
+    });
+    it('falls back to a generic message when a role change fails without one', async () => {
+        const sub = await Subscription.from(GUID);
+        if (!sub) throw new Error('missing subscription');
+        server.PUT.mockResolvedValueOnce({ error: {} });
+        await expect(sub.changeRole({ clientUid: 'client', username: 'user' }, 'MISSION_OWNER')).rejects.toThrow('Failed to change user role');
+    });
 
     it('stores the fetched mission so the next load starts from it', async () => {
         const fetched = { ...mission, defaultRole: { type: 'MISSION_SUBSCRIBER' } } as unknown as Mission;

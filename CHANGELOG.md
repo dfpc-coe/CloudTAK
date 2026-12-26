@@ -23,6 +23,7 @@ t CHANGELOG
 - CoreEvents & CoreDevices are in beta and functionality may change in minor releases. Use with caution in production environments.
 
 ### Pending Release
+- :bug: Data Sync Users shows the reason TAK Server gives when a role change is refused instead of `Failed to change user role`, greys out the roles TAK Server will refuse (below the default role of a Data Sync without a password, or above your own) and shows `Owner`, `Subscriber` or `Read Only` in the subscriber list - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2007
 
 - :bug: A `<style>` block in remarks was kept by the Markdown filter and applied to the whole page, and attachment images were requested with the session token in their address, so a style rule could read the token of anyone who opened an Event and send it out through `GET /api/proxy/image`. Attachment, Mission file, link thumbnail and feature description images are now requested with the token in a header, and the Markdown filter change ships with the next `@tak-ps/vue-tabler` release - Credit @JuanAlfonsus - BTY-2026-12-26-Style-In-Remarks-Leaks-Viewer-Session
 - :bug: The Content Security Policy sets `form-action 'self'` and `base-uri 'self'` so HTML in remarks cannot submit a form to another site. Additional sources can be added with `NGINX_CSP_FORM_ACTION` and `NGINX_CSP_BASE_URI`
