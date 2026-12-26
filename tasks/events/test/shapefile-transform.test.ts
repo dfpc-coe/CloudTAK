@@ -5,11 +5,13 @@ import path from 'node:path';
 import StreamZip from 'node-stream-zip';
 import Shapefile from '../src/transforms/shapefile.js';
 import type { Message, LocalMessage } from '../src/types.js';
+import { shareWorkDir } from '../src/utils.js';
 
 const FIXTURE_ZIP = path.resolve(import.meta.dirname, 'fixtures/shapefile/mesa_points.zip');
 
 test('Shapefile Transform', async (t) => {
     const tmpdir = await fs.promises.mkdtemp('/tmp/shapefile-test-');
+    shareWorkDir(tmpdir);
 
     await t.test('bare .shp upload fails with packaging guidance', async () => {
         const inputFile = path.join(tmpdir, 'corrupted-shapefile.shp');
@@ -39,6 +41,7 @@ test('Shapefile Transform', async (t) => {
         // extract the fixture zip so all sidecar files are present alongside the .shp
         const extractDir = path.join(tmpdir, 'mesa_points');
         await fs.promises.mkdir(extractDir, { recursive: true });
+        shareWorkDir(extractDir);
         const zip = new StreamZip.async({ file: FIXTURE_ZIP });
         await zip.extract(null, extractDir);
         await zip.close();

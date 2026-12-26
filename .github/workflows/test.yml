@@ -38,6 +38,9 @@ jobs:
       - name: Docker Events Test & Coverage
         run: docker run -v ./tasks/events/coverage/:/workspace/tasks/events/coverage cloudtak-events:latest npm run coverage
 
+      - name: Docker Events Test Unprivileged Tools
+        run: docker run cloudtak-events:latest npm run test:sandbox
+
       - name: Docker Folder Permissions
         run: docker run -v ./tasks/events/coverage/:/workspace/tasks/events/coverage cloudtak-events:latest chmod -R 777 /workspace/tasks/events/coverage
 

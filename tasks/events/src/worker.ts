@@ -1,6 +1,6 @@
 import DataTransform from './transform.ts';
 import { isZipFile } from './sniff.ts';
-import { shareWorkDir } from './utils.ts';
+import { readStream, reapChildren, shareWorkDir, useSlot } from './utils.ts';
 import { randomUUID } from 'node:crypto';
 import { Upload } from '@aws-sdk/lib-storage';
 import { EventEmitter } from 'node:events';
@@ -38,6 +38,21 @@ export default class Worker extends EventEmitter {
     async process() {
         let local: LocalMessage | undefined = undefined;
 
+        useSlot(this.msg.slot ?? 0);
+        const systemTmpdir = process.env.TMPDIR;
+
+        const cleanup = async () => {
+            reapChildren();
+
+            if (systemTmpdir === undefined) {
+                delete process.env.TMPDIR;
+            } else {
+                process.env.TMPDIR = systemTmpdir;
+            }
+
+            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
+        };
+
         try {
             console.error(`Import: ${this.msg.job.id}`, JSON.stringify(this.msg.job));
 
@@ -45,6 +60,8 @@ export default class Worker extends EventEmitter {
 
             const tmpdir = fs.mkdtempSync(path.resolve(os.tmpdir(), 'cloudtak-'));
             shareWorkDir(tmpdir);
+            // Archives are extracted & tools keep their temporary files inside the job directory
+            process.env.TMPDIR = tmpdir;
             let { ext } = path.parse(this.msg.job.name);
             const originalExt = ext;
             ext = ext.toLowerCase();
@@ -73,13 +90,13 @@ export default class Worker extends EventEmitter {
                 await this.processFile(local);
             }
 
-            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
+            await cleanup();
 
             this.emit('success');
         } catch (err) {
             console.error(`import: ${this.msg.job.id} Error: `, err);
 
-            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
+            await cleanup();
 
             this.emit('error', err);
         }
@@ -283,7 +300,7 @@ export default class Worker extends EventEmitter {
             params: {
                 Bucket: this.msg.bucket,
                 Key: `profile/${this.msg.job.username}/${id}${local.ext}`,
-                Body: fs.createReadStream(local.raw),
+                Body: readStream(local.raw),
             },
         });
 

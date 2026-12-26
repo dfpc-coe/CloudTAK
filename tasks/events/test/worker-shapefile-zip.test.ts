@@ -26,6 +26,7 @@ test('Worker DataPackage Import: Shapefile Sidecars are Ignored', async (t) => {
         },
     });
 
+    fs.mkdirSync('/tmp/fake-package', { recursive: true });
     const processFile = Sinon.stub(worker, 'processFile').resolves();
     const unlink = Sinon.stub(fs, 'unlinkSync');
     const destroy = Sinon.stub().resolves();
