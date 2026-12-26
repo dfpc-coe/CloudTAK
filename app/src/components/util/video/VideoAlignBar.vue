@@ -91,6 +91,8 @@ const text = computed(() => {
     min-height: 48px;
     /* Solid, or the pane's blur mirrors the edge of the video through it */
     background: #16171b;
+    /* Dark in both themes, so the light theme's text colour would not show */
+    color: #fff;
 }
 
 /* A phone held sideways has width to spare and no height */
