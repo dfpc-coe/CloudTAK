@@ -19,13 +19,13 @@ export default class AttachmentControl {
      * Write an upload to a temp file so the size is known before forwarding it
      * @returns the staged file - call cleanup() once finished with it
      */
-    async stage(name: string, body: Readable): Promise<{
+    async stage(body: Readable): Promise<{
         path: string;
         size: number;
         cleanup: () => Promise<void>;
     }> {
         const dir = os.tmpdir() + '/' + randomUUID();
-        const file = dir + '/' + name;
+        const file = dir + '/upload';
         const cleanup = () => rm(dir, { recursive: true, force: true });
 
         try {
@@ -44,26 +44,23 @@ export default class AttachmentControl {
     async upload(name: string, body: Readable): Promise<{
         hash: string;
     }> {
-        const tmp = os.tmpdir() + '/' + randomUUID();
+        const dir = os.tmpdir() + '/' + randomUUID();
+        const file = dir + '/upload';
 
         try {
-            fs.mkdirSync(tmp);
-            await pipeline(
-                body,
-                fs.createWriteStream(tmp + '/' + name),
-            );
+            fs.mkdirSync(dir);
+            await pipeline(body, fs.createWriteStream(file));
 
-            const hash = await DataPackage.hash(tmp + '/' + name);
+            const hash = await DataPackage.hash(file);
 
             await S3.put(
                 `attachment/${hash}/${name}`,
-                fs.createReadStream(tmp + '/' + name),
+                fs.createReadStream(file),
             );
 
             return { hash };
-        } catch (err) {
-            fs.unlinkSync(tmp + '/' + name);
-            throw err;
+        } finally {
+            await rm(dir, { recursive: true, force: true });
         }
     }
 }

@@ -19,7 +19,7 @@ import {
     Basemap_Type, Basemap_Format, Basemap_Scheme, VideoLease_SourceType, BasicGeometryType, Basemap_Protocol,
     ChatMessageStatus, ChatroomType, ChatMemberRole, CoreEvent_Priority, CoreEventBoardColumn_Type, CoreEventEffect_Status,
     CoreEntityTimeline_Type, LayerMapping_Destination,
-    ScimGroupDirection,
+    ChannelDirection,
 } from './enums.js';
 import { bigint, boolean, uuid, numeric, integer, doublePrecision, timestamp, pgTable, serial, varchar, text, unique, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
@@ -151,6 +151,7 @@ export const CoreEventBoardEvent = pgTable('core_entity_board_event', {
     position: integer().notNull().default(0),
 }, table => ({
     board_event_idx: unique().on(table.board, table.event),
+    event_idx: index('core_entity_board_event_event_idx').on(table.event),
 }));
 
 /** A person assigned to manage a Core Event in some capacity - ie: IC, JAG */
@@ -330,6 +331,8 @@ export const Profile = pgTable('profile', {
     uuid: uuid().notNull().unique().default(sql`gen_random_uuid()`),
     // ID of the user in the Identity Provider that provisioned them (SCIM externalId)
     external_id: text().unique(),
+    // Subject of the user at the OIDC Identity Provider, bound on their first SSO login
+    oidc_sub: text().unique(),
     id: integer(),
     name: text().default('Unknown'),
     username: text().primaryKey(),
@@ -367,7 +370,7 @@ export const ScimGroup = pgTable('scim_group', {
     external_id: text().unique(),
     // TAK Server Group the SCIM Group maps to
     name: text().notNull(),
-    direction: text().$type<ScimGroupDirection>().notNull().default(ScimGroupDirection.BOTH),
+    direction: text().$type<ChannelDirection>().notNull().default(ChannelDirection.BOTH),
     // Provisioned by an Identity Provider rather than mirrored from the TAK Server
     provisioned: boolean().notNull().default(false),
     // Synced from the TAK Server - a null bitpos is a Group the TAK Server does not have

@@ -1,10 +1,9 @@
 import { Static, Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../lib/multipart.js';
 import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import S3 from '../../common/aws/s3.js';
-import Stream from 'node:stream';
 import { includesWithGlob } from 'array-includes-with-glob';
 import assetList from '../lib/asset.js';
 import type ConfigStateless from '../config.js';
@@ -14,8 +13,10 @@ import { InferSelectModel } from 'drizzle-orm';
 import type { Data } from '../../common/schema.js';
 import { StandardResponse, AssetResponse } from '../../common/types.js';
 import TAKServerControl from '../../common/control/takserver.js';
+import { DataControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
     const takserver = new TAKServerControl(config);
     await schema.get('/connection/:connectionid/data/:dataid/asset', {
         name: 'List Assets',
@@ -35,14 +36,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             ConnectionControl.assertWritable(connection);
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(connection.id, req.params.dataid);
 
             const list = await assetList(config, `data/${String(req.params.dataid)}/`);
 
@@ -79,88 +77,55 @@ export default async function router(schema: Schema, config: ConfigStateless) {
     }, async (req, res) => {
         let data: InferSelectModel<typeof Data>;
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
             const contentType = req.headers['content-type'];
 
             ConnectionControl.assertWritable(connection);
 
-            data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            data = await dataControl.from(connection.id, req.params.dataid);
 
             if (!contentType) throw new Err(400, null, 'Missing Content-Type Header');
 
-            const bb = new Busboy({
-                headers: {
-                    'content-type': contentType,
-                },
-                limits: {
-                    files: 1,
-                },
+            const names = await readMultipart(req, { files: 1 }, async (file) => {
+                await S3.put(`data/${data.id}/${file.name}`, file.body);
+                return file.name;
             });
 
-            let name = '';
-            const assets: Promise<void>[] = [];
-            bb.on('file', async (fieldname, file, filename) => {
-                try {
-                    const passThrough = new Stream.PassThrough();
-                    file.pipe(passThrough);
+            if (!names.length) throw new Err(400, null, 'No Asset Provided');
 
-                    name = filename;
-                    assets.push(S3.put(`data/${data.id}/${filename}`, passThrough));
-                } catch (err) {
-                    Err.respond(err, res);
-                }
-            }).on('finish', async () => {
-                try {
-                    if (!assets.length) throw new Err(400, null, 'No Asset Provided');
+            const name = names[0];
 
-                    await assets[0];
+            const api = await takserver.asConnection(connection);
 
-                    const api = await takserver.asConnection(connection);
+            const content = await api.Files.upload({
+                name: name,
+                contentLength: Number(req.headers['content-length']),
+                keywords: [],
+                creatorUid: `CloudTAK-Conn-${req.params.connectionid}`,
+            }, req);
 
-                    const data = await config.models.Data.from(req.params.dataid);
-                    if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            // @ts-expect-error Morgan will throw an error after not getting req.ip and there not being req.connection.remoteAddress
+            req.connection = {
+                // @ts-expect-error Not in spec
+                remoteAddress: req._remoteAddress || '127.0.0.1',
+            };
 
-                    const content = await api.Files.upload({
-                        name: name,
-                        contentLength: Number(req.headers['content-length']),
-                        keywords: [],
-                        creatorUid: `CloudTAK-Conn-${req.params.connectionid}`,
-                    }, req);
+            try {
+                await DataMission.sync(config, data);
+            } catch (err) {
+                console.error(err);
+            }
 
-                    // @ts-expect-error Morgan will throw an error after not getting req.ip and there not being req.connection.remoteAddress
-                    req.connection = {
-                        // @ts-expect-error Not in spec
-                        remoteAddress: req._remoteAddress || '127.0.0.1',
-                    };
-
-                    try {
-                        await DataMission.sync(config, data);
-                    } catch (err) {
-                        console.error(err);
-                    }
-
-                    await api.Mission.attachContents(data.mission_guid || data.name, {
-                        hashes: [content.Hash],
-                    }, {
-                        token: data.mission_token || undefined,
-                    });
-
-                    res.json({
-                        status: 200,
-                        message: 'Asset Uploaded',
-                    });
-                } catch (err) {
-                    Err.respond(err, res);
-                }
+            await api.Mission.attachContents(data.mission_guid || data.name, {
+                hashes: [content.Hash],
+            }, {
+                token: data.mission_token || undefined,
             });
 
-            req.pipe(bb);
+            res.json({
+                status: 200,
+                message: 'Asset Uploaded',
+            });
         } catch (err) {
             Err.respond(err, res);
         }
@@ -180,18 +145,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.DATA, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
             ConnectionControl.assertWritable(connection);
 
             const api = await takserver.asConnection(connection);
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(connection.id, req.params.dataid);
 
             const file = `${req.params.asset}.${req.params.ext}`;
             try {
@@ -245,17 +204,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.DATA, AuthResourceAccess.CONNECTION], token: true }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
             ConnectionControl.assertWritable(connection);
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== connection.id) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            await dataControl.from(connection.id, req.params.dataid);
 
             const stream = await S3.get(`data/${req.params.dataid}/${req.params.asset}.${req.params.ext}`);
 

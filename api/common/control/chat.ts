@@ -992,6 +992,9 @@ export default class ChatControl {
 
         const members = await this.members(owned.chatroom);
 
+        // A Group owned by a user of this server is only deleted by them through the API
+        if (members.some((member) => member.role === ChatMemberRole.OWNER && member.username)) return;
+
         await this.config.models.Chatroom.remove(owned.chatroom);
 
         for (const member of members) {

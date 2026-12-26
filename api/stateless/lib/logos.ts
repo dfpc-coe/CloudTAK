@@ -1,5 +1,6 @@
 import Config from '../../common/config.js';
 import sharp from 'sharp';
+import { SettingControl } from '../../common/control/admin.js';
 
 export const LOGO_SIZES = [192, 512];
 
@@ -8,7 +9,7 @@ export async function buildLogos(config: Config): Promise<Map<number, Buffer>> {
 
     let logoData: string | undefined;
     try {
-        const setting = await config.models.Setting.from('login::logo');
+        const setting = await new SettingControl(config).fromUnchecked('login::logo');
         logoData = String(setting.value);
     } catch {
         // No custom logo configured

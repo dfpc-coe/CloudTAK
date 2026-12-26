@@ -75,6 +75,35 @@ test('POST: api/profile/token', async () => {
     }
 });
 
+test('POST: api/profile/token - an API Token cannot create API Tokens', async () => {
+    try {
+        const res = await flight.fetch('/api/profile/token', {
+            method: 'POST',
+            auth: {
+                bearer: token,
+            },
+            body: {
+                name: 'Minted by a Token',
+            },
+        }, false);
+
+        assert.equal(res.status, 403);
+        assert.equal(res.body.message, 'An API Token cannot create API Tokens');
+
+        const passkey = await flight.fetch('/api/login/passkey/register/options', {
+            method: 'POST',
+            auth: {
+                bearer: token,
+            },
+        }, false);
+
+        assert.equal(passkey.status, 403);
+        assert.equal(passkey.body.message, 'An API Token cannot register a Passkey');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('GET: api/profile/token - Ensure ACL is respected', async () => {
     try {
         const res = await flight.fetch('/api/profile/token', {

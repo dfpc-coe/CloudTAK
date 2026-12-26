@@ -23,7 +23,16 @@ export default {
             Description: 'Target average CPU utilization percentage for the stateless API service',
             Type: 'Number',
             Default: 70
+        },
+        EnableOIDC: {
+            Description: 'Configure OIDC SSO through Authentik on every start, replacing the client settings saved in the admin UI - requires the cloudtak-oidc secret of the tak-authentik stack',
+            Type: 'String',
+            AllowedValues: ['true', 'false'],
+            Default: 'false'
         }
+    },
+    Conditions: {
+        OIDCEnabled: cf.equals(cf.ref('EnableOIDC'), 'true')
     },
     Resources: {
         ELBDNS: {
@@ -474,14 +483,18 @@ export default {
                                 'secretsmanager:GetSecretValue'
                             ],
                             Resource: [
-                                cf.join(['arn:', cf.partition, ':secretsmanager:', cf.region, ':', cf.accountId, ':secret:', cf.stackName, '/*'])
+                                cf.join(['arn:', cf.partition, ':secretsmanager:', cf.region, ':', cf.accountId, ':secret:', cf.stackName, '/*']),
+                                cf.if('OIDCEnabled', cf.join(['arn:', cf.partition, ':secretsmanager:', cf.region, ':', cf.accountId, ':secret:tak-authentik-', cf.ref('Environment'), '/cloudtak-oidc-*']), cf.noValue)
                             ]
                         },{
                             Effect: 'Allow',
                             Action: [
                                 'kms:Decrypt'
                             ],
-                            Resource: [cf.getAtt('KMS', 'Arn')]
+                            Resource: [
+                                cf.getAtt('KMS', 'Arn'),
+                                cf.if('OIDCEnabled', cf.importValue(cf.join(['tak-authentik-', cf.ref('Environment'), '-kms'])), cf.noValue)
+                            ]
                         }]
                     }
                 }],
@@ -539,11 +552,24 @@ export default {
                         { Name: 'SubnetPrivateB', Value: cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-subnet-private-b'])) },
                         { Name: 'ETLSecurityGroup', Value: cf.ref('ETLSecurityGroup') },
                         { Name: 'NatPublicIPA', Value: cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-nat-ip-a'])) },
-                        { Name: 'NatPublicIPB', Value: cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-nat-ip-b'])) }
+                        { Name: 'NatPublicIPB', Value: cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-nat-ip-b'])) },
+                        cf.if('OIDCEnabled', { Name: 'CLOUDTAK_Config_oidc_enabled', Value: 'true' }, cf.noValue),
+                        cf.if('OIDCEnabled', {
+                            Name: 'CLOUDTAK_Config_oidc_discovery',
+                            Value: cf.join(['https://auth.', cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-hosted-zone-name'])), '/application/o/cloudtak/.well-known/openid-configuration'])
+                        }, cf.noValue)
                     ],
                     Secrets: [
                         { Name: 'PGPASSWORD', ValueFrom: cf.join([cf.ref('DBMasterSecret'), ':password::']) },
-                        { Name: 'CLOUDTAK_Config_geofence_password', ValueFrom: cf.ref('GeofenceSecret') }
+                        { Name: 'CLOUDTAK_Config_geofence_password', ValueFrom: cf.ref('GeofenceSecret') },
+                        cf.if('OIDCEnabled', {
+                            Name: 'CLOUDTAK_Config_oidc_client',
+                            ValueFrom: cf.join(['arn:', cf.partition, ':secretsmanager:', cf.region, ':', cf.accountId, ':secret:tak-authentik-', cf.ref('Environment'), '/cloudtak-oidc:clientId::'])
+                        }, cf.noValue),
+                        cf.if('OIDCEnabled', {
+                            Name: 'CLOUDTAK_Config_oidc_secret',
+                            ValueFrom: cf.join(['arn:', cf.partition, ':secretsmanager:', cf.region, ':', cf.accountId, ':secret:tak-authentik-', cf.ref('Environment'), '/cloudtak-oidc:clientSecret::'])
+                        }, cf.noValue)
                     ],
                     RestartPolicy: {
                         Enabled: true,

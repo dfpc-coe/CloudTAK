@@ -1,5 +1,5 @@
 import { Type, Static } from '@sinclair/typebox';
-import jsonata from 'jsonata';
+import query, { validateQuery } from './query.js';
 import type { Feature } from '@tak-ps/node-cot';
 import handlebars from './handlebars.js';
 import Err from '@openaddresses/batch-error';
@@ -171,7 +171,7 @@ export default class Style {
 
             if (styles.queries) {
                 for (const q of styles.queries) {
-                    jsonata(q.query);
+                    validateQuery(q.query);
 
                     if (q.styles) {
                         this.#validateTemplate(q.styles);
@@ -398,7 +398,7 @@ export default class Style {
 
             for (const q of this.style.styles.queries) {
                 try {
-                    const expression = jsonata(q.query);
+                    const expression = query(q.query);
 
                     if (await expression.evaluate(feature) === true) {
                         if (q.delete === true) return null;

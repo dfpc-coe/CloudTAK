@@ -1,5 +1,5 @@
 import { server } from '../std.ts';
-import { db, type DBIcon, type DBIconset } from '../database.ts';
+import { db, type DBIcon, type DBIconRow, type DBIconset } from '../database.ts';
 import type { paths } from '@cloudtak/api-types';
 import type { Iconset, Icon as RemoteIcon } from '../types.ts';
 import IconsetCache from './iconset.ts';
@@ -21,7 +21,20 @@ export interface IconHydrateResult {
     failed: string[];
 }
 
+/** db.cache key set once every cached icon is stored as bytes */
+const BYTES_CACHE_KEY = 'icon::bytes';
+
+const MIGRATE_BATCH = 50;
+
 let inflight: Promise<IconHydrateResult> | null = null;
+let migrating: Promise<void> | null = null;
+
+function fromRow(row: DBIconRow): DBIcon {
+    return {
+        ...row,
+        data: row.data instanceof Blob ? row.data : new Blob([row.data], { type: row.mime || 'image/png' })
+    };
+}
 
 export default class Icon {
     static async has(icon: string): Promise<boolean> {
@@ -32,26 +45,27 @@ export default class Icon {
     }
 
     static async get(icon: string): Promise<DBIcon | undefined> {
-        return await db.icon.get(icon);
+        const row = await db.icon.get(icon);
+        return row ? fromRow(row) : undefined;
     }
 
     /** Return the cached icons for the given keys, in order, skipping any that are not cached */
     static async many(icons: string[]): Promise<DBIcon[]> {
-        return (await db.icon.bulkGet(icons)).filter((icon): icon is DBIcon => !!icon);
+        return (await db.icon.bulkGet(icons)).filter((icon): icon is DBIconRow => !!icon).map(fromRow);
     }
 
     /**
      * Return all cached icons ordered by key.
      */
     static async all(): Promise<DBIcon[]> {
-        return await db.icon.orderBy('name').toArray();
+        return (await db.icon.orderBy('name').toArray()).map(fromRow);
     }
 
     /**
      * Return all icons belonging to a given iconset uid, ordered by path.
      */
     static async list(iconsetUid: string): Promise<DBIcon[]> {
-        return await db.icon.where('iconset').equals(iconsetUid).sortBy('path');
+        return (await db.icon.where('iconset').equals(iconsetUid).sortBy('path')).map(fromRow);
     }
 
     /** Folder portion of an icon path, '' when the icon sits at the iconset root */
@@ -196,9 +210,51 @@ export default class Icon {
 
         inflight = runDiff().finally(() => {
             inflight = null;
+
+            void Icon.migrate().catch((err) => {
+                console.error('Failed to convert cached icons to bytes', err);
+            });
         });
 
         return inflight;
+    }
+
+    /**
+     * Rewrite icons cached as Blobs as bytes. Rows are overwritten in small
+     * batches: WebKit only releases a stored Blob when its record is
+     * overwritten or deleted individually (clear() orphans it), and each one
+     * costs a scan of the Blobs that remain.
+     */
+    static async migrate(): Promise<void> {
+        if (migrating) return migrating;
+
+        migrating = (async () => {
+            if (await db.cache.get(BYTES_CACHE_KEY)) return;
+
+            const names = await db.icon.toCollection().primaryKeys();
+
+            for (let i = 0; i < names.length; i += MIGRATE_BATCH) {
+                const converted = new Map<string, { updated: string; data: ArrayBuffer; mime: string }>();
+
+                for (const row of await db.icon.bulkGet(names.slice(i, i + MIGRATE_BATCH))) {
+                    if (!row || !(row.data instanceof Blob)) continue;
+                    converted.set(row.name, { updated: row.updated, data: await row.data.arrayBuffer(), mime: row.data.type });
+                }
+
+                if (!converted.size) continue;
+
+                await db.icon.where('name').anyOf([...converted.keys()]).modify((row) => {
+                    const bytes = converted.get(row.name);
+                    if (bytes && bytes.updated === row.updated) Object.assign(row, bytes);
+                });
+            }
+
+            await db.cache.put({ key: BYTES_CACHE_KEY, updated: Date.now() });
+        })().finally(() => {
+            migrating = null;
+        });
+
+        return migrating;
     }
 
     /**
@@ -230,7 +286,8 @@ export default class Icon {
         if (!ref) return undefined;
 
         try {
-            return dataUrlToBlob((await Icon.fetch(ref.iconset, ref.path)).data);
+            const { bytes, mime } = dataUrlToBytes((await Icon.fetch(ref.iconset, ref.path)).data);
+            return new Blob([bytes], { type: mime });
         } catch {
             return undefined;
         }
@@ -295,10 +352,10 @@ async function syncIconset(iconset: Iconset): Promise<void> {
 
     if (error) throw new Error(error.message);
 
-    const rows: DBIcon[] = [];
+    const rows: DBIconRow[] = [];
     const prefix = `${iconset.uid}/`;
     for (const icon of list.items) {
-        const blob = dataUrlToBlob(icon.data);
+        const { bytes, mime } = dataUrlToBytes(icon.data);
         const sourcePath = icon.path && icon.path.startsWith(prefix)
             ? icon.path.slice(prefix.length)
             : icon.name;
@@ -311,7 +368,8 @@ async function syncIconset(iconset: Iconset): Promise<void> {
             path,
             type2525b: icon.type2525b ?? null,
             updated: icon.updated,
-            data: blob
+            data: bytes,
+            mime
         });
     }
 
@@ -326,7 +384,7 @@ async function syncIconset(iconset: Iconset): Promise<void> {
     });
 }
 
-function dataUrlToBlob(data: string): Blob {
+function dataUrlToBytes(data: string): { bytes: ArrayBuffer; mime: string } {
     let mime = 'image/png';
     let base64 = data;
 
@@ -344,5 +402,5 @@ function dataUrlToBlob(data: string): Blob {
         bytes[i] = binary.charCodeAt(i);
     }
 
-    return new Blob([bytes], { type: mime });
+    return { bytes: bytes.buffer, mime };
 }

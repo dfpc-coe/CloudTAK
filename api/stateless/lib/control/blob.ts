@@ -3,7 +3,7 @@ import { Transform } from 'node:stream';
 import type { Readable } from 'node:stream';
 import type { IncomingMessage } from 'node:http';
 import { pipeline } from 'node:stream/promises';
-import { Busboy } from '@fastify/busboy';
+import readMultipart from '../multipart.js';
 import type { Static } from '@sinclair/typebox';
 import { sql } from 'drizzle-orm';
 import type { InferSelectModel } from 'drizzle-orm';
@@ -15,6 +15,7 @@ import S3 from '../../../common/aws/s3.js';
 import type { CoreBlob } from '../../../common/schema.js';
 import type { CoreBlobResponse, CoreBlobPatch } from '../../../common/types.js';
 import EntityKindControl from './entity-kind.js';
+import { isOwner } from '../../../common/access.js';
 
 type Row = InferSelectModel<typeof CoreBlob>;
 type Item = Static<typeof CoreBlobResponse>;
@@ -39,7 +40,7 @@ export default class BlobControl extends EntityKindControl {
         const blob = await this.config.models.CoreBlob.linked(entityid, blobid);
 
         if (control.isCreator(auth, entity, connection)) return;
-        if (auth instanceof AuthUser && blob.username === auth.email) return;
+        if (auth instanceof AuthUser && isOwner(auth, blob)) return;
         if (connection !== null && blob.connection === connection) return;
 
         throw new Err(403, null, 'Only the uploader of a Blob or the creator of its Entity may change it');
@@ -72,52 +73,17 @@ export default class BlobControl extends EntityKindControl {
 
     /** Store the file of a multipart/form-data request */
     async receive(auth: AuthUser | AuthResource, entity: string, req: IncomingMessage): Promise<Item> {
-        const type = req.headers['content-type'];
-
-        if (!type || !type.startsWith('multipart/form-data')) {
-            throw new Err(400, null, 'Unsupported Content-Type');
-        }
-
-        const bb = new Busboy({
-            headers: { 'content-type': type },
-            limits: { files: 1 },
+        const items = await readMultipart(req, { files: 1 }, (file) => {
+            return this.upload(auth, entity, {
+                name: file.name || 'Unnamed',
+                mime: file.mime.split(';')[0].trim().toLowerCase() || 'application/octet-stream',
+                body: file.body,
+            });
         });
 
-        let body: Readable | undefined;
+        if (!items.length) throw new Err(400, null, 'No file uploaded');
 
-        try {
-            return await new Promise<Item>((resolve, reject) => {
-                bb.on('file', (_field, file, name, _encoding, mime) => {
-                    body = file;
-
-                    this.upload(auth, entity, {
-                        name: name || 'Unnamed',
-                        mime: mime.split(';')[0].trim().toLowerCase() || 'application/octet-stream',
-                        body: file,
-                    }).then(resolve, reject);
-                });
-
-                bb.on('finish', () => {
-                    if (!body) reject(new Err(400, null, 'No file uploaded'));
-                });
-
-                bb.on('error', (err) => {
-                    reject(new Err(400, err instanceof Error ? err : null, 'Invalid multipart upload'));
-                });
-
-                req.on('error', reject);
-
-                req.pipe(bb);
-            });
-        } catch (err) {
-            body?.destroy();
-
-            // Drain what is left of the request so the client receives the error instead of a reset
-            req.unpipe(bb);
-            req.resume();
-
-            throw err;
-        }
+        return items[0];
     }
 
     /** Stream a file to S3 and record it against the Entity once it is fully stored */

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import dns from 'node:dns';
 import http from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import Flight from './flight.js';
 
 const flight = new Flight();
@@ -39,6 +41,18 @@ test('start upstream proxy test server', async () => {
         if (req.url === '/image.svg' && req.method === 'GET') {
             res.writeHead(200, { 'content-type': 'image/svg+xml' });
             res.end('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+            return;
+        }
+
+        if (req.url === '/list.html' && req.method === 'GET') {
+            res.writeHead(200, { 'content-type': 'image/png, text/html' });
+            res.end('<!doctype html><script src="/x.js"></script>');
+            return;
+        }
+
+        if (req.url === '/unknown.img' && req.method === 'GET') {
+            res.writeHead(200, { 'content-type': 'image/x-unknown' });
+            res.end('<!doctype html><script src="/x.js"></script>');
             return;
         }
 
@@ -468,6 +482,8 @@ test('GET api/proxy/image streams an allowed image', async () => {
         assert.equal(res.headers.get('content-type'), 'image/png');
         assert.equal(res.headers.get('content-length'), String(PNG.byteLength));
         assert.equal(res.headers.get('cache-control'), 'private, max-age=3600');
+        assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(res.headers.get('content-security-policy'), "default-src 'none'; sandbox");
         assert.ok(Buffer.from(res.body).equals(PNG));
     } catch (err) {
         assert.ifError(err);
@@ -516,6 +532,24 @@ test('GET api/proxy/image rejects SVG', async () => {
 
         assert.equal(res.status, 400);
         assert.equal(res.body.message, 'Proxy image URL did not return an image');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET api/proxy/image rejects a Content-Type list or unlisted image type', async () => {
+    try {
+        for (const path of ['/list.html', '/unknown.img']) {
+            const res = await flight.fetch(`/api/proxy/image?url=${encodeURIComponent(`${upstreamOrigin}${path}`)}`, {
+                method: 'GET',
+                auth: {
+                    bearer: flight.token.user,
+                },
+            }, false);
+
+            assert.equal(res.status, 400);
+            assert.equal(res.body.message, 'Proxy image URL did not return an image');
+        }
     } catch (err) {
         assert.ifError(err);
     }
@@ -694,6 +728,50 @@ test('GET api/proxy/image blocks unsafe origins that are not whitelisted', async
         assert.equal(image.body.message, 'Blocked proxy URL: blocked IP address: 127.0.0.1');
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+test('GET api/proxy/image blocks a hostname that resolves to a private address on connect', async (t) => {
+    const port = new URL(upstreamOrigin).port;
+    const realLookup = dns.lookup;
+    const realPromiseLookup = dns.promises.lookup;
+    const lookups: string[] = [];
+
+    t.mock.method(dns.promises, 'lookup', (hostname: string, options: dns.LookupAllOptions) => {
+        if (hostname !== 'rebind.test') return realPromiseLookup(hostname, options);
+        lookups.push('check');
+        return Promise.resolve([{ address: '93.184.216.34', family: 4 }]);
+    });
+
+    t.mock.method(dns, 'lookup', (
+        hostname: string,
+        options: dns.LookupAllOptions,
+        callback: (err: Error | null, addresses: dns.LookupAddress[]) => void,
+    ) => {
+        if (hostname !== 'rebind.test') return realLookup(hostname, options, callback);
+        lookups.push('connect');
+        callback(null, [{ address: '127.0.0.1', family: 4 }]);
+    });
+
+    syncBuiltinESMExports();
+
+    try {
+        const image = await flight.fetch(`/api/proxy/image?url=${encodeURIComponent(`http://rebind.test:${port}/image.png`)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.user,
+            },
+        }, false);
+
+        assert.equal(image.status, 403);
+        assert.match(image.body.message, /hostname resolves to blocked IP: 127\.0\.0\.1/);
+        assert.ok(lookups.includes('check'));
+        assert.ok(lookups.includes('connect'));
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
     }
 });
 

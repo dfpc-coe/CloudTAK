@@ -3,6 +3,9 @@ import type { DBProfileConfig } from '../database.ts';
 import { server } from '../std.ts';
 import type { Profile } from '../types.ts';
 import type { Subscription } from 'dexie';
+import { coalesce, type BaseInterface_SyncOptions } from './interface.ts';
+
+const SYNC_CACHE_KEY = 'profile';
 
 export default class ProfileConfig<K extends keyof Profile = keyof Profile> {
     key: K;
@@ -62,14 +65,17 @@ export default class ProfileConfig<K extends keyof Profile = keyof Profile> {
         await db.profile.delete(key);
     }
 
-    static async sync(opts: {
+    static async sync(opts: BaseInterface_SyncOptions & {
         refresh?: boolean,
     }  = {}): Promise<void> {
-        const count = await db.profile.count();
-        if (count > 0 && !opts.refresh) return;
+        if (!opts.refresh && await db.profile.count() > 0) return;
 
-        const fresh = await this.fetch();
-        await this.saveAll(fresh);
+        await coalesce(SYNC_CACHE_KEY, {
+            maxAge: opts.refresh ? opts.maxAge : Infinity
+        }, async () => {
+            await this.saveAll(await this.fetch());
+            await db.cache.put({ key: SYNC_CACHE_KEY, updated: Date.now() });
+        });
     }
 
     static async saveAll(profile: Profile): Promise<void> {

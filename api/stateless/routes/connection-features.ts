@@ -12,8 +12,11 @@ import { ExportFeatureFormat } from '../../common/enums.js';
 import { enabledGeofence } from '../lib/control/feature.js';
 import { sql } from 'drizzle-orm';
 import * as Default from '../lib/constants.js';
+import { ConnectionFeatureControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const featureControl = new ConnectionFeatureControl(config);
+
     await schema.get('/connection/:connectionid/feature', {
         name: 'Get Features',
         group: 'ConnectionFeature',
@@ -53,12 +56,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            const { connection } = await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             const list = await config.models.ConnectionFeature.list({
                 limit: req.query.limit,
@@ -147,12 +145,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             if (req.query.path) {
                 await config.models.ConnectionFeature.delete(sql`
@@ -186,12 +179,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             coordEach(req.body.geometry, (coords) => {
                 if (coords.length === 2) coords.push(0);
@@ -235,12 +223,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
             await config.models.ConnectionFeature.delete(sql`
                 id = ${req.params.id}
@@ -270,17 +253,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security({ resources: [AuthResourceAccess.CONNECTION, AuthResourceAccess.LAYER] }),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, {
-                resources: [
-                    { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    { access: AuthResourceAccess.LAYER },
-                ],
-            }, req.params.connectionid);
+            await Auth.is_connection(config, req, req.params.connectionid);
 
-            const feat = await config.models.ConnectionFeature.from(sql`
-                id = ${req.params.id}
-                AND connection = ${req.params.connectionid}
-            `);
+            const feat = await featureControl.from(req.params.connectionid, req.params.id);
 
             res.json({
                 type: 'Feature',

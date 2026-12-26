@@ -36,7 +36,10 @@
             class='overflow-auto'
             style='max-height: 250px;'
         >
-            <GroupSelect v-model='selected' />
+            <GroupSelect
+                v-model='selected'
+                direction='IN'
+            />
             <div
                 v-if='!canSave'
                 class='form-hint text-warning'

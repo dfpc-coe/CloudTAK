@@ -11,8 +11,11 @@ import DataMission from '../lib/data-mission.js';
 import { StandardResponse, DataResponse, DataListResponse } from '../../common/types.js';
 import { MissionSubscriberRole } from '@tak-ps/node-tak/lib/api/mission';
 import * as Default from '../lib/constants.js';
+import { DataControl } from '../../common/control/nested.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
+    const dataControl = new DataControl(config);
+
     await schema.get('/data', {
         private: true,
         name: 'List Data',
@@ -34,6 +37,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             total: Type.Integer(),
             items: Type.Array(DataListResponse),
         }),
+        security: Auth.security(),
     }, async (req, res) => {
         try {
             const profile = await Auth.as_profile(config, req);
@@ -88,9 +92,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
             }
@@ -138,9 +140,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const user = await Auth.as_user(config, req, { admin: true });
                 username = user.email;
             } else {
-                const { connection, auth } = await Auth.is_connection(config, req, {
-                    resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-                }, req.params.connectionid);
+                const { connection, auth } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
                 username = auth instanceof AuthUser ? auth.email : null;
@@ -203,12 +203,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    ],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
                 ConnectionControl.assertWritable(connection);
             }
@@ -221,8 +216,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             // TODO: Don't allow mission_diff to be turned on if there are non MISSION_READONLY subscribers
 
-            let data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== req.params.connectionid) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            let data = await dataControl.from(req.params.connectionid, req.params.dataid);
 
             data = await config.models.Data.commit(req.params.dataid, {
                 updated: sql`Now()`,
@@ -263,18 +257,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [
-                        { access: AuthResourceAccess.DATA, id: req.params.dataid },
-                        { access: AuthResourceAccess.CONNECTION, id: req.params.connectionid },
-                    ],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid, { data: req.params.dataid });
 
                 ConnectionControl.assertWritable(connection);
             }
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== req.params.connectionid) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(req.params.connectionid, req.params.dataid);
 
             try {
                 await DataMission.sync(config, data);
@@ -310,15 +298,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             if (req.params.connectionid === 0) {
                 await Auth.as_user(config, req, { admin: true });
             } else {
-                const { connection } = await Auth.is_connection(config, req, {
-                    resources: [{ access: AuthResourceAccess.CONNECTION, id: req.params.connectionid }],
-                }, req.params.connectionid);
+                const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
                 ConnectionControl.assertWritable(connection);
             }
 
-            const data = await config.models.Data.from(req.params.dataid);
-            if (data.connection !== req.params.connectionid) throw new Err(400, null, 'Data Sync does not belong to given Connection');
+            const data = await dataControl.from(req.params.connectionid, req.params.dataid);
 
             if (await config.models.Layer.augmented_count({
                 where: sql`layers_incoming.data = ${req.params.dataid}`,

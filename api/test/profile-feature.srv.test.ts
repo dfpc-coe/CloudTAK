@@ -424,4 +424,38 @@ test('PUT: api/profile/feature?archive=false&submit=true - submitted to TAK Serv
     assert.ok(!list.body.items.some((f: { id: string }) => f.id === 'live-uas'));
 });
 
+test('PUT: api/profile/feature - single position LineString', async () => {
+    const res = await flight.fetch('/api/profile/feature', {
+        method: 'PUT',
+        auth: {
+            bearer: flight.token.admin,
+        },
+        body: {
+            id: 'degenerate-line',
+            type: 'Feature',
+            path: '/',
+            properties: {
+                type: 'u-d-f',
+                how: 'h-g-i-g-o',
+                time: time,
+                start: time,
+                stale: time,
+                callsign: 'New Feature',
+                archived: true,
+                center: [-108.407, 39.19],
+            },
+            geometry: {
+                type: 'LineString',
+                coordinates: [[-108.407, 39.19]],
+            },
+        },
+    }, false);
+
+    assert.deepEqual(res.body, {
+        status: 400,
+        message: 'Geometry does not have enough positions',
+        messages: [],
+    });
+});
+
 flight.landing();

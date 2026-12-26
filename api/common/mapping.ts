@@ -1,6 +1,7 @@
 import type { Static, TObject, TSchema } from '@sinclair/typebox';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import jsonata from 'jsonata';
+import type jsonata from 'jsonata';
+import compile from './query.js';
 import Err from '@openaddresses/batch-error';
 import type { Feature } from '@tak-ps/node-cot';
 import handlebars from './handlebars.js';
@@ -490,7 +491,7 @@ export default class Mapping {
         try {
             let expression = this.expressions.get(query);
             if (!expression) {
-                expression = jsonata(query);
+                expression = compile(query);
                 this.expressions.set(query, expression);
             }
 

@@ -3,6 +3,9 @@ import type { Observable } from 'dexie';
 import { server as apiServer } from '../std.ts';
 import type { Server, Server_Update } from '../types.ts';
 import type { DBServer } from '../database.ts';
+import { coalesce, type BaseInterface_SyncOptions } from './interface.ts';
+
+const SYNC_CACHE_KEY = 'server';
 
 export default class ServerManager {
     static live(): Observable<Server | undefined> {
@@ -17,18 +20,26 @@ export default class ServerManager {
 
         if (server) return server;
 
-        return await ServerManager.sync();
+        return await ServerManager.sync({ maxAge: Infinity });
     }
 
-    static async sync(): Promise<Server> {
-        const res = await apiServer.GET('/api/server');
+    static async sync(opts: BaseInterface_SyncOptions = {}): Promise<Server> {
+        await coalesce(SYNC_CACHE_KEY, opts, async () => {
+            const res = await apiServer.GET('/api/server');
 
-        if (res.error) throw new Error(res.error.message);
+            if (res.error) throw new Error(res.error.message);
 
-        const server = res.data as DBServer;
-        server._id = 'server';
+            const server = res.data as DBServer;
+            server._id = 'server';
 
-        await db.server.put(server);
+            await db.transaction('rw', db.server, db.cache, async () => {
+                await db.server.put(server);
+                await db.cache.put({ key: SYNC_CACHE_KEY, updated: Date.now() });
+            });
+        });
+
+        const server = await db.server.get('server');
+        if (!server) throw new Error('Failed to sync server');
 
         return server;
     }

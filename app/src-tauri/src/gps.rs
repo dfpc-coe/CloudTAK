@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read};
+use std::io::{self, ErrorKind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use serialport::SerialPortType;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
-use crate::nmea::{is_sentence, Fix, Parser};
+use crate::nmea::{sentence, Fix, Parser};
 
 const BAUD_RATES: [u32; 5] = [9600, 4800, 19_200, 115_200, 38_400];
 const PROBE: Duration = Duration::from_secs(2);
@@ -48,8 +48,15 @@ impl Source {
 
 struct Receiver {
     port: String,
-    baud: Option<u32>,
+    baud: u32,
     fix: Option<(Fix, Instant)>,
+}
+
+enum Read {
+    // No other baud rate would open the port either
+    Unopened,
+    Silent,
+    Reported,
 }
 
 pub struct Gps {
@@ -95,7 +102,12 @@ fn ports() -> Vec<Port> {
                 return None;
             }
 
-            Some(Port { name: port.port_name, kind, detail, auto })
+            Some(Port {
+                name: port.port_name,
+                kind,
+                detail,
+                auto,
+            })
         })
         .collect();
 
@@ -114,7 +126,7 @@ fn open_error(err: &serialport::Error) -> String {
 }
 
 // Returns once the stream ends or goes quiet; true if it carried NMEA.
-fn pump(mut reader: impl Read, alive: impl Fn() -> bool, mut on_sentence: impl FnMut(Option<Fix>)) -> bool {
+fn pump(mut reader: impl io::Read, alive: impl Fn() -> bool, mut on_sentence: impl FnMut(Option<Fix>)) -> bool {
     let mut parser = Parser::default();
     let mut pending: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 512];
@@ -139,14 +151,12 @@ fn pump(mut reader: impl Read, alive: impl Fn() -> bool, mut on_sentence: impl F
             let line: Vec<u8> = pending.drain(..=end).collect();
             let Ok(line) = std::str::from_utf8(&line) else { continue };
 
-            if !is_sentence(line) {
-                continue;
-            }
+            let Some(body) = sentence(line) else { continue };
 
             locked = true;
             heard = Instant::now();
 
-            on_sentence(parser.feed(line));
+            on_sentence(parser.feed(body));
         }
 
         if pending.len() > MAX_LINE {
@@ -155,14 +165,6 @@ fn pump(mut reader: impl Read, alive: impl Fn() -> bool, mut on_sentence: impl F
     }
 
     locked
-}
-
-fn emit(app: &AppHandle, fix: &Fix) {
-    let script = format!("window.__cloudtakGps&&window.__cloudtakGps({})", fix_json(fix));
-
-    for window in app.webview_windows().values() {
-        let _ = window.eval(&script);
-    }
 }
 
 fn fix_json(fix: &Fix) -> Value {
@@ -216,7 +218,9 @@ impl Gps {
 
         if let Source::Port(name) = &selected {
             if !ports.iter().any(|port| port["name"] == name.as_str()) {
-                ports.push(json!({ "id": selected.id(), "name": name, "kind": "Serial", "detail": null, "connected": false }));
+                ports.push(
+                    json!({ "id": selected.id(), "name": name, "kind": "Serial", "detail": null, "connected": false }),
+                );
             }
         }
 
@@ -232,35 +236,13 @@ impl Gps {
         json!({ "selected": selected.id(), "ports": ports, "receiver": receiver })
     }
 
-    // Runs one receiver until it stops reporting; true if it ever reported.
-    fn track(
-        &self,
-        app: &AppHandle,
-        name: &str,
-        baud: Option<u32>,
-        run: impl FnOnce(&mut dyn FnMut(Option<Fix>)) -> bool,
-    ) -> bool {
-        let mut emitted: Option<Instant> = None;
-
-        let locked = run(&mut |fix| {
-            let mut receiver = self.receiver.lock().unwrap();
-            let receiver = receiver.get_or_insert_with(|| Receiver { port: name.to_owned(), baud, fix: None });
-
-            let Some(fix) = fix else { return };
-            receiver.fix = Some((fix.clone(), Instant::now()));
-
-            if emitted.is_none_or(|at| at.elapsed() >= MIN_EMIT) {
-                emitted = Some(Instant::now());
-                emit(app, &fix);
-            }
-        });
-
-        *self.receiver.lock().unwrap() = None;
-        locked
+    // False once the selected source has changed since `generation` was read
+    fn current(&self, generation: u64) -> bool {
+        self.generation.load(Ordering::Relaxed) == generation
     }
 
-    // None when the port cannot be opened, which no other baud rate would fix.
-    fn read_serial(&self, app: &AppHandle, name: &str, baud: u32, generation: u64) -> Option<bool> {
+    // Runs one receiver until it stops reporting
+    fn read_serial(&self, app: &AppHandle, name: &str, baud: u32, generation: u64) -> Read {
         let port = match serialport::new(name, baud).timeout(Duration::from_millis(250)).open() {
             Ok(port) => {
                 self.errors.lock().unwrap().remove(name);
@@ -268,13 +250,40 @@ impl Gps {
             }
             Err(err) => {
                 self.errors.lock().unwrap().insert(name.to_owned(), open_error(&err));
-                return None;
+                return Read::Unopened;
             }
         };
 
-        Some(self.track(app, name, Some(baud), |on_sentence| {
-            pump(port, || self.generation.load(Ordering::Relaxed) == generation, on_sentence)
-        }))
+        let mut emitted: Option<Instant> = None;
+
+        let locked = pump(
+            port,
+            || self.current(generation),
+            |fix| {
+                let mut receiver = self.receiver.lock().unwrap();
+                let receiver = receiver.get_or_insert_with(|| Receiver {
+                    port: name.to_owned(),
+                    baud,
+                    fix: None,
+                });
+
+                let Some(fix) = fix else { return };
+                receiver.fix = Some((fix.clone(), Instant::now()));
+
+                if emitted.is_none_or(|at| at.elapsed() >= MIN_EMIT) {
+                    emitted = Some(Instant::now());
+                    crate::broadcast(app, "__cloudtakGps", &fix_json(&fix));
+                }
+            },
+        );
+
+        *self.receiver.lock().unwrap() = None;
+
+        if locked {
+            Read::Reported
+        } else {
+            Read::Silent
+        }
     }
 
     pub fn spawn(self: &Arc<Self>, app: AppHandle) {
@@ -287,14 +296,18 @@ impl Gps {
 
             let names: Vec<String> = match source {
                 Source::System => Vec::new(),
-                Source::Auto => ports().into_iter().filter(|port| port.auto).map(|port| port.name).collect(),
+                Source::Auto => ports()
+                    .into_iter()
+                    .filter(|port| port.auto)
+                    .map(|port| port.name)
+                    .collect(),
                 Source::Port(name) => vec![name],
             };
 
             for name in names {
                 for baud in BAUD_RATES {
-                    if gps.generation.load(Ordering::Relaxed) != generation
-                        || gps.read_serial(&app, &name, baud, generation) != Some(false)
+                    if !gps.current(generation)
+                        || !matches!(gps.read_serial(&app, &name, baud, generation), Read::Silent)
                     {
                         break;
                     }
@@ -302,7 +315,7 @@ impl Gps {
             }
 
             let waited = Instant::now();
-            while waited.elapsed() < RESCAN && gps.generation.load(Ordering::Relaxed) == generation {
+            while waited.elapsed() < RESCAN && gps.current(generation) {
                 thread::sleep(Duration::from_millis(200));
             }
         });
@@ -324,21 +337,32 @@ mod tests {
         );
 
         let mut fixes = Vec::new();
-        pump(Cursor::new(stream.as_bytes().to_vec()), || true, |fix| fixes.extend(fix));
+        pump(
+            Cursor::new(stream.as_bytes().to_vec()),
+            || true,
+            |fix| fixes.extend(fix),
+        );
 
         assert_eq!(fixes.len(), 2);
-        assert_eq!(Source::parse("port:/dev/ttyUSB0"), Some(Source::Port("/dev/ttyUSB0".into())));
-        assert_eq!(Source::parse(&Source::Auto.id()), Some(Source::Auto));
-        assert_eq!(Source::parse("port:"), None);
         assert_eq!(fixes[1].altitude, Some(545.4));
         assert_eq!(fixes[1].heading, Some(84.4));
+    }
+
+    #[test]
+    fn source_ids_round_trip() {
+        assert_eq!(
+            Source::parse("port:/dev/ttyUSB0"),
+            Some(Source::Port("/dev/ttyUSB0".into()))
+        );
+        assert_eq!(Source::parse(&Source::Auto.id()), Some(Source::Auto));
+        assert_eq!(Source::parse("port:"), None);
     }
 
     #[test]
     fn pump_stops_when_disabled() {
         struct Endless;
 
-        impl Read for Endless {
+        impl io::Read for Endless {
             fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
                 buf[0] = b'x';
                 Ok(1)

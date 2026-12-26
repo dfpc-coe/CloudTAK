@@ -6,6 +6,7 @@ import * as pmtiles from 'pmtiles';
 import zlib from 'zlib';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import S3Client from './s3.js';
+import auth, { tokenGrantsFile } from './auth.js';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader as Pbf } from 'pbf';
 import tileCover from '@mapbox/tile-cover';
@@ -175,7 +176,8 @@ export class FileTiles {
 
     /**
      * Resolve a tile URL on this server to its archive so hosted basemaps can
-     * be read from S3 directly instead of through a loopback HTTP request
+     * be read from S3 directly instead of through a loopback HTTP request.
+     * Profile archives resolve only when the URL carries a token issued for that file
      */
     static fromURL(url: URL): FileTiles | null {
         let host: string;
@@ -187,10 +189,21 @@ export class FileTiles {
 
         if (url.hostname !== host) return null;
 
-        const match = url.pathname.match(/^(?:\/api)?\/tiles\/(public\/[^/]+|profile\/[^/]+\/[^/]+)\/tiles\/\d+\/\d+\/\d+\.\w+$/);
+        const match = url.pathname.match(/^(?:\/api)?\/tiles\/(?:public\/([^/]+)|profile\/([^/]+)\/([^/]+))\/tiles\/\d+\/\d+\/\d+\.\w+$/);
         if (!match) return null;
 
-        return new FileTiles(decodeURIComponent(match[1]));
+        if (match[1]) return new FileTiles(`public/${decodeURIComponent(match[1])}`);
+
+        const username = decodeURIComponent(match[2]);
+        const file = decodeURIComponent(match[3]);
+
+        try {
+            if (!tokenGrantsFile(auth(url.searchParams.get('token') || ''), username, file)) return null;
+        } catch {
+            return null;
+        }
+
+        return new FileTiles(`profile/${username}/${file}`);
     }
 
     /** Read a tile into memory, gunzipped. Null when the archive has no tile there */

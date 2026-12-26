@@ -92,6 +92,7 @@ import { IconDeviceFloppy, IconPencil, IconX } from '@tabler/icons-vue';
 import { TablerBadge, TablerBorder, TablerIconButton } from '@tak-ps/vue-tabler';
 import { ref, watch } from 'vue';
 import GroupSelect from './GroupSelect.vue';
+import type { ChannelDirection } from '../../../types.ts';
 
 const props = withDefaults(defineProps<{
     value: string[];
@@ -108,7 +109,7 @@ const props = withDefaults(defineProps<{
     fillHeight?: boolean;
     gap?: string;
     active?: boolean;
-    direction?: string;
+    direction?: ChannelDirection;
     limit?: number;
     saving?: boolean;
     saveLabel?: string;

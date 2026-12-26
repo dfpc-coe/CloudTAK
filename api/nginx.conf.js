@@ -95,11 +95,25 @@ http {
     include /etc/nginx/mime.types;
     default_type application/octet-stream;
 
-    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+    map $request_uri $log_uri {
+        "~*^(?<log_path>[^?]*)\\?(.*&)?token=" "$log_path?[REDACTED]";
+        default $request_uri;
+    }
+
+    log_format main '$remote_addr - $remote_user [$time_local] "$request_method $log_uri $server_protocol" '
         '$status $body_bytes_sent "$http_referer" '
         '"$http_user_agent" "$http_x_forwarded_for"';
 
     access_log  /var/log/nginx/access.log  main;
+
+    # The API returns uncompressed JSON (a long overlay list is over 100 KB, about 12% of that gzipped) and mobile
+    # clients are often on slow links. Tiles, images, archives and WebSocket traffic are left out
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_types application/json application/geo+json application/javascript application/xml image/svg+xml text/css text/plain text/xml;
 
     server {
         listen 5000;

@@ -4,7 +4,7 @@ import Err from '@openaddresses/batch-error';
 export type JWTToken = {
     access: string;
     email: string;
-    /** Optional file-scoped grant: '{username}/{file}' the token may access. */
+    /** The single file the token may access as '{username}/{file}' */
     file?: string;
     iat: number;
 };
@@ -17,15 +17,9 @@ export default function (token: string): JWTToken {
     }
 }
 
-/**
- * Returns true if the token grants access to `profile/{username}/{file}`.
- * Access is granted when the token is for the file owner, or carries a
- * `file` claim matching the requested path (for channel-shared files).
- */
+/** Returns true if the token was issued for `profile/{username}/{file}` */
 export function tokenGrantsFile(token: JWTToken, username: string, file: string): boolean {
-    if (token.access !== 'profile') return false;
-    if (token.email === username) return true;
-    return token.file === `${username}/${file}`;
+    return token.access === 'profile' && token.file === `${username}/${file}`;
 }
 
 export const USER_ACCESS = ['admin', 'agency', 'user'] as const;
@@ -36,6 +30,7 @@ export type AuthUser = {
     token: string;
     email: string;
     access: typeof USER_ACCESS[number];
+    is_admin(): boolean;
 };
 
 export type AuthResource = {
@@ -88,6 +83,7 @@ export function tokenParser(raw: string): Auth {
         token: raw,
         email: decoded.email,
         access,
+        is_admin: () => access === 'admin',
     };
 }
 

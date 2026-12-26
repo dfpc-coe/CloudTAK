@@ -460,6 +460,24 @@ test('PUT: api/basemap - import basemap from multipart TAK XML', async () => {
     assert.equal(res.body.format, 'jpeg');
 });
 
+test('PUT: api/basemap - multipart TAK XML over the size limit returns 413', async () => {
+    const body = new FormData();
+    body.append('file', new Blob([Buffer.alloc(1024 * 1024 + 1, 'a')], {
+        type: 'text/xml',
+    }), 'basemap.cot');
+
+    const res = await flight.fetch('/api/basemap', {
+        method: 'PUT',
+        auth: {
+            bearer: flight.token.admin,
+        },
+        body,
+    }, false);
+
+    assert.equal(res.status, 413);
+    assert.equal(res.body.message, 'Upload exceeds 1048576 bytes');
+});
+
 test('PUT: api/basemap - import ArcGIS MapServer layer', async () => {
     const ARCGIS_MAPSERVER_URL = 'https://sampleserver6.arcgisonline.com/arcgis/rest/services/USA/MapServer/1';
 

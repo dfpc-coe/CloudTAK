@@ -10,7 +10,6 @@ import type CoT from '@tak-ps/node-cot';
 import type { TAKAPI } from '@tak-ps/node-tak';
 import type { MissionOptions } from '@tak-ps/node-tak/lib/api/mission';
 import S3 from '../../common/aws/s3.js';
-import stream2buffer from './stream.js';
 import { profileUid } from '../../common/control/takserver.js';
 
 // TAK Server hands package CoTs to its async messaging pipeline before responding,
@@ -19,7 +18,8 @@ const CONFIRM_DELAYS_MS = [0, 250, 500, 1000, 2000];
 
 export type MissionAttachment = {
     name: string;
-    body: Buffer;
+    key: string;
+    size: number;
     uid: string;
 };
 
@@ -57,7 +57,8 @@ export async function resolveFeatures(
         attachments.push({
             uid,
             name: path.parse(attachment[0].Key).base,
-            body: await stream2buffer(await S3.get(attachment[0].Key)),
+            key: attachment[0].Key,
+            size: attachment[0].Size || 0,
         });
     }
 
@@ -130,10 +131,10 @@ export default class MissionPackage {
             for (const attachment of this.attachments) {
                 const uploaded = await api.Files.upload({
                     name: attachment.name,
-                    contentLength: attachment.body.length,
+                    contentLength: attachment.size,
                     keywords: [],
                     creatorUid: this.username,
-                }, attachment.body);
+                }, await S3.get(attachment.key));
 
                 hashes.push(uploaded.Hash);
             }

@@ -2,9 +2,11 @@ import jwt from 'jsonwebtoken';
 import Err from '@openaddresses/batch-error';
 import { CoTParser } from '@tak-ps/node-cot';
 import type { GeofenceStatus } from '../../../stateful/lib/connection-geofence.js';
-import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest } from '../../../common/hub/index.js';
+import type { HubClient, ConnStatus, PoolSummary, PresenceMap, SubmitCotsRequest, WebSocketRevoke } from '../../../common/hub/index.js';
 import type { WebSocket_Event } from '../../../common/enums.js';
+import type { Channel } from '../../../common/control/tak-channels.js';
 import type Config from '../../../common/config.js';
+import { segment } from '@tak-ps/node-tak/lib/utils/segment';
 
 const DEFAULT_TIMEOUT_MS = 10 * 1000;
 
@@ -115,8 +117,8 @@ export default class RemoteHub implements HubClient {
         return await this.#call('/connection/status', { ids });
     }
 
-    async connectionChannels(id: number | string): Promise<number[] | null> {
-        const res = await this.#call<{ channels: number[] | null }>('/connection/channels', { id }, {
+    async connectionChannels(id: number | string): Promise<Channel[] | null> {
+        const res = await this.#call<{ channels: Channel[] | null }>('/connection/channel', { id }, {
             timeout: 5 * 1000,
         });
 
@@ -166,8 +168,8 @@ export default class RemoteHub implements HubClient {
         });
     }
 
-    async wsRevoke(sessions: string[]): Promise<void> {
-        await this.#call('/ws/revoke', { sessions }, {
+    async wsRevoke(revoke: WebSocketRevoke): Promise<void> {
+        await this.#call('/ws/revoke', { sessions: [], ...revoke }, {
             timeout: 5 * 1000,
         });
     }
@@ -181,7 +183,7 @@ export default class RemoteHub implements HubClient {
     }
 
     async coreEntitySubmit(entity: string): Promise<void> {
-        await this.#call(`/core/entity/${encodeURIComponent(entity)}`, {});
+        await this.#call(`/core/entity/${segment(entity)}`, {});
     }
 
     async groupSync(): Promise<void> {

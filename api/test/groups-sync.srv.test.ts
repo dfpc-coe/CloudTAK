@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ScimGroupDirection } from '../common/enums.js';
+import { ChannelDirection } from '../common/enums.js';
 
 const flight = new Flight();
 
@@ -175,14 +175,14 @@ test('Groups Sync: SCIM provisioned Groups are only augmented', async () => {
         const read = await models.ScimGroup.generate({
             display_name: 'tak_MESA - LAW_READ',
             name: 'MESA - LAW',
-            direction: ScimGroupDirection.OUT,
+            direction: ChannelDirection.OUT,
             provisioned: true,
         });
 
         const write = await models.ScimGroup.generate({
             display_name: 'tak_MESA - LAW_WRITE',
             name: 'MESA - LAW',
-            direction: ScimGroupDirection.IN,
+            direction: ChannelDirection.IN,
             provisioned: true,
         });
 

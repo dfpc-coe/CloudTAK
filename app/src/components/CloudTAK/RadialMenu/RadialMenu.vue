@@ -33,8 +33,8 @@ import RadialRing from './RadialRing.vue';
 import type { RadialMenuItem } from './RadialRing.vue';
 import { fitOffset } from './geometry.ts';
 import type { Bounds, Point } from './geometry.ts';
-import { OriginMode } from '../../../base/cot.ts';
-import type COT from '../../../base/cot.ts';
+import COT, { OriginMode } from '../../../base/cot.ts';
+import { projectElevated } from '../../../utils/elevation-stems.ts';
 import Subscription from '../../../base/subscription.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import { useAppStore } from '../../../stores/app.ts';
@@ -73,12 +73,39 @@ const cot = shallowRef<COT>();
 const offset = ref<Point>({ x: 0, y: 0 });
 let bounds: Bounds | undefined;
 
+const radialElevation = Number(mapStore.radial.cot?.properties?.elevation);
+let lift: Point = { x: 0, y: 0 };
+
 watch(() => cot.value?.geometry, (geometry) => {
     if (popup.value && geometry && geometry.type === 'Point') {
         popup.value.setLngLat(geometry.coordinates as [number, number]);
+        elevate();
         fit();
     }
 });
+
+function elevation(): number | undefined {
+    if (cot.value) return COT.renderedElevation(cot.value);
+    return Number.isFinite(radialElevation) ? radialElevation : undefined;
+}
+
+// A Popup sits on the terrain, so it is offset up to where an elevated symbol is drawn
+function elevate(): void {
+    if (!popup.value) return;
+
+    const lngLat = popup.value.getLngLat();
+    const height = elevation();
+    const raised = height === undefined ? null : projectElevated(lngLat.lng, lngLat.lat, height);
+    const ground = raised && mapStore.map.project(lngLat);
+    const next = raised && ground
+        ? { x: Math.round(raised.x - ground.x), y: Math.round(raised.y - ground.y) }
+        : { x: 0, y: 0 };
+
+    if (next.x === lift.x && next.y === lift.y) return;
+    lift = next;
+    popup.value.setOffset([lift.x, lift.y]);
+    fit();
+}
 
 let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -91,6 +118,7 @@ onUnmounted(() => {
     if (timer) clearInterval(timer);
     mapStore.map.off('moveend', fit);
     mapStore.map.off('resize', fit);
+    mapStore.map.off('render', elevate);
     popup.value?.remove();
 });
 
@@ -98,9 +126,9 @@ onMounted(async () => {
     // Snapshot the radial state at mount - the store can be cleared or
     // repointed by another click while the awaits below are in flight
     const radialCot = mapStore.radial.cot;
-    const lngLat = mapStore.radial.lngLat;
+    const clicked = mapStore.radial.lngLat;
 
-    if (!lngLat) {
+    if (!clicked) {
         emit('close');
         return;
     }
@@ -116,6 +144,11 @@ onMounted(async () => {
 
     if (cancelled) return;
 
+    const geometry = cot.value?.geometry;
+    const lngLat: mapgl.LngLatLike = geometry?.type === 'Point'
+        ? [geometry.coordinates[0], geometry.coordinates[1]]
+        : clicked;
+
     popup.value = new mapgl.Popup({
         closeButton: false,
         closeOnClick: true,
@@ -124,6 +157,8 @@ onMounted(async () => {
         anchor: 'center',
         className: 'radial-menu-popup'
     }).setLngLat(lngLat);
+
+    elevate();
 
     menuItems.value = items;
     await nextTick();
@@ -141,6 +176,7 @@ onMounted(async () => {
 
     mapStore.map.on('moveend', fit);
     mapStore.map.on('resize', fit);
+    mapStore.map.on('render', elevate);
 
     timer = setInterval(async () => {
         if (cot.value) {
@@ -166,7 +202,8 @@ function fit() {
     if (!popup.value || !bounds) return;
 
     const { clientWidth: width, clientHeight: height } = mapStore.map.getContainer();
-    offset.value = fitOffset(bounds, mapStore.map.project(popup.value.getLngLat()), { width, height });
+    const anchor = mapStore.map.project(popup.value.getLngLat());
+    offset.value = fitOffset(bounds, { x: anchor.x + lift.x, y: anchor.y + lift.y }, { width, height });
 }
 
 async function genMenuItems(radialCot: typeof mapStore.radial.cot): Promise<RadialMenuItem[]> {

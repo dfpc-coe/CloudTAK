@@ -9,6 +9,8 @@ import { ProfileOverlay } from '../schema.js';
 import type { Basemap } from '../schema.js';
 import TAKServerControl, { profileUid } from './takserver.js';
 import type { Db } from '../models/utils.js';
+import { canReadScoped } from '../access.js';
+import type { Requester } from '../access.js';
 
 export type ProfileOverlayRow = InferSelectModel<typeof ProfileOverlay>;
 export type BasemapRow = InferSelectModel<typeof Basemap>;
@@ -205,16 +207,22 @@ export default class ProfileOverlayControl {
         }
     }
 
-    private async resolveType(body: { mode: string; mode_id?: string; type?: string }): Promise<string | undefined> {
-        if (body.type) return body.type;
-        if ((body.mode === 'basemap' || body.mode === 'overlay') && body.mode_id) {
-            return (await this.config.models.Basemap.from(parseInt(body.mode_id))).type;
+    /** The Basemap behind a `basemap` or `overlay` mode overlay - an overlay can only point at a Basemap its user can read */
+    async basemap(user: Requester, overlay: { mode: string; mode_id?: string | null }) {
+        if ((overlay.mode !== 'basemap' && overlay.mode !== 'overlay') || !overlay.mode_id) return undefined;
+
+        const basemap = await this.config.models.Basemap.from(parseInt(overlay.mode_id));
+
+        if (!canReadScoped(user, basemap)) {
+            throw new Err(400, null, 'You don\'t have permission to access this resource');
         }
-        return undefined;
+
+        return basemap;
     }
 
     /** Create an overlay, or patch the user's existing overlay at the same url */
-    async upsert(username: string, input: ProfileOverlayInput): Promise<{ overlay: ProfileOverlayRow; created: boolean }> {
+    async upsert(user: Requester, input: ProfileOverlayInput): Promise<{ overlay: ProfileOverlayRow; created: boolean }> {
+        const username = user.email;
         const { token, mode, ...patch } = input;
         patch.url = ProfileOverlayControl.normalizeUrl(mode, patch.url);
 
@@ -228,7 +236,8 @@ export default class ProfileOverlayControl {
         if (input.active) await this.activate(username, mode, existing?.id);
         if (typeof patch.parent === 'number') await this.ensureParent(username, mode, patch.parent, existing?.id);
 
-        patch.type = await this.resolveType({ mode, mode_id: patch.mode_id, type: patch.type });
+        const basemap = await this.basemap(user, { mode, mode_id: patch.mode_id });
+        patch.type = patch.type || basemap?.type;
 
         if (mode === 'basemap') patch.pos = -1;
 
@@ -274,7 +283,8 @@ export default class ProfileOverlayControl {
         return { overlay, created: true };
     }
 
-    async patch(username: string, id: number, input: ProfileOverlayPatch): Promise<ProfileOverlayRow> {
+    async patch(user: Requester, id: number, input: ProfileOverlayPatch): Promise<ProfileOverlayRow> {
+        const username = user.email;
         const overlay = await this.from(username, id);
 
         if (input.url) input.url = ProfileOverlayControl.normalizeUrl(overlay.mode, input.url);
@@ -282,12 +292,9 @@ export default class ProfileOverlayControl {
         if (typeof input.parent === 'number') await this.ensureParent(username, overlay.mode, input.parent, overlay.id);
         if (overlay.mode === 'basemap') input.pos = -1;
 
-        if (
-            input.styles === undefined
-            && (overlay.mode === 'basemap' || overlay.mode === 'overlay')
-            && input.mode_id && input.mode_id !== overlay.mode_id
-        ) {
-            input.styles = (await this.config.models.Basemap.from(parseInt(input.mode_id))).styles;
+        if (input.mode_id && input.mode_id !== overlay.mode_id) {
+            const basemap = await this.basemap(user, { mode: overlay.mode, mode_id: input.mode_id });
+            if (basemap && input.styles === undefined) input.styles = basemap.styles;
         }
 
         return await this.config.models.ProfileOverlay.commit(id, {
@@ -364,10 +371,11 @@ export default class ProfileOverlayControl {
      * Check that each overlay's backing resource still exists, deleting those that don't.
      * Basemap rows are returned alongside their overlays so callers can serialize without re-fetching
      */
-    async prune(username: string, overlays: Array<ProfileOverlayRow>): Promise<{
+    async prune(user: Requester, overlays: Array<ProfileOverlayRow>): Promise<{
         kept: Array<ResolvedOverlay>;
         removed: Array<ProfileOverlayRow>;
     }> {
+        const username = user.email;
         const api = overlays.some(o => o.mode === 'mission' && o.mode_id)
             ? await new TAKServerControl(this.config).asUser(username)
             : null;
@@ -388,7 +396,7 @@ export default class ProfileOverlayControl {
             } else if (overlay.mode === 'basemap' || overlay.mode === 'overlay') {
                 try {
                     if (!overlay.mode_id) throw new Error('mode_id is required');
-                    return { overlay, basemap: await this.config.models.Basemap.from(parseInt(overlay.mode_id)) };
+                    return { overlay, basemap: await this.basemap(user, overlay) };
                 } catch (err) {
                     console.error('Could not find basemap', err);
                     return null;

@@ -4,12 +4,13 @@ import Err from '@openaddresses/batch-error';
 import { Type } from '@sinclair/typebox';
 import type { InferSelectModel } from 'drizzle-orm';
 import { UAParser } from 'ua-parser-js';
-import { AuthUserAccess, accessFor, type AnyRequest } from '../../../common/auth.js';
+import { AuthUserAccessType, accessFor, type AuthUserAccess, type AnyRequest } from '../../../common/auth.js';
 import type { Profile } from '../../../common/schema.js';
 import type ConfigStateless from '../../config.js';
 import type Config from '../../../common/config.js';
-import type { HubClient } from '../../../common/hub/index.js';
+import { tokenHash, type HubClient, type WebSocketRevoke } from '../../../common/hub/index.js';
 import Provider from '../provider.js';
+import ProfileControl from '../../../common/control/profile.js';
 
 // Accepting the previous refresh token this soon after a rotation is a lost
 // race between two tabs, not a replay - reject it without revoking the session
@@ -27,7 +28,7 @@ export const CertificateStatusResponse = Type.Object({
 export const LoginResponse = Type.Object({
     token: Type.String(),
     refresh: Type.String({ description: 'Opaque token for POST /login/refresh - each use extends the session by the configured refresh lifetime' }),
-    access: Type.Enum(AuthUserAccess),
+    access: AuthUserAccessType,
     email: Type.String(),
     session: Type.String(),
     ...CertificateStatusResponse.properties,
@@ -55,12 +56,25 @@ export async function revokeSessions(config: Config & { hub?: HubClient }, sessi
 
     await config.models.ProfileSession.deleteMany(sessions);
 
+    await revokeWebSockets(config, { sessions });
+}
+
+/**
+ * Tell any WebSocket clients opened with the given API tokens to log out
+ */
+export async function revokeTokens(config: Config & { hub?: HubClient }, tokens: string[]): Promise<void> {
+    if (!tokens.length) return;
+
+    await revokeWebSockets(config, { tokens: tokens.map(tokenHash) });
+}
+
+export async function revokeWebSockets(config: Config & { hub?: HubClient }, revoke: WebSocketRevoke): Promise<void> {
     if (!config.hub) return;
 
     try {
-        await config.hub.wsRevoke(sessions);
+        await config.hub.wsRevoke(revoke);
     } catch (err) {
-        console.error('Error: Failed to close WebSocket clients of revoked sessions:', err);
+        console.error('Error: Failed to close revoked WebSocket clients:', err);
     }
 }
 
@@ -146,7 +160,10 @@ export async function refreshSession(
         throw new Err(401, null, 'Session has expired');
     }
 
-    const profile = await config.models.Profile.from(session.username);
+    const provided = await providerProfile(config, session.username);
+    if (Object.keys(provided).length) await config.models.Profile.commit(session.username, provided);
+
+    const profile = await new ProfileControl(config).fromUnchecked(session.username);
     if (profile.disabled) throw new Err(401, null, 'User is disabled');
 
     const hours = await expiries(config);
@@ -167,6 +184,46 @@ export async function refreshSession(
         refresh: next,
         ...await certificateStatus(config, profile),
     };
+}
+
+/**
+ * The Profile fields owned by the external User Provider, empty when none is
+ * configured or it cannot be reached
+ */
+async function providerProfile(
+    config: ConfigStateless,
+    username: string,
+): Promise<Partial<InferSelectModel<typeof Profile>>> {
+    const cotak = config.user?.get('cotak');
+    if (!cotak || !cotak.configured) return {};
+
+    try {
+        // `phone` is stored as a profile setting rather than a Profile column
+        const { phone, ...profile } = await cotak.login(username);
+
+        if (phone !== undefined) {
+            await config.models.ProfileConfig.commit(username, { 'tak::phone': String(phone ?? '') });
+        }
+
+        return profile;
+    } catch (err) {
+        console.error(err);
+        return {};
+    }
+}
+
+/**
+ * Stamp a login on the Profile, refreshing it from the external User
+ * Provider when one is configured
+ */
+export async function recordLogin(
+    config: ConfigStateless,
+    username: string,
+): Promise<InferSelectModel<typeof Profile>> {
+    return await config.models.Profile.commit(username, {
+        ...await providerProfile(config, username),
+        last_login: new Date().toISOString(),
+    });
 }
 
 /**
