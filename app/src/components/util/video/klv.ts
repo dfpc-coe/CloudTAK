@@ -76,6 +76,12 @@ function position(lat: number | undefined, lon: number | undefined): LngLat | un
     return [lon, lat];
 }
 
+/** `lon`, moved by whole turns to within 180° of `reference` */
+function nearLongitude(lon: number, reference: number): number {
+    if (Math.abs(lon - reference) <= 180) return lon;
+    return reference + ((lon - reference + 540) % 360) - 180;
+}
+
 function quad(points: (LngLat | undefined)[]): Quad | undefined {
     if (points.some((point) => !point)) return;
     return points as Quad;
@@ -208,13 +214,28 @@ function projectCorners(telemetry: Telemetry, aspect: number): Quad | undefined 
 export function footprint(telemetry: Telemetry, aspect = 16 / 9): Footprint | undefined {
     if (telemetry.platform && PLACEHOLDER_PLATFORMS.has(telemetry.platform)) return;
 
-    const corners = telemetry.corners ?? projectCorners(telemetry, aspect);
-    if (!corners) return;
+    const raw = telemetry.corners ?? projectCorners(telemetry, aspect);
+    if (!raw) return;
+
+    // Longitudes are kept next to each other, so a picture across 180° is not drawn around the world
+    const reference = telemetry.centre?.[0] ?? raw[0][0];
+    const corners = raw.map((c) => [nearLongitude(c[0], reference), c[1]]) as Quad;
 
     const centre = telemetry.centre ?? [
         corners.reduce((sum, c) => sum + c[0], 0) / 4,
         corners.reduce((sum, c) => sum + c[1], 0) / 4
     ];
 
-    return { corners, centre, sensor: telemetry.sensor };
+    // Corners sent by the feed are not to be trusted any further than the computed ones
+    const perLon = METRES_PER_DEGREE_LON * Math.cos(centre[1] * Math.PI / 180);
+    const tooFar = corners.some((c) => {
+        return Math.hypot((c[0] - centre[0]) * perLon, (c[1] - centre[1]) * METRES_PER_DEGREE_LAT) > MAX_FOOTPRINT_METRES;
+    });
+    if (tooFar) return;
+
+    const sensor = telemetry.sensor
+        ? [nearLongitude(telemetry.sensor[0], reference), telemetry.sensor[1]] as LngLat
+        : undefined;
+
+    return { corners, centre, sensor };
 }

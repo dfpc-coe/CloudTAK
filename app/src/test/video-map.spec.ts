@@ -11,9 +11,10 @@ const at = (lon: number): Footprint => ({
 
 /** Just enough of a map to see what was drawn, and in which order */
 function fakeMap() {
-    const sources = new Map<string, { spec: Record<string, unknown>, setData: ReturnType<typeof vi.fn>, setCoordinates: ReturnType<typeof vi.fn> }>();
+    const sources = new Map<string, { spec: Record<string, unknown>, setData: ReturnType<typeof vi.fn>, setCoordinates: ReturnType<typeof vi.fn>, play: ReturnType<typeof vi.fn>, pause: ReturnType<typeof vi.fn> }>();
     const layers: string[] = ['basemap', 'markers'];
     const paint = vi.fn();
+    const moved = vi.fn();
     const insert = (id: string, before?: string) => layers.splice(before ? layers.indexOf(before) : layers.length, 0, id);
     const images = new Set<string>();
     /** The image of each layer which draws one */
@@ -21,7 +22,7 @@ function fakeMap() {
 
     const map = {
         addSource: (id: string, spec: Record<string, unknown>) => {
-            sources.set(id, { spec, setData: vi.fn(), setCoordinates: vi.fn() });
+            sources.set(id, { spec, setData: vi.fn(), setCoordinates: vi.fn(), play: vi.fn(), pause: vi.fn() });
         },
         getSource: (id: string) => sources.get(id),
         removeSource: (id: string) => sources.delete(id),
@@ -35,14 +36,16 @@ function fakeMap() {
         setLayoutProperty: (id: string, _name: string, value: unknown) => icons.set(id, value),
         getLayer: (id: string) => layers.includes(id) ? id : undefined,
         removeLayer: (id: string) => layers.splice(layers.indexOf(id), 1),
+        getLayersOrder: () => [...layers],
         moveLayer: (id: string, before?: string) => {
+            moved(id);
             layers.splice(layers.indexOf(id), 1);
             insert(id, before);
         },
         setPaintProperty: paint
     };
 
-    return { map: map as unknown as MapLibreMap, sources, layers, paint, images, icons };
+    return { map: map as unknown as MapLibreMap, sources, layers, paint, moved, images, icons };
 }
 
 const video = () => {
@@ -119,6 +122,45 @@ describe('VideoMapOverlay', () => {
 
         expect(layers.indexOf('new-basemap')).toBeLessThan(layers.indexOf('video-map-a-outline'));
         expect(layers.at(-1)).toBe('markers');
+    });
+
+    it('leaves layers alone which are already under the markers', () => {
+        const { map, moved } = fakeMap();
+        const overlay = new VideoMapOverlay(map, 'a', () => 'markers');
+        overlay.update(at(1));
+        overlay.project(video());
+
+        overlay.update(at(2));
+
+        expect(moved).not.toHaveBeenCalled();
+        overlay.remove();
+    });
+
+    it('hands the map one picture per video frame, where the browser tells of them', () => {
+        const { map, sources } = fakeMap();
+        const overlay = new VideoMapOverlay(map, 'a', () => 'markers');
+        overlay.update(at(1));
+        const element = video();
+        const frames: ((now: number, frame: object) => void)[] = [];
+        element.requestVideoFrameCallback = (callback) => frames.push(callback as never);
+        element.cancelVideoFrameCallback = vi.fn();
+        const animation = vi.spyOn(window, 'requestAnimationFrame');
+
+        overlay.project(element);
+
+        const source = sources.get('video-map-a-picture')!;
+        expect(source.spec.animate).toBe(false);
+        expect(animation).not.toHaveBeenCalled();
+        expect(source.pause).not.toHaveBeenCalled();
+
+        frames.shift()!(0, {});
+        expect(source.play).toHaveBeenCalledOnce();
+        expect(source.pause).toHaveBeenCalledOnce();
+        expect(frames).toHaveLength(1);
+
+        overlay.remove();
+        expect(element.cancelVideoFrameCallback).toHaveBeenCalled();
+        animation.mockRestore();
     });
 
     it('takes the picture away and keeps the outline', () => {

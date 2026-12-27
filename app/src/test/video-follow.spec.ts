@@ -1,7 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, h } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const map = {
     isZooming: vi.fn(() => false),
@@ -57,19 +57,27 @@ async function onMap() {
         wrapper.findComponent(VideoPlayer).vm.$emit('telemetry', {});
         await flushPromises();
     };
+    /** Long enough for the next telemetry to be taken at once */
+    const wait = () => vi.advanceTimersByTimeAsync(250);
 
     await arrive();
     floats.videoOnMap = 'video';
     await flushPromises();
+    await wait();
 
-    return { wrapper, arrive };
+    return { wrapper, arrive, wait };
 }
 
 describe('following a video on the map', () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         vi.clearAllMocks();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         map.isZooming.mockReturnValue(false);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
     });
 
     it('keeps the camera\'s view centred', async () => {
@@ -81,14 +89,28 @@ describe('following a video on the map', () => {
         wrapper.unmount();
     });
 
+    it('moves the map once for telemetry arriving in a burst, to where the last of it says', async () => {
+        const { wrapper, arrive, wait } = await onMap();
+
+        await arrive();
+        await arrive();
+        await arrive();
+        expect(map.easeTo).toHaveBeenCalledOnce();
+
+        await wait();
+        expect(map.easeTo).toHaveBeenCalledTimes(2);
+        wrapper.unmount();
+    });
+
     it('does not cut a zoom short, such as the one which frames the video', async () => {
-        const { wrapper, arrive } = await onMap();
+        const { wrapper, arrive, wait } = await onMap();
         expect(map.fitBounds).toHaveBeenCalled();
         map.isZooming.mockReturnValue(true);
 
         await arrive();
         expect(map.easeTo).not.toHaveBeenCalled();
 
+        await wait();
         map.isZooming.mockReturnValue(false);
         await arrive();
         expect(map.easeTo).toHaveBeenCalledOnce();

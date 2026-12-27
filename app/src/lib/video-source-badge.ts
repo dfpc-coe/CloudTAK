@@ -24,7 +24,7 @@ export function sourceBadge(sourceType: string): ImageData | undefined {
     const size = SIZE * BADGE_PIXEL_RATIO;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
-    const context = canvas.getContext('2d');
+    const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return;
 
     const middle = size / 2;

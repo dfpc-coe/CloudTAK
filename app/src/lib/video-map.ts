@@ -6,6 +6,7 @@ import { sourceBadge, BADGE_PIXEL_RATIO } from './video-source-badge.ts';
 const MAX_EDGE = 1280;
 /** Never hold telemetry back longer than this to match the delay of the video */
 const MAX_DELAY_MS = 2000;
+const SHAPE_LAYERS = ['outline', 'ray', 'centre', 'sensor'];
 
 /**
  * One video stream drawn on the map: the outline of what the camera sees, the
@@ -77,11 +78,14 @@ export default class VideoMapOverlay {
         this.canvas = document.createElement('canvas');
         this.paint();
 
+        // Where the browser tells when a frame is shown, the map is only redrawn for a new one
+        const perFrame = typeof video.requestVideoFrameCallback === 'function';
+
         this.map.addSource(this.picture, {
             type: 'canvas',
             canvas: this.canvas,
             coordinates: this.current.corners,
-            animate: true
+            animate: !perFrame
         });
         this.map.addLayer({
             id: this.picture,
@@ -90,12 +94,15 @@ export default class VideoMapOverlay {
             paint: { 'raster-opacity': this.opacity, 'raster-fade-duration': 0 }
         }, this.map.getLayer(`${this.shapes}-outline`) ? `${this.shapes}-outline` : undefined);
 
-        const tick = () => {
-            this.paint();
+        if (perFrame) {
+            this.onVideoFrame(video);
+        } else {
+            const tick = () => {
+                this.paint();
+                this.frame = requestAnimationFrame(tick);
+            };
             this.frame = requestAnimationFrame(tick);
-        };
-        this.frame = requestAnimationFrame(tick);
-        this.measureDelay();
+        }
     }
 
     unproject(): void {
@@ -120,7 +127,7 @@ export default class VideoMapOverlay {
 
         try {
             this.unproject();
-            for (const layer of ['outline', 'ray', 'centre', 'sensor']) {
+            for (const layer of SHAPE_LAYERS) {
                 if (this.map.getLayer(`${this.shapes}-${layer}`)) this.map.removeLayer(`${this.shapes}-${layer}`);
             }
             if (this.map.getSource(this.shapes)) this.map.removeSource(this.shapes);
@@ -143,17 +150,21 @@ export default class VideoMapOverlay {
         canvas.getContext('2d')?.drawImage(video, 0, 0, width, height);
     }
 
-    /** How long a frame takes from arriving to being shown, where the browser tells */
-    private measureDelay(): void {
-        const video = this.video;
-        if (!video?.requestVideoFrameCallback) return;
-
+    /** Hand each new frame to the map, and learn how long it took from arriving to being shown */
+    private onVideoFrame(video: HTMLVideoElement): void {
         this.frameCallback = video.requestVideoFrameCallback((_now, frame) => {
             if (frame.receiveTime !== undefined) {
                 const delay = Math.min(Math.max(frame.expectedDisplayTime - frame.receiveTime, 0), MAX_DELAY_MS);
                 this.delay = this.delay ? this.delay * 0.9 + delay * 0.1 : delay;
             }
-            this.measureDelay();
+
+            this.paint();
+            // A canvas source takes in its canvas once each time it is paused
+            const source = this.map.getSource<CanvasSource>(this.picture);
+            source?.play();
+            source?.pause();
+
+            this.onVideoFrame(video);
         });
     }
 
@@ -196,9 +207,12 @@ export default class VideoMapOverlay {
         // A basemap added later lands above these layers, so put them back under the markers
         const below = this.below();
         if (!below) return;
-        for (const layer of [this.picture, ...['outline', 'ray', 'centre', 'sensor'].map((l) => `${this.shapes}-${l}`)]) {
-            if (this.map.getLayer(layer)) this.map.moveLayer(layer, below);
-        }
+        const layers = [this.picture, ...SHAPE_LAYERS.map((l) => `${this.shapes}-${l}`)].filter((l) => this.map.getLayer(l));
+        // Moving a layer makes the map place every label again, even if it ends up where it was
+        const order = this.map.getLayersOrder();
+        const anchor = order.indexOf(below);
+        if (anchor < 0 || layers.every((layer, i) => order[anchor - layers.length + i] === layer)) return;
+        for (const layer of layers) this.map.moveLayer(layer, below);
     }
 
     private addShapes(footprint: Footprint): void {

@@ -104,6 +104,22 @@ describe('footprint', () => {
         expect(footprint({ corners: SQUARE, centre: [174.0015, -41.0015] })!.corners).toEqual(SQUARE);
     });
 
+    it('ignores corners from the feed which are far from where the camera looks', () => {
+        expect(footprint({ corners: SQUARE, centre: [175, -41] })).toBeUndefined();
+        expect(footprint({ corners: [[170, -40], [178, -40], [178, -44], [170, -44]] })).toBeUndefined();
+    });
+
+    it('keeps a picture across 180° in one piece', () => {
+        const drawn = footprint({
+            corners: [[179.999, -44], [-179.999, -44], [-179.999, -44.001], [179.999, -44.001]],
+            sensor: [-179.99, -44]
+        })!;
+
+        near(drawn.corners, [[179.999, -44], [180.001, -44], [180.001, -44.001], [179.999, -44.001]]);
+        expect(drawn.centre[0]).toBeCloseTo(180, 5);
+        expect(drawn.sensor![0]).toBeCloseTo(180.01, 5);
+    });
+
     it('works out the corners when the feed sends none', () => {
         // Cross-checked against a separate implementation on the sample packet
         near(footprint(parseTelemetry(hex(SAMPLE))!)!.corners, [
