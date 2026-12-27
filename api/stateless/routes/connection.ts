@@ -14,6 +14,7 @@ import Schema from '@openaddresses/batch-schema';
 import * as Default from '../lib/constants.js';
 import { generateClientP12, generateTrustP12 } from '../lib/certificate.js';
 import { uniqueViolation } from '../lib/pg-error.js';
+import revokeMachineUserCertificate from '../lib/connection-revoke.js';
 import ProfileControl from '../../common/control/profile.js';
 
 export default async function router(schema: Schema, config: ConfigStateless) {
@@ -522,7 +523,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security(),
     }, async (req, res) => {
         try {
-            await Auth.is_connection(config, req, req.params.connectionid);
+            const { connection } = await Auth.is_connection(config, req, req.params.connectionid);
 
             if (await config.models.Layer.count({
                 where: sql`connection = ${req.params.connectionid}`,
@@ -556,6 +557,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 const profile = await profileControl.from(user, user.email);
 
                 if (profile.id) {
+                    // Before the machine user is removed: it identifies the certificate to revoke
+                    await revokeMachineUserCertificate(config, cotak, profile.id, connection);
+
                     // I don't know how to figure out if the connection was created with a machine user and hence registered
                     // with COTAK, so just firing off the delete, which won't error out if no integration found.
                     await cotak.deleteMachineUser(profile.id, {
