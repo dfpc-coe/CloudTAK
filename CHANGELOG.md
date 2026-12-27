@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: GPS Panel: long coordinates, such as degrees with minutes and seconds, ran past the edge of the panel. They are now set smaller so that the whole coordinate shows inside it - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2234
+
 ### v14.22.1 - 2026-12-26
 
 - :bug: Import Worker: the conversion tools of every import ran as the same unprivileged user in working directories that user could write to, so a tool taken over by an uploaded file could read or replace the files of another user's import, or leave a link for the worker to read a file of its own through. Each concurrent import now runs its tools as its own user in a working directory no other import can enter and in which the tools cannot replace the worker's files, and the worker only reads tool output from regular files, never through a symbolic link
