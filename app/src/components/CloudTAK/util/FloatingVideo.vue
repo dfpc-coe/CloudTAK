@@ -128,7 +128,7 @@
             <TablerIconButton
                 v-if='canShowOnMap'
                 title='Show on map'
-                @click='floatStore.videoOnMap = uid'
+                @click='moveToMap'
             >
                 <IconMapShare
                     :size='24'
@@ -213,6 +213,7 @@
  */
 
 import { ref, computed, watch, nextTick, onUnmounted, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { server } from '../../../std.ts';
 import StatusDot from './../../util/StatusDot.vue';
@@ -264,6 +265,14 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close']);
+
+const router = useRouter();
+
+async function moveToMap(): Promise<void> {
+    floatStore.videoOnMap = props.uid;
+    // On a phone the menu or details the video was opened from would hide the map
+    if (appStore.isMobileDetected) await router.push('/');
+}
 
 const video = ref(floatStore.panes.get(props.uid) as Pane<PaneVideoConfig>);
 
@@ -550,6 +559,30 @@ async function pushToWall(): Promise<void> {
 
     .video-map-bar__opacity {
         width: 70px;
+    }
+}
+
+/* A short screen has no room to hold the bar up high: it goes to the bottom edge,
+ * in the gap between the GPS panel (220px) and the map's scale and attribution */
+@media (orientation: landscape) and (max-height: 500px) {
+    .video-map-bar {
+        left: calc(236px + env(safe-area-inset-left, 0px));
+        right: auto;
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+        /* 494px: the GPS panel, the attribution and their gaps. Narrower phones wrap the controls */
+        max-width: max(210px, calc(100vw - 494px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+        flex-wrap: wrap;
+        justify-content: center;
+        transform: none;
+    }
+
+    .video-map-bar__title {
+        min-width: 0;
+    }
+
+    .video-map-bar__opacity {
+        flex-shrink: 1;
+        width: 80px;
     }
 }
 
