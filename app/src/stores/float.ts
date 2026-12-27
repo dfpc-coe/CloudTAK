@@ -101,9 +101,12 @@ function defaultPosition(corner: PaneCorner = 'top-left', width = PANE_DEFAULT_W
 export const useFloatStore = defineStore('float', {
     state: (): {
         panes: Map<string, Pane>
+        /** The one video pane whose picture is drawn on the map */
+        videoOnMap?: string
     } => {
         return {
-            panes: new Map()
+            panes: new Map(),
+            videoOnMap: undefined
         }
     },
     actions: {

@@ -5,6 +5,7 @@
     >
         <div
             class='floating-pane-modal-frame w-100 d-flex flex-column overflow-hidden'
+            :class='{ "floating-pane--offstage": offstage, "floating-pane--peek": peek }'
             v-bind='$attrs'
         >
             <div
@@ -45,6 +46,7 @@
         v-else
         ref='container'
         class='position-absolute cloudtak-panel resizable-content d-flex flex-column'
+        :class='{ "floating-pane--offstage": offstage }'
         v-bind='$attrs'
     >
         <div
@@ -116,6 +118,16 @@ const props = defineProps({
         required: true
     },
     modal: {
+        type: Boolean,
+        default: false
+    },
+    /** Keep the content alive (a playing video, say) but out of sight and out of the way */
+    offstage: {
+        type: Boolean,
+        default: false
+    },
+    /** On a small screen, shrink out of the way so the map behind can be tapped */
+    peek: {
         type: Boolean,
         default: false
     },
@@ -278,6 +290,48 @@ function touchEnd() {
 </script>
 
 <style>
+/*
+ * Invisible but still laid out: display: none would report a size of zero to the
+ * pane, and a browser may stop decoding a video it does not consider rendered.
+ * On small screens the whole modal has to get out of the way of the map
+ */
+.floating-pane--offstage:not(.floating-pane-modal-frame),
+.modal:has(.floating-pane--offstage) {
+    opacity: 0 !important;
+    z-index: -1 !important;
+}
+.floating-pane--offstage,
+.floating-pane--offstage *,
+.modal:has(.floating-pane--offstage),
+.modal:has(.floating-pane--offstage) * {
+    pointer-events: none !important;
+}
+/* A small screen's modal shrunk to the top, leaving the map clear to be tapped */
+.modal:has(.floating-pane--peek) {
+    pointer-events: none;
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+.modal:has(.floating-pane--peek) .modal-dialog {
+    align-items: flex-start;
+    margin-top: 0.5rem;
+}
+.modal:has(.floating-pane--peek) .modal-content {
+    pointer-events: auto;
+}
+.floating-pane-modal-frame.floating-pane--peek {
+    height: auto;
+    max-height: none;
+}
+/* Held sideways there is room beside the map rather than above it */
+@media (orientation: landscape) and (max-height: 500px) {
+    .modal:has(.floating-pane--peek) .modal-dialog {
+        max-width: 42vw;
+        margin-left: 0.5rem;
+    }
+}
+
 .dragging {
     cursor: move !important;
 }

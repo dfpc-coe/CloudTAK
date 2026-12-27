@@ -36,7 +36,7 @@
             />
         </template>
         <template v-else>
-            <div class='position-relative w-100 h-100'>
+            <div class='video-player__stage position-relative w-100 h-100'>
                 <live-video-player
                     :ref='bindPlayer'
                     class='live-video'
@@ -49,6 +49,8 @@
                         />
                     </live-video-skin>
                 </live-video-player>
+
+                <slot name='overlay' />
 
                 <TablerBadge
                     v-if='protocolLabel'
@@ -99,6 +101,7 @@ import '@videojs/html/live-video/skin';
 import { LiveVideoPlayerElement } from '@videojs/html/live-video';
 import Hls from 'hls.js';
 import WhepReader from './video/WhepReader.ts';
+import { parseTelemetry, type Telemetry } from './video/klv.ts';
 import { exposeStreamSource } from './video/stream-source.ts';
 import {
     isHlsSource,
@@ -133,6 +136,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+    /** KLV sent alongside a WebRTC stream */
+    telemetry: [telemetry: Telemetry];
     metadata: [metadata: VideoPlayerMetadata];
     protocol: [protocol: PlaybackProtocol];
     error: [error: Error];
@@ -197,6 +202,8 @@ function activeProtocol(): PlaybackProtocol | undefined {
 function videoElement(): HTMLVideoElement | undefined {
     return videoEl.value;
 }
+
+defineExpose({ videoElement });
 
 /**
  * Expose the media-ui-extensions live-edge properties on the native element
@@ -580,6 +587,15 @@ function createWebRTC(): void {
                 video.play().catch(e => console.error("Error playing video:", e));
 
                 startBufferMonitoring();
+            },
+            // MediaMTX forwards the stream's KLV track on a data channel
+            onDataChannel: (evt) => {
+                if (evt.channel.label !== 'KLV') return;
+                evt.channel.binaryType = 'arraybuffer';
+                evt.channel.onmessage = (message: MessageEvent<ArrayBuffer>) => {
+                    const telemetry = parseTelemetry(new Uint8Array(message.data));
+                    if (telemetry) emit('telemetry', telemetry);
+                };
             },
             onConnected: () => {
                 const stream = video.srcObject instanceof MediaStream ? video.srcObject : undefined;

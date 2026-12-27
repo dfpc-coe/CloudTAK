@@ -24,6 +24,9 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: A video with MISB 0601 (KLV) metadata now shows the camera's ground footprint on the map while its window is open, and a new `Show on map` button draws the live picture inside it (WebRTC playback only) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2220
+- :tada: A new `Show markers` button in the video window draws the map's points over a video with MISB 0601 (KLV) metadata, with their icons and callsigns (WebRTC playback only). `Align markers` corrects telemetry errors by dragging a marker onto its object, or by tapping the same spot in the video and on the map - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2228
+
 ### v14.22.1 - 2026-12-26
 
 - :bug: Import Worker: the conversion tools of every import ran as the same unprivileged user in working directories that user could write to, so a tool taken over by an uploaded file could read or replace the files of another user's import, or leave a link for the worker to read a file of its own through. Each concurrent import now runs its tools as its own user in a working directory no other import can enter and in which the tools cannot replace the worker's files, and the worker only reads tool output from regular files, never through a symbolic link
