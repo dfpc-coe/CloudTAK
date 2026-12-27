@@ -6,6 +6,7 @@ import { ref, shallowRef, computed, onUnmounted } from 'vue';
 import { camera, drag, correctFootprint, pictureWidth, NO_CORRECTION, type Correction, type PicturePoint } from './camera.ts';
 import type { Footprint, LngLat, Telemetry } from './klv.ts';
 import { SEARCH_REACH, type SightedPoint, type ViewedPoint } from './marker-layout.ts';
+import { telemetryAt, type Sample } from './telemetry-history.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import OverlayManager from '../../../base/overlay.ts';
 import { FeatureVisibility, GENERAL_SOURCE_ID } from '../../../stores/modules/feature-visibility.ts';
@@ -16,6 +17,10 @@ const TELEMETRY_STALE_MS = 10000;
 const REFRESH_MS = 500;
 /** Never hold telemetry back longer than this to match the delay of the video */
 const MAX_DELAY_MS = 2000;
+/** While a video frame has placed the markers this recently, the frames set their pace */
+const FRAME_DRIVEN_MS = 500;
+/** Enough packets to reach back past the delay of the video */
+const HISTORY = 100;
 
 /** True if the marker, or a folder it is in, has been hidden from the map */
 function isHidden(point: SightedPoint, source: string): boolean {
@@ -56,8 +61,12 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     let refresher: ReturnType<typeof setInterval> | undefined;
     let pending = new Set<ReturnType<typeof setTimeout>>();
     let delay = 0;
-    let measuring = false;
     let asking = false;
+    /** The video whose frames are being followed */
+    let followed: HTMLVideoElement | undefined;
+    /** When a video frame last placed the markers */
+    let framed = -Infinity;
+    let history: Sample[] = [];
 
     function aspect(): number | undefined {
         const element = video();
@@ -78,21 +87,43 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     /** Where the markers were before this alignment, to show how far they have moved */
     const ghosts = computed(() => aligning.value ? place(before.value) : []);
 
-    /** How long a frame takes from arriving to being shown, where the browser tells */
-    function measureDelay(): void {
+    /**
+     * Follow the video frame by frame, where the browser tells: to place the markers
+     * as each is shown, and to learn how long one takes from arriving to being shown
+     */
+    function followFrames(): void {
         const element = video();
-        if (!shown.value || !element?.requestVideoFrameCallback) {
-            measuring = false;
-            return;
-        }
-        measuring = true;
-        element.requestVideoFrameCallback((_now, frame) => {
+        // The player replaces its video element when it recovers from an error
+        if (!shown.value || !element?.requestVideoFrameCallback || element === followed) return;
+        followed = element;
+
+        const next = () => element.requestVideoFrameCallback((_now, frame) => {
+            if (followed !== element) return;
+            if (!shown.value) {
+                followed = undefined;
+                return;
+            }
             if (frame.receiveTime !== undefined) {
                 const latest = Math.min(Math.max(frame.expectedDisplayTime - frame.receiveTime, 0), MAX_DELAY_MS);
                 delay = delay ? delay * 0.9 + latest * 0.1 : latest;
+                placeAt(frame.receiveTime);
             }
-            measureDelay();
+            next();
         });
+        next();
+    }
+
+    /** Place the markers by the telemetry which came with the frame now on screen */
+    function placeAt(time: number): void {
+        const telemetry = telemetryAt(history, time);
+        if (!telemetry) return;
+
+        framed = performance.now();
+        for (const timer of pending) clearTimeout(timer);
+        pending.clear();
+
+        // The same object between the packets of a slow feed, which changes nothing
+        live.value = telemetry;
     }
 
     async function refresh(): Promise<void> {
@@ -135,9 +166,19 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
 
         clearTimeout(stale);
         stale = setTimeout(clear, TELEMETRY_STALE_MS);
-        if (shown.value && !measuring) measureDelay();
+        if (shown.value) {
+            followFrames();
+            history.push({ at: performance.now(), telemetry: next });
+            if (history.length > HISTORY) history.shift();
 
-        // The video plays a little behind the telemetry that came with it
+            if (performance.now() - framed < FRAME_DRIVEN_MS) {
+                available.value = true;
+                void refresh();
+                return;
+            }
+        }
+
+        // Without frames to go by: the video plays a little behind the telemetry that came with it
         if (!live.value || !delay) {
             apply(next);
             return;
@@ -154,9 +195,13 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         shown.value = value;
         clearInterval(refresher);
         sighted.value = [];
-        if (!value) return;
+        if (!value) {
+            history = [];
+            framed = -Infinity;
+            return;
+        }
         refresher = setInterval(() => void refresh(), REFRESH_MS);
-        if (!measuring) measureDelay();
+        followFrames();
         void refresh();
     }
 
@@ -253,6 +298,8 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         clearTimeout(stale);
         for (const timer of pending) clearTimeout(timer);
         pending = new Set();
+        history = [];
+        framed = -Infinity;
         live.value = undefined;
         available.value = false;
     }
