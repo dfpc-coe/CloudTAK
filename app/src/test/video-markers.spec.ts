@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 
@@ -203,6 +203,107 @@ describe('useVideoMarkers', () => {
 
         expect(markers.picking.value).toBeUndefined();
         expect(markers.picked.value).toBeUndefined();
+        wrapper.unmount();
+    });
+});
+
+describe('markers following the video frame by frame', () => {
+    /** As TELEMETRY, with the camera turned a little to the east */
+    const EAST: Telemetry = { ...TELEMETRY, centre: [174.001, -41] };
+
+    /** A video which shows a frame when told to */
+    function fakeVideo() {
+        let waiting: VideoFrameRequestCallback | undefined;
+        const element = {
+            videoWidth: 1920,
+            videoHeight: 1080,
+            requestVideoFrameCallback: (callback: VideoFrameRequestCallback) => {
+                waiting = callback;
+                return 1;
+            }
+        } as unknown as HTMLVideoElement;
+        const frame = (receiveTime: number | undefined) => {
+            const callback = waiting!;
+            waiting = undefined;
+            callback(0, { receiveTime, expectedDisplayTime: receiveTime ?? 0 } as VideoFrameCallbackMetadata);
+        };
+        return { element, frame, followed: () => !!waiting };
+    }
+
+    let clock = 0;
+
+    async function watching() {
+        const video = { current: fakeVideo() };
+        let markers!: ReturnType<typeof useVideoMarkers>;
+        const wrapper = mount(defineComponent({
+            setup() {
+                markers = useVideoMarkers(() => video.current.element);
+                return () => null;
+            }
+        }));
+        const arrive = async (at: number, telemetry: Telemetry) => {
+            clock = at;
+            markers.onTelemetry(telemetry);
+            await flushPromises();
+        };
+        markers.setShown(true);
+        await arrive(1000, TELEMETRY);
+        return { markers, wrapper, video, arrive, x: () => markers.points.value[0].x };
+    }
+
+    beforeEach(() => {
+        clock = 0;
+        vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('places them by the telemetry of when the frame on screen arrived', async () => {
+        const { wrapper, video, arrive, x } = await watching();
+        const before = x();
+        await arrive(1100, EAST);
+        const after = x();
+
+        video.current.frame(1050);
+        expect(x()).toBeLessThan(before);
+        expect(x()).toBeGreaterThan(after);
+        wrapper.unmount();
+    });
+
+    it('waits for the next frame once frames set the pace', async () => {
+        const { wrapper, video, arrive, x } = await watching();
+        video.current.frame(1000);
+        const before = x();
+
+        await arrive(1100, EAST);
+        expect(x()).toBe(before);
+
+        video.current.frame(1100);
+        expect(x()).not.toBe(before);
+        wrapper.unmount();
+    });
+
+    it('goes by arrival where frames do not say when they arrived, or have stopped', async () => {
+        const { wrapper, video, arrive, x } = await watching();
+        const before = x();
+        video.current.frame(undefined);
+        await arrive(1100, EAST);
+        expect(x()).not.toBe(before);
+
+        video.current.frame(1100);
+        const east = x();
+        await arrive(2000, TELEMETRY);
+        expect(x()).not.toBe(east);
+        wrapper.unmount();
+    });
+
+    it('follows the new video element when the player replaces it', async () => {
+        const { wrapper, video, arrive } = await watching();
+        video.current = fakeVideo();
+
+        await arrive(1100, EAST);
+
+        expect(video.current.followed()).toBe(true);
         wrapper.unmount();
     });
 });
