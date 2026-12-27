@@ -388,7 +388,8 @@ function onTelemetry(telemetry: Telemetry): void {
     if (!onMap.value) return;
     // The player replaces its video element when it recovers from an error
     if (element && overlay.projecting !== element) overlay.project(element);
-    if (follow.value) map.easeTo({ center: next.centre, duration: 500 });
+    // Moving the map now would cut short a zoom, such as the one which frames the video
+    if (follow.value && !map.isZooming()) map.easeTo({ center: next.centre, duration: 500 });
 }
 
 function onProtocol(protocol: PlaybackProtocol): void {

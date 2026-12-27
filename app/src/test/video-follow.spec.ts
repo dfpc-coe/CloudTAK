@@ -1,0 +1,97 @@
+import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { defineComponent, h } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const map = {
+    isZooming: vi.fn(() => false),
+    easeTo: vi.fn(),
+    fitBounds: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+};
+
+vi.mock('../stores/map.ts', () => ({ useMapStore: () => ({ map }) }));
+vi.mock('../base/overlay.ts', () => ({ default: { loaded: [] } }));
+vi.mock('../std.ts', () => ({ server: {}, std: vi.fn(), stdurl: vi.fn() }));
+vi.mock('../lib/video-wall.ts', () => ({ notifyVideoWall: vi.fn() }));
+vi.mock('../lib/video-map.ts', () => ({
+    default: class {
+        footprint = { centre: [174.78, -41.29], corners: [[174.77, -41.28], [174.79, -41.28], [174.79, -41.3], [174.77, -41.3]] };
+        projecting = undefined;
+        update = vi.fn();
+        project = vi.fn();
+        unproject = vi.fn();
+        setOpacity = vi.fn();
+        remove = vi.fn();
+    },
+}));
+vi.mock('../components/util/video/klv.ts', async (original) => ({
+    ...(await original<object>()),
+    footprint: () => ({ centre: [174.78, -41.29], corners: [] }),
+}));
+vi.mock('../components/CloudTAK/util/FloatingPane.vue', () => ({
+    default: { name: 'FloatingPane', template: '<div><slot /></div>' },
+}));
+vi.mock('../components/util/VideoPlayer.vue', () => ({
+    default: defineComponent({
+        name: 'VideoPlayer',
+        emits: ['telemetry', 'metadata', 'protocol'],
+        setup(_props, { expose }) {
+            expose({ videoElement: () => document.createElement('video') });
+            return () => h('div');
+        },
+    }),
+}));
+
+import FloatingVideo from '../components/CloudTAK/util/FloatingVideo.vue';
+import VideoPlayer from '../components/util/VideoPlayer.vue';
+import { useFloatStore } from '../stores/float.ts';
+
+async function onMap() {
+    const floats = useFloatStore();
+    floats.panes.set('video', { config: { url: 'https://example.invalid/live' } } as never);
+
+    const wrapper = mount(FloatingVideo, { props: { uid: 'video' } });
+    const arrive = async () => {
+        wrapper.findComponent(VideoPlayer).vm.$emit('telemetry', {});
+        await flushPromises();
+    };
+
+    await arrive();
+    floats.videoOnMap = 'video';
+    await flushPromises();
+
+    return { wrapper, arrive };
+}
+
+describe('following a video on the map', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        vi.clearAllMocks();
+        map.isZooming.mockReturnValue(false);
+    });
+
+    it('keeps the camera\'s view centred', async () => {
+        const { wrapper, arrive } = await onMap();
+
+        await arrive();
+
+        expect(map.easeTo).toHaveBeenCalledWith({ center: [174.78, -41.29], duration: 500 });
+        wrapper.unmount();
+    });
+
+    it('does not cut a zoom short, such as the one which frames the video', async () => {
+        const { wrapper, arrive } = await onMap();
+        expect(map.fitBounds).toHaveBeenCalled();
+        map.isZooming.mockReturnValue(true);
+
+        await arrive();
+        expect(map.easeTo).not.toHaveBeenCalled();
+
+        map.isZooming.mockReturnValue(false);
+        await arrive();
+        expect(map.easeTo).toHaveBeenCalledOnce();
+        wrapper.unmount();
+    });
+});
