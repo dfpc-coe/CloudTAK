@@ -16,7 +16,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import jsonata from 'jsonata';
+import jsonata from '@tak-ps/jsonata';
 import { TablerInput } from '@tak-ps/vue-tabler';
 
 const props = defineProps({

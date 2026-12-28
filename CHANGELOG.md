@@ -24,6 +24,7 @@ t CHANGELOG
 
 ### Pending Release
 
+- :arrow_up: Layer Filter, Style & Mapping queries and client side filters are now evaluated by `@tak-ps/jsonata` v2.5.0 in place of `jsonata` - a hardened build of the JSONata library - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server
 - :bug: GPS Panel: long coordinates, such as degrees with minutes and seconds, ran past the edge of the panel. They are now set smaller so that the whole coordinate shows inside it - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2234
 
 ### v14.22.1 - 2026-12-26
