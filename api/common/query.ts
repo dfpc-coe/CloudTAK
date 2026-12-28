@@ -1,4 +1,4 @@
-import jsonata from 'jsonata';
+import jsonata from '@tak-ps/jsonata';
 import { RE2JS } from 're2js';
 
 export const QUERY_TIMEOUT = 100;

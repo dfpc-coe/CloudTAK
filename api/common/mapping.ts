@@ -1,6 +1,6 @@
 import type { Static, TObject, TSchema } from '@sinclair/typebox';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type jsonata from 'jsonata';
+import type jsonata from '@tak-ps/jsonata';
 import compile from './query.js';
 import Err from '@openaddresses/batch-error';
 import type { Feature } from '@tak-ps/node-cot';

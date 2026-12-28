@@ -7,7 +7,7 @@ import { server, bearer } from '../std.ts';
 import { db, withDbRetry, isDatabaseSuspended, deferFeaturePersist, takeDeferredFeatureIds } from '../database.ts';
 import type { DBSubscriptionChanges, DBFeature } from '../database.ts';
 import { LngLatBounds } from 'maplibre-gl'
-import jsonata from 'jsonata';
+import jsonata from '@tak-ps/jsonata';
 import type Atlas from './atlas.ts';
 import Subscription from '../base/subscription.ts';
 import FeatureWriter from '../base/feature-writer.ts';
