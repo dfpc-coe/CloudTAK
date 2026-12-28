@@ -15,7 +15,7 @@ import { coordEach } from '@turf/meta'
 import COT, { OriginMode } from '../base/cot.ts';
 import FeatureOutbox, { OutboxState, isPendingFeature } from '../base/feature-outbox.ts';
 import ContactManager from '../base/contact.ts';
-import { camera, type Correction } from '../components/util/video/camera.ts';
+import { camera, markerRange, type Correction } from '../components/util/video/camera.ts';
 import { SEARCH_REACH, type SightedPoint } from '../components/util/video/marker-layout.ts';
 import { markerLook } from '../components/util/video/marker-look.ts';
 import type { LngLat, Telemetry } from '../components/util/video/klv.ts';
@@ -587,7 +587,8 @@ export default class AtlasDatabase {
         correction?: Correction
     ): Promise<SightedPoint[]> {
         const project = camera(telemetry, aspect, correction);
-        if (!project) return [];
+        const inRange = markerRange(telemetry);
+        if (!project || !inRange) return [];
 
         const seen = new Map<string, SightedPoint>();
         const consider = (
@@ -600,6 +601,7 @@ export default class AtlasDatabase {
             if (geometry.type !== 'Point' || seen.has(id)) return;
             if (COT.renderedElevation(feature) !== undefined) return;
             const point: LngLat = [geometry.coordinates[0], geometry.coordinates[1]];
+            if (!inRange(point)) return;
             const at = project(point);
             if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > SEARCH_REACH) return;
             seen.set(id, { id, callsign: properties.callsign || '', path, mission, point, ...markerLook(properties) });

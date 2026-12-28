@@ -75,6 +75,47 @@ describe('AtlasDatabase: points around what a video sees', () => {
             .toMatchObject([{ id: 'aside' }]);
     });
 
+    it('leaves out what is far behind the point looked at', async () => {
+        // A shallow look, 2 km north from 200 m up: the far points are just under the skyline
+        const shallow: Telemetry = { ...TELEMETRY, sensor: [174, -41.018], altitude: 200 };
+        const database = setup(
+            feature('looked-at', [174, -41]),
+            feature('near', [174, -40.98]),     // 4 km
+            feature('far', [174, -40.95]),      // 8 km
+            feature('beyond', [174, -37.4]),    // 400 km, well over the horizon
+        );
+
+        const seen = await database.inView(shallow, 16 / 9, []);
+
+        expect(seen.map((p) => p.id)).toEqual(['looked-at', 'near']);
+    });
+
+    it('reaches further the further the camera looks', async () => {
+        // 10 km north from 1000 m up, so markers out to about 30 km
+        const long: Telemetry = { ...TELEMETRY, sensor: [174, -41.09], altitude: 1000 };
+        const database = setup(
+            feature('behind-target', [174, -40.89]),    // 22 km
+            feature('too-far', [174, -40.7]),           // 43 km
+        );
+
+        const seen = await database.inView(long, 16 / 9, []);
+
+        expect(seen.map((p) => p.id)).toEqual(['behind-target']);
+    });
+
+    it('stops at the horizon of a low camera', async () => {
+        // 20 m up and looking 10 km north: the horizon is 16 km off
+        const low: Telemetry = { ...TELEMETRY, sensor: [174, -41.09], altitude: 20 };
+        const database = setup(
+            feature('this-side', [174, -40.96]),    // 14 km
+            feature('over', [174, -40.91]),         // 20 km
+        );
+
+        const seen = await database.inView(low, 16 / 9, []);
+
+        expect(seen.map((p) => p.id)).toEqual(['this-side']);
+    });
+
     it('includes the markers of the Data Syncs asked for', async () => {
         subscription.mockResolvedValue({ feature: { list: async () => [feature('shared', [174, -41])] } });
 
