@@ -22,7 +22,12 @@ COPY --from=build /usr/local/bin/tippecanoe* /usr/local/bin/
 COPY --from=build /usr/local/bin/tile-join /usr/local/bin/
 
 RUN apk add --no-cache curl gcompat libstdc++ sqlite-libs zlib \
-    gdal-tools gdal-driver-all
+    gdal-tools gdal-driver-all su-exec
+
+# First of the range of unprivileged users the conversion tools run as, one
+# per concurrent import (see CHILD_RUN_AS in tasks/events/src/utils.ts)
+RUN addgroup -S -g 20000 gdal && adduser -S -u 20000 -G gdal -H -s /sbin/nologin gdal
+ENV CHILD_RUN_AS=gdal
 
 # PMTiles: https://github.com/protomaps/go-pmtiles/releases
 RUN export VERSION_PMTILES='1.28.3' && \

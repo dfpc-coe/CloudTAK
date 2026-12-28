@@ -1,6 +1,7 @@
 import CP from 'child_process';
 import type { Readable } from 'node:stream';
 import stream from 'node:stream';
+import { TOOL_TIMEOUT, childEnv, dropPrivilege } from './utils.ts';
 
 /**
  * Create a new Tippecanoe instance
@@ -89,8 +90,11 @@ export default class Tippecanoe {
 
             console.log(`tippecanoe ${base.join(' ')}`);
             let stderr = '';
-            const tippecanoe = CP.spawn('tippecanoe', base, {
-                env: process.env,
+            const [cmd, args] = dropPrivilege('tippecanoe', base);
+            const tippecanoe = CP.spawn(cmd, args, {
+                env: childEnv(),
+                timeout: TOOL_TIMEOUT,
+                killSignal: 'SIGKILL',
             })
                 .on('error', reject)
                 .on('close', (code, signal) => {
@@ -161,8 +165,11 @@ export default class Tippecanoe {
             if (options.limit.size === false) base = base.concat(['--no-tile-size-limit']);
 
             let stderr = '';
-            const tilejoin = CP.spawn('tile-join', base, {
-                env: process.env,
+            const [cmd, args] = dropPrivilege('tile-join', base);
+            const tilejoin = CP.spawn(cmd, args, {
+                env: childEnv(),
+                timeout: TOOL_TIMEOUT,
+                killSignal: 'SIGKILL',
             })
                 .on('error', reject)
                 .on('close', (code, signal) => {

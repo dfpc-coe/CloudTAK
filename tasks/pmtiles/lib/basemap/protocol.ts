@@ -2,7 +2,7 @@ import type { Response } from 'express';
 import type { Static } from '@sinclair/typebox';
 import Err from '@openaddresses/batch-error';
 import undici from 'undici';
-import { isSafeUrl } from '@tak-ps/node-safeurl';
+import { guardedAgent, BLOCKED_CODE } from '@tak-ps/node-safeurl';
 import { Tile } from '@tak-ps/node-tiles';
 import { TileJSON, TileJSONActions } from '../tilejson.js';
 import type { BasemapConfig } from '../basemap.js';
@@ -35,6 +35,23 @@ export type ResolvedTileOpts = TileOpts & {
 export interface TileBuffer {
     data: Buffer;
     contentType?: string;
+}
+
+/** Upstream requests refuse internal addresses - only turned off by tests that mock an upstream on loopback */
+export const UpstreamGuard = { enabled: true };
+
+const guard = guardedAgent();
+
+function upstreamDispatcher(): undici.Dispatcher | undefined {
+    return UpstreamGuard.enabled ? guard : undefined;
+}
+
+function blockedReason(err: unknown): string | null {
+    for (let cur = err, depth = 0; cur instanceof Error && depth < 5; cur = cur.cause, depth++) {
+        if ((cur as NodeJS.ErrnoException).code === BLOCKED_CODE) return cur.message;
+    }
+
+    return null;
 }
 
 // A stalled upstream holds a Lambda concurrency slot until it gives up
@@ -143,6 +160,16 @@ export class BasemapProtocol {
         return { ...opts, headers };
     }
 
+    /** Options for an upstream fetch whose result is cached for other users */
+    static sharedOpts(opts?: TileOpts): TileOpts {
+        const headers = { ...opts?.headers };
+        for (const key of Object.keys(headers)) {
+            if (key.toLowerCase() === 'accept-language') delete headers[key];
+        }
+
+        return { ...opts, headers };
+    }
+
     /** Cache-Control for a tile, capped at the basemap's update frequency */
     cacheControl(): string {
         return `public, max-age=${this.basemap.frequency || 3600}`;
@@ -214,15 +241,11 @@ export class BasemapProtocol {
      */
     protected async fetchBuffer(url: URL, opts: ResolvedTileOpts): Promise<TileBuffer | null> {
         try {
-            if (process.env.StackName !== 'test') {
-                const { safe, reason } = await isSafeUrl(url.href);
-                if (!safe) throw new Err(400, null, `Blocked tile URL: ${reason}`);
-            }
-
             const upstream = await undici.request(url, {
                 method: 'GET',
                 headers: opts.headers as Record<string, string>,
                 signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+                dispatcher: upstreamDispatcher(),
             });
 
             if (upstream.statusCode === 204 || upstream.statusCode === 404) {
@@ -267,6 +290,8 @@ export class BasemapProtocol {
             };
         } catch (err) {
             if (err instanceof Err) throw err;
+            const blocked = blockedReason(err);
+            if (blocked) throw new Err(400, null, blocked);
             throw new Err(502, err instanceof Error ? err : new Error(String(err)), 'Failed to fetch tile');
         }
     }
@@ -277,15 +302,11 @@ export class BasemapProtocol {
      */
     protected async pipe(url: URL, res: Response, opts: ResolvedTileOpts): Promise<void> {
         try {
-            if (process.env.StackName !== 'test') {
-                const { safe, reason } = await isSafeUrl(url.href);
-                if (!safe) throw new Err(400, null, `Blocked tile URL: ${reason}`);
-            }
-
             const upstream = await undici.request(url, {
                 method: 'GET',
                 headers: opts.headers as Record<string, string>,
                 signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+                dispatcher: upstreamDispatcher(),
             });
 
             const contentLength = Number(upstream.headers['content-length']);
@@ -347,6 +368,8 @@ export class BasemapProtocol {
             });
         } catch (err) {
             if (res.headersSent || err instanceof Err) throw err;
+            const blocked = blockedReason(err);
+            if (blocked) throw new Err(400, null, blocked);
             throw new Err(400, err instanceof Error ? err : new Error(String(err)), 'Failed to fetch tile');
         }
     }

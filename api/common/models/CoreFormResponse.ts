@@ -124,6 +124,49 @@ export default class CoreFormResponseModel extends Modeler<typeof CoreFormRespon
         return new Set(pgres.map(r => r.form));
     }
 
+    /**
+     * Is a Form tied to a Core Event - the Event already has a Response to it,
+     * or it is attached to a Column of a Board the Event sits on or of one of
+     * the given Channels
+     */
+    async tied(form: string, event: string, channels: number[]): Promise<boolean> {
+        const channel = channels.length
+            ? sql`core_entity_board.channel IN (${sql.join(channels.map(c => sql`${c}`), sql`, `)})`
+            : sql`False`;
+
+        const pgres = await this.pool.execute<{ tied: boolean }>(sql`
+            SELECT (
+                EXISTS (
+                    SELECT 1
+                    FROM core_entity_response
+                        INNER JOIN core_form_response
+                            ON core_form_response.id = core_entity_response.response
+                    WHERE core_form_response.form = ${form}
+                    AND core_entity_response.event = ${event}
+                ) OR EXISTS (
+                    SELECT 1
+                    FROM core_form_column
+                        INNER JOIN core_entity_board_column
+                            ON core_entity_board_column.id = core_form_column."column"
+                        INNER JOIN core_entity_board
+                            ON core_entity_board.id = core_entity_board_column.board
+                    WHERE core_form_column.form = ${form}
+                    AND (
+                        ${channel}
+                        OR EXISTS (
+                            SELECT 1
+                            FROM core_entity_board_event
+                            WHERE core_entity_board_event.board = core_entity_board.id
+                            AND core_entity_board_event.event = ${event}
+                        )
+                    )
+                )
+            ) AS tied
+        `);
+
+        return pgres[0]?.tied === true;
+    }
+
     async update(id: string, input: {
         response: Record<string, unknown>;
     }) {

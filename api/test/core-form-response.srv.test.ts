@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import Flight from './flight.js';
 
 const flight = new Flight();
@@ -839,6 +840,311 @@ test('PATCH: api/core/form/:form/response/:response - 403 for linking an Event w
         assert.equal(res.status, 403);
     } catch (err) {
         assert.ifError(err);
+    }
+});
+
+/** Report the given channels to every certificate, active, with the given directions */
+function memberOf(directions: string[], channels: number[] = [7]) {
+    return async (request: IncomingMessage, response: ServerResponse): Promise<boolean> => {
+        if (request.method !== 'GET' || request.url !== '/Marti/api/groups/all?useCache=true') return false;
+
+        response.setHeader('Content-Type', 'application/json');
+        response.write(JSON.stringify({
+            version: '3',
+            type: 'com.bbn.marti.remote.groups.Group',
+            data: channels.flatMap(bitpos => directions.map(direction => ({ name: `Channel ${bitpos}`, direction, created: '2026-01-01', type: 'SYSTEM', bitpos, active: true }))),
+        }));
+        response.end();
+        return true;
+    };
+}
+
+let sharedFormId: string;
+let privateFormId: string;
+
+test('Response - a read-only member cannot add a Response to an Event', async () => {
+    const readOnly = memberOf(['OUT']);
+
+    try {
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Channel Form', schema: { type: 'object' }, channels: [7] },
+        }, true);
+        sharedFormId = form.body.id;
+
+        flight.tak.mockMarti.unshift(readOnly);
+        await flight.refreshChannels('user@example.com');
+
+        const unlinked = await flight.fetch(`/api/core/form/${sharedFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {} },
+        }, true);
+
+        const res = await flight.fetch(`/api/core/form/${sharedFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [linkedEventId] },
+        }, false);
+        assert.equal(res.status, 403);
+        assert.equal(res.body.message, 'You have read-only access to the Channels this Event is shared with');
+
+        const patch = await flight.fetch(`/api/core/form/${sharedFormId}/response/${unlinked.body.id}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { events: [linkedEventId] },
+        }, false);
+        assert.equal(patch.status, 403);
+        assert.equal(patch.body.message, 'You have read-only access to the Channels this Event is shared with');
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(readOnly), 1);
+    }
+});
+
+test('Response - only the creator can add a Response to an Event with editing disabled', async () => {
+    const both = memberOf(['IN', 'OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(both);
+        await flight.refreshChannels('user@example.com');
+
+        const added = await flight.fetch(`/api/core/form/${sharedFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [linkedEventId] },
+        }, true);
+        assert.deepEqual(added.body.events, [linkedEventId]);
+
+        await flight.fetch(`/api/core/event/${linkedEventId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { editable: false },
+        }, true);
+
+        const res = await flight.fetch(`/api/core/form/${sharedFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [linkedEventId] },
+        }, false);
+        assert.equal(res.status, 403);
+        assert.equal(res.body.message, 'The Event creator has disabled editing of this Event');
+
+        const unchanged = await flight.fetch(`/api/core/form/${sharedFormId}/response/${added.body.id}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { response: { note: 'still mine' }, events: [linkedEventId] },
+        }, true);
+        assert.deepEqual(unchanged.body.events, [linkedEventId]);
+
+        await flight.fetch(`/api/core/form/${sharedFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { response: {}, events: [linkedEventId] },
+        }, true);
+
+        await flight.fetch(`/api/core/event/${linkedEventId}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.admin },
+            body: { editable: true },
+        }, true);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(both), 1);
+    }
+});
+
+test('Response - Event edit rights are enough for a Form tied to the Event', async () => {
+    const both = memberOf(['IN', 'OUT']);
+
+    try {
+        flight.tak.mockMarti.unshift(both);
+        await flight.refreshChannels('user@example.com');
+
+        const untied = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Untied Private Form', schema: { type: 'object' } },
+        }, true);
+
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Tied Private Form', schema: { type: 'object', required: ['done'], properties: { done: { type: 'boolean' } } } },
+        }, true);
+        privateFormId = form.body.id;
+
+        const before = await flight.fetch(`/api/core/form/${privateFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: { done: true }, events: [linkedEventId] },
+        }, false);
+        assert.equal(before.status, 403);
+        assert.equal(before.body.message, 'You do not have permission to access this Form');
+
+        await flight.fetch(`/api/core/form/${privateFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { response: { done: false }, events: [linkedEventId] },
+        }, true);
+
+        const res = await flight.fetch(`/api/core/form/${privateFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: { done: true }, events: [linkedEventId] },
+        }, true);
+        assert.equal(res.body.username, 'user@example.com');
+        assert.deepEqual(res.body.events, [linkedEventId]);
+
+        const invalid = await flight.fetch(`/api/core/form/${privateFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [linkedEventId] },
+        }, false);
+        assert.equal(invalid.status, 400);
+
+        const standalone = await flight.fetch(`/api/core/form/${privateFormId}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: { done: true } },
+        }, false);
+        assert.equal(standalone.status, 403);
+
+        const other = await flight.fetch(`/api/core/form/${untied.body.id}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [linkedEventId] },
+        }, false);
+        assert.equal(other.status, 403);
+
+        const get = await flight.fetch(`/api/core/form/${privateFormId}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, false);
+        assert.equal(get.status, 403);
+
+        const list = await flight.fetch(`/api/core/form/${privateFormId}/response`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, false);
+        assert.equal(list.status, 403);
+
+        const mine = await flight.fetch(`/api/core/form/${privateFormId}/response/${res.body.id}`, {
+            method: 'PATCH',
+            auth: { bearer: flight.token.user },
+            body: { response: { done: false } },
+        }, true);
+        assert.deepEqual(mine.body.response, { done: false });
+
+        const all = await flight.fetch(`/api/core/event/${linkedEventId}/response`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+        const theirs = all.body.items.find((item: { username: string; form: { id: string } }) => item.form.id === privateFormId && item.username === 'admin@example.com');
+
+        const foreign = await flight.fetch(`/api/core/form/${privateFormId}/response/${theirs.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, false);
+        assert.equal(foreign.status, 403);
+
+        await flight.fetch(`/api/core/form/${privateFormId}/response/${res.body.id}`, {
+            method: 'DELETE',
+            auth: { bearer: flight.token.user },
+        }, true);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(both), 1);
+    }
+});
+
+test('Response - Event edit rights are enough for a Form attached to a Board of the Event', async () => {
+    const wide = memberOf(['IN', 'OUT'], [7, 8]);
+    const narrow = memberOf(['IN', 'OUT']);
+    let active = wide;
+
+    try {
+        flight.tak.mockMarti.unshift(wide);
+        await flight.refreshChannels('user@example.com');
+
+        const event = await flight.fetch('/api/core/event', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: {
+                name: 'Two Channel Event',
+                type: '10031000001213000000',
+                geometry: { type: 'Point', coordinates: [-105.2705, 40.015] },
+                channels: [7, 8],
+            },
+        }, true);
+
+        const boards = await flight.fetch('/api/board?channel=8', {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        const columns = await flight.fetch(`/api/board/column?board=${boards.body.items[0].id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        const form = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Column Form', schema: { type: 'object' }, channels: [8] },
+        }, true);
+
+        const unattached = await flight.fetch('/api/core/form', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Unattached Form', schema: { type: 'object' }, channels: [8] },
+        }, true);
+
+        await flight.fetch(`/api/board/column/${columns.body.items[0].id}/form`, {
+            method: 'PUT',
+            auth: { bearer: flight.token.admin },
+            body: { form: form.body.id, required: true },
+        }, true);
+
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(wide), 1);
+        flight.tak.mockMarti.unshift(narrow);
+        active = narrow;
+        await flight.refreshChannels('user@example.com');
+
+        const get = await flight.fetch(`/api/core/form/${form.body.id}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.user },
+        }, false);
+        assert.equal(get.status, 403);
+
+        const res = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [event.body.id] },
+        }, true);
+        assert.deepEqual(res.body.events, [event.body.id]);
+
+        const other = await flight.fetch(`/api/core/form/${form.body.id}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [linkedEventId] },
+        }, false);
+        assert.equal(other.status, 403);
+
+        const refused = await flight.fetch(`/api/core/form/${unattached.body.id}/response`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { response: {}, events: [event.body.id] },
+        }, false);
+        assert.equal(refused.status, 403);
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        flight.tak.mockMarti.splice(flight.tak.mockMarti.indexOf(active), 1);
     }
 });
 

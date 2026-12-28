@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
-import jwt from 'jsonwebtoken';
 import { randomUUID } from 'node:crypto';
 import type { Message, LocalMessage, Asset, AssetNode } from './types.ts';
 import s3client from './s3.ts';
@@ -8,7 +7,7 @@ import { Upload } from '@aws-sdk/lib-storage';
 import path from 'node:path';
 
 import Tippecanoe from './tippecanoe.ts';
-import { countFeatures, run } from './utils.ts';
+import { countFeatures, readStream, run } from './utils.ts';
 import { isPMTiles } from './sniff.ts';
 
 // Formats
@@ -20,6 +19,7 @@ import Shapefile from './transforms/shapefile.ts';
 import Geodatabase from './transforms/geodatabase.ts';
 import { createImportResult } from './api.ts';
 import { fetch } from '@tak-ps/node-safeurl';
+import { segment } from './segment.ts';
 
 const FORMATS = [KML, Translate, GeoJSON, MBTiles, Shapefile, Geodatabase];
 const formats = new Map();
@@ -67,7 +67,7 @@ export default class DataTransform {
                 params: {
                     Bucket: this.msg.bucket,
                     Key: `profile/${this.msg.job.username}/${childId}${node.ext}`,
-                    Body: fs.createReadStream(node.path),
+                    Body: readStream(node.path),
                 },
             });
 
@@ -78,7 +78,7 @@ export default class DataTransform {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({
                     id: childId,
@@ -108,7 +108,7 @@ export default class DataTransform {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({
                     uid: iconset,
@@ -132,7 +132,7 @@ export default class DataTransform {
                 });
 
                 for (const icon of conversion.icons) {
-                    const url = new URL(`/api/iconset/${iconset}/icon`, this.msg.api);
+                    const url = new URL(`/api/iconset/${segment(iconset)}/icon`, this.msg.api);
                     url.searchParams.append('regen', 'false');
 
                     if (icon.name.startsWith('http')) {
@@ -156,7 +156,7 @@ export default class DataTransform {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                            'Authorization': `Bearer ${this.msg.token}`,
                         },
                         body: JSON.stringify({
                             name: icon.name,
@@ -169,11 +169,11 @@ export default class DataTransform {
                     }
                 }
 
-                const regen = await fetch(new URL(`/api/iconset/${iconset}/regen`, this.msg.api), {
+                const regen = await fetch(new URL(`/api/iconset/${segment(iconset)}/regen`, this.msg.api), {
                     safeUrlAllow: [this.msg.api],
                     method: 'POST',
                     headers: {
-                        Authorization: `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        Authorization: `Bearer ${this.msg.token}`,
                     },
                 });
 
@@ -181,12 +181,12 @@ export default class DataTransform {
                     throw new Error(`Failed to update asset: ${await regen.text()}`);
                 }
 
-                const res = await fetch(new URL(`/api/profile/asset/${this.asset.id}`, this.msg.api), {
+                const res = await fetch(new URL(`/api/profile/asset/${segment(this.asset.id)}`, this.msg.api), {
                     safeUrlAllow: [this.msg.api],
                     method: 'PATCH',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        'Authorization': `Bearer ${this.msg.token}`,
                     },
                     body: JSON.stringify({ iconset }),
                 });
@@ -202,11 +202,10 @@ export default class DataTransform {
             // Do it as a stream to ensure memory efficiency
             if (path.parse(conversion.asset).ext === '.geojsonld') {
                 const tmpAsset = path.resolve(this.local.tmpdir, randomUUID() + '.geojsonld');
-                const readStream = fs.createReadStream(conversion.asset);
                 const writeStream = fs.createWriteStream(tmpAsset);
 
                 const rl = readline.createInterface({
-                    input: readStream,
+                    input: readStream(conversion.asset),
                     crlfDelay: Infinity,
                 });
 
@@ -239,7 +238,7 @@ export default class DataTransform {
                 params: {
                     Bucket: this.msg.bucket,
                     Key: `profile/${this.msg.job.username}/${this.asset.id}.geojsonld`,
-                    Body: fs.createReadStream(conversion.asset),
+                    Body: readStream(conversion.asset),
                 },
             });
             await geouploader.done();
@@ -262,19 +261,19 @@ export default class DataTransform {
                 params: {
                     Bucket: this.msg.bucket,
                     Key: `profile/${this.msg.job.username}/${this.asset.id}.parquet`,
-                    Body: fs.createReadStream(parquetPath),
+                    Body: readStream(parquetPath),
                 },
             });
             await parquetuploader.done();
 
             artifacts.push({ ext: '.parquet' });
 
-            const res = await fetch(new URL(`/api/profile/asset/${this.asset.id}`, this.msg.api), {
+            const res = await fetch(new URL(`/api/profile/asset/${segment(this.asset.id)}`, this.msg.api), {
                 safeUrlAllow: [this.msg.api],
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({ artifacts }),
             });
@@ -296,7 +295,7 @@ export default class DataTransform {
 
             console.log(`ok - tiling ${conversion.asset}`);
             await tp.tile(
-                fs.createReadStream(conversion.asset),
+                readStream(conversion.asset),
                 path.resolve(this.local.tmpdir, path.parse(conversion.asset).name + '.pmtiles'), {
                     std: true,
                     quiet: true,
@@ -339,19 +338,19 @@ export default class DataTransform {
             params: {
                 Bucket: this.msg.bucket,
                 Key: `profile/${this.msg.job.username}/${this.asset.id}.pmtiles`,
-                Body: fs.createReadStream(pmtilesPath),
+                Body: readStream(pmtilesPath),
             },
         });
 
         await pmuploader.done();
 
         artifacts.push({ ext: '.pmtiles' });
-        const res = await fetch(new URL(`/api/profile/asset/${this.asset.id}`, this.msg.api), {
+        const res = await fetch(new URL(`/api/profile/asset/${segment(this.asset.id)}`, this.msg.api), {
             safeUrlAllow: [this.msg.api],
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                'Authorization': `Bearer ${this.msg.token}`,
             },
             body: JSON.stringify({ artifacts }),
         });

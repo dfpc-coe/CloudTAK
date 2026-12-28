@@ -10,6 +10,7 @@ import {
     ChannelAccessEnum,
 } from '../interface-user.js';
 import { SettingControl } from '../../../common/control/admin.js';
+import { segment } from '@tak-ps/node-tak/lib/utils/segment';
 
 export const CoTAKUserConfig = Type.Object({
     url: Type.String(),
@@ -152,7 +153,7 @@ export default class CoTAKUser implements UserInterface {
             }),
         }));
 
-        const murl = new URL(`api/v1/proxy/machine-users/integration/${integration_body.data.id}`, this.provider.url);
+        const murl = new URL(`api/v1/proxy/machine-users/integration/${segment(integration_body.data.id)}`, this.provider.url);
         murl.searchParams.append('proxy_user_id', String(uid));
 
         const musres = await fetch(murl, {
@@ -186,7 +187,7 @@ export default class CoTAKUser implements UserInterface {
     }): Promise<void> {
         const creds = await this.auth();
 
-        const url = new URL(`api/v1/proxy/channels/${channel.id}/machine-users/attach/${user_id}`, this.provider.url);
+        const url = new URL(`api/v1/proxy/channels/${segment(channel.id)}/machine-users/attach/${segment(user_id)}`, this.provider.url);
         url.searchParams.append('proxy_user_id', String(uid));
 
         url.searchParams.append('sync', 'true');
@@ -208,7 +209,7 @@ export default class CoTAKUser implements UserInterface {
     async detachMachineUserChannel(uid: number, user_id: number, channel_id: number): Promise<void> {
         const creds = await this.auth();
 
-        const url = new URL(`api/v1/proxy/channels/${channel_id}/machine-users/detach/${user_id}`, this.provider.url);
+        const url = new URL(`api/v1/proxy/channels/${segment(channel_id)}/machine-users/detach/${segment(user_id)}`, this.provider.url);
         url.searchParams.append('proxy_user_id', String(uid));
 
         url.searchParams.append('sync', 'true');
@@ -232,7 +233,7 @@ export default class CoTAKUser implements UserInterface {
     }> {
         const creds = await this.auth();
 
-        const url = new URL(`api/v1/proxy/integrations/etl/identifier/${connection_id}`, this.provider.url);
+        const url = new URL(`api/v1/proxy/integrations/etl/identifier/${segment(connection_id)}`, this.provider.url);
         url.searchParams.append('proxy_user_id', String(uid));
 
         const intres = await fetch(url, {
@@ -324,7 +325,7 @@ export default class CoTAKUser implements UserInterface {
     async fetchMachineUser(uid: number, email: string): Promise<Static<typeof MachineUser>> {
         const creds = await this.auth();
 
-        const url = new URL(`api/v1/proxy/machine-users/email/${email}`, this.provider.url);
+        const url = new URL(`api/v1/proxy/machine-users/email/${segment(email)}`, this.provider.url);
         url.searchParams.append('proxy_user_id', String(uid));
 
         const userres = await fetch(url, {
@@ -359,7 +360,7 @@ export default class CoTAKUser implements UserInterface {
         const creds = await this.auth();
 
         if (body.integration_id && body.connection_id) {
-            const url = new URL(`api/v1/proxy/integrations/etl/${body.integration_id}`, this.provider.url);
+            const url = new URL(`api/v1/proxy/integrations/etl/${segment(body.integration_id)}`, this.provider.url);
             url.searchParams.append('proxy_user_id', String(uid));
 
             const req = {
@@ -383,7 +384,7 @@ export default class CoTAKUser implements UserInterface {
         }
 
         if (!body.id && body.integration_id) {
-            const murl = new URL(`api/v1/proxy/machine-users/integration/${body.integration_id}`, this.provider.url);
+            const murl = new URL(`api/v1/proxy/machine-users/integration/${segment(body.integration_id)}`, this.provider.url);
             murl.searchParams.append('proxy_user_id', String(uid));
 
             const musres = await fetch(murl, {
@@ -404,7 +405,7 @@ export default class CoTAKUser implements UserInterface {
         }
 
         if (body.id) {
-            const url = new URL(`api/v1/proxy/machine-users/${body.id}`, this.provider.url);
+            const url = new URL(`api/v1/proxy/machine-users/${segment(body.id)}`, this.provider.url);
             url.searchParams.append('proxy_user_id', String(uid));
 
             const hasUpdate = body.name || body.email || body.active !== undefined || body.password;
@@ -464,7 +465,7 @@ export default class CoTAKUser implements UserInterface {
     }): Promise<void> {
         const creds = await this.auth();
 
-        const url = new URL(`api/v1/proxy/integrations/etl/identifier/${body.connection_id}`, this.provider.url);
+        const url = new URL(`api/v1/proxy/integrations/etl/identifier/${segment(body.connection_id)}`, this.provider.url);
         url.searchParams.append('proxy_user_id', String(uid));
         url.searchParams.append('delete_machine_users', 'true');
 
@@ -484,7 +485,7 @@ export default class CoTAKUser implements UserInterface {
     async agency(uid: number, agency_id: number): Promise<Static<typeof Agency>> {
         const creds = await this.auth();
 
-        const url = new URL(`/api/v1/proxy/agencies/${agency_id}`, this.provider.url);
+        const url = new URL(`/api/v1/proxy/agencies/${segment(agency_id)}`, this.provider.url);
         url.searchParams.append('proxy_user_id', String(uid));
         const agencyres = await fetch(url, {
             safeUrlAllow: [this.provider.url],
@@ -513,7 +514,7 @@ export default class CoTAKUser implements UserInterface {
 
         let url: URL;
         if (query.agency) {
-            url = new URL(`api/v1/proxy/agencies/${query.agency}/channels`, this.provider.url);
+            url = new URL(`api/v1/proxy/agencies/${segment(query.agency)}/channels`, this.provider.url);
             url.searchParams.append('proxy_user_id', String(uid));
             url.searchParams.append('filter', query.filter);
         } else {
@@ -592,7 +593,7 @@ export default class CoTAKUser implements UserInterface {
     }> {
         const creds = await this.auth();
 
-        const userres = await fetch(new URL(`/api/v1/server/users/email/${encodeURIComponent(username)}`, this.provider.url), {
+        const userres = await fetch(new URL(`/api/v1/server/users/email/${segment(username)}`, this.provider.url), {
             method: 'GET',
             safeUrlAllow: [this.provider.url],
             headers: {

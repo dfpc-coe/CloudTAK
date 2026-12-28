@@ -8,8 +8,10 @@ import path from 'node:path';
 import type { AddressInfo } from 'net';
 import { solid, pixel, near } from './lib/raster.js';
 import { encodeSpec } from '../lib/composite.js';
+import { UpstreamGuard } from '../lib/basemap/protocol.js';
 
 process.env.StackName = 'test';
+UpstreamGuard.enabled = false;
 process.env.SigningSecret = 'test-secret';
 process.env.ASSET_BUCKET = 'test-bucket';
 
@@ -20,6 +22,7 @@ let Basemap: typeof import('../lib/basemap.js').default;
 
 const apiRequests: string[] = [];
 const tileRequests: string[] = [];
+const tileLanguages: Array<string | undefined> = [];
 
 const userToken = jwt.sign({ email: 'owner@example.com', access: 'user' }, 'test-secret');
 const compositeSharingToken = 'etl.' + jwt.sign({ id: 50, access: 'basemap', internal: true }, 'test-secret');
@@ -72,6 +75,7 @@ test('Setup', async () => {
         // Upstream tile hosts
         if (url.pathname.startsWith('/red/') || url.pathname.startsWith('/blue/')) {
             tileRequests.push(url.pathname);
+            tileLanguages.push(req.headers['accept-language']);
             res.writeHead(200, { 'content-type': 'image/png' });
             return res.end(url.pathname.startsWith('/red/') ? red : blue);
         }
@@ -348,6 +352,22 @@ test('ad hoc composite: tile renders with the requested format', async () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'image/webp');
     near(await pixel(await res.arrayBuffer()), [0, 0, 0], 4);
+});
+
+test('composite: the browser language is not sent to the tile source', async () => {
+    tileRequests.length = 0;
+    tileLanguages.length = 0;
+
+    const spec = encodeSpec({ layers: [{ basemap: 51, opacity: 0.25 }] });
+
+    const res = await fetch(`${baseURL()}/tiles/composite/${spec}/tiles/${BOTH}?token=${userToken}`, {
+        headers: { 'Accept-Language': 'xx', 'User-Agent': 'composite-test' },
+    });
+
+    assert.equal(res.status, 200);
+    await res.arrayBuffer();
+    assert.deepEqual(tileRequests, [`/red/${BOTH}.png`]);
+    assert.deepEqual(tileLanguages, [undefined]);
 });
 
 test('ad hoc composite: 204 when no layer has data', async () => {

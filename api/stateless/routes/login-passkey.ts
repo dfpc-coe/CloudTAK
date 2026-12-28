@@ -3,7 +3,7 @@ import Auth from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
 import { Type } from '@sinclair/typebox';
-import { LoginResponse, issueSession, certificateStatus } from '../lib/user/session.js';
+import { LoginResponse, issueSession, certificateStatus, recordLogin } from '../lib/user/session.js';
 import {
     generateRegistrationOptions,
     verifyRegistrationResponse,
@@ -354,13 +354,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 verification.authenticationInfo.newCounter,
             );
 
-            const profile = await profileControl.fromUnchecked(passkey.username);
+            if ((await profileControl.fromUnchecked(passkey.username)).disabled) {
+                throw new Err(403, null, 'User is disabled - Contact your administrator');
+            }
 
-            if (profile.disabled) throw new Err(403, null, 'User is disabled - Contact your administrator');
-
-            await config.models.Profile.commit(profile.username, {
-                last_login: new Date().toISOString(),
-            });
+            const profile = await recordLogin(config, passkey.username);
 
             // A passkey login has no password so the certificate cannot be regenerated here,
             // instead the client is told to collect a password and call POST /login

@@ -24,7 +24,8 @@ The main components are:
 1. `WorkerPool` requests up to the number of available worker slots from
 	 `GET /api/import?status=Pending&limit=N` every second.
 2. Each selected import is claimed by setting its status to `Running`.
-3. A worker thread receives the import, API URL, bucket, and signing secret.
+3. A worker thread receives the import, API URL, bucket, its slot in the pool,
+	 and a token for the import's user that expires.
 4. The source object is downloaded from `import/<import-id><original-extension>`
 	 into a temporary directory.
 5. ZIP content is _usually_ parsed as a TAK Data Package, unless it is identified as a ShapeFile. <shapefile>.zip folders and other content enters the single-file profile asset pipeline.
@@ -37,6 +38,25 @@ The default maximum concurrency is `os.availableParallelism()`. The exported
 `WorkerPool` class accepts `maxWorkers` when embedded by another process, but
 the production entry point does not currently expose it as an environment
 variable.
+
+## Tool Isolation
+
+GDAL, Tippecanoe, PMTiles and the icon resizer read uploaded files, so they run
+as child processes with only the environment variables they need. When
+`CHILD_RUN_AS` names a user or uid, as it does in the Docker image, they are also
+started through `su-exec` as an unprivileged user:
+
+- Each worker slot uses its own uid and gid, counted up from `CHILD_RUN_AS`, so
+  the tools of one import cannot read the files or signal the processes of another.
+  The range must be as large as the worker count and must not overlap other users.
+- An import's working directory is owned by the worker and has the sticky bit set.
+  Its tools can add files but cannot replace what the worker placed there.
+- The worker only reads tool output from regular files, never through a symbolic link.
+- A tool is killed after two hours, and anything left running as a slot's user is
+  killed when its import ends.
+
+The worker itself must run as root for this to work. Leave `CHILD_RUN_AS` empty to
+run the tools as the worker's own user.
 
 ## Supported Inputs
 
@@ -114,6 +134,7 @@ Available scripts:
 | Command | Purpose |
 | --- | --- |
 | `npm test` | Runs the Node test suite through `tsx`. |
+| `npm run test:sandbox` | Runs the test suite with the conversion tools dropped to `CHILD_RUN_AS`. Needs root and `su-exec`, so run it in the Docker image. |
 | `npm run coverage` | Runs tests with text and LCOV coverage reports. |
 | `npm run check` | Type-checks without emitting JavaScript. |
 | `npm run lint` | Lints the entry points, source, and tests. |

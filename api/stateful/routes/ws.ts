@@ -52,6 +52,7 @@ export default async function router(schema: Schema, config: ConfigStateful) {
             sessions: Type.Optional(Type.Array(Type.String())),
             tokens: Type.Optional(Type.Array(Type.String())),
             usernames: Type.Optional(Type.Array(Type.String())),
+            elevated: Type.Optional(Type.Array(Type.String())),
         }),
         res: StandardResponse,
     }, async (req, res) => {

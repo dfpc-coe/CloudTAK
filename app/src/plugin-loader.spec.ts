@@ -95,6 +95,16 @@ describe('plugin loader', () => {
         expect(mod.runningPlugins.get(manifest().id)).toEqual(manifest());
     });
 
+    it('unloads every running plugin', async () => {
+        const mod = await loader();
+
+        await expect(mod.unloadPlugins()).resolves.toBe(true);
+
+        expect(store.removePlugin).toHaveBeenCalledWith(manifest().id);
+        expect(mod.runningPlugins.size).toBe(0);
+        await expect(mod.unloadPlugins()).resolves.toBe(false);
+    });
+
     it('does not install a plugin this app cannot run', async () => {
         const mod = await loader(null);
 

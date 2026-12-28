@@ -174,7 +174,9 @@ export default class Config {
         if (!process.env.StackName || process.env.StackName === 'test') {
             process.env.StackName = 'test';
 
-            SigningSecret = process.env.SigningSecret || 'coe-wildland-fire';
+            if (!process.env.SigningSecret) throw new Error('SigningSecret env must be set');
+
+            SigningSecret = process.env.SigningSecret;
             Bucket = process.env.ASSET_BUCKET;
             API_URL = process.env.API_URL || 'http://localhost:5001';
             PMTILES_URL = process.env.PMTILES_URL || 'http://localhost:5001';

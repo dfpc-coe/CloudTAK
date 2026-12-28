@@ -19,6 +19,10 @@ export default async function buildApi(config: Config): Promise<express.Applicat
 
     morgan.token('remote-user', req => identityOf(req));
     morgan.token('url', (req: express.Request) => redactURL(req.originalUrl || req.url || ''));
+    morgan.token('referrer', (req: express.Request) => {
+        const referrer = req.headers.referer || req.headers.referrer;
+        return referrer ? redactURL(String(referrer)) : undefined;
+    });
 
     const schema = new Schema(express.Router(), {
         prefix: '/api',
@@ -68,6 +72,9 @@ export default async function buildApi(config: Config): Promise<express.Applicat
             'x-requested-with',
         ],
         credentials: true,
+        // Browsers cache a preflight answer for only 5 seconds unless told otherwise, so every request
+        // with an Authorization header costs an extra round trip. Chromium caps this at 2 hours
+        maxAge: 7200,
     }));
 
     app.get('/api', (req, res) => {

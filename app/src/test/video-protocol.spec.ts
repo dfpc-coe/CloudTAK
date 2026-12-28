@@ -21,6 +21,11 @@ describe('isHlsSource', () => {
         expect(isHlsSource('http://cam.example.com/live/index.m3u8')).toBe(true);
     });
 
+    it('is true for a source redacted to its protocol', () => {
+        expect(isHlsSource('https:')).toBe(true);
+        expect(isHlsSource('rtsp:')).toBe(false);
+    });
+
     it('rejects non-http sources & missing values', () => {
         expect(isHlsSource('rtsp://cam.example.com/live')).toBe(false);
         expect(isHlsSource('srt://cam.example.com:8890?streamid=read:abc')).toBe(false);

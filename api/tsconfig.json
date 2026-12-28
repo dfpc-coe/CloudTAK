@@ -5,7 +5,7 @@
         "esModuleInterop": true,
         "skipLibCheck": true,
         "module": "NodeNext",
-        "target": "es2022",
+        "target": "es2023",
         "moduleResolution": "nodenext",
         "sourceMap": true,
         "outDir": "dist"

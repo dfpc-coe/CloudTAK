@@ -10,11 +10,12 @@ import { FetchSource, type Source, type RangeResponse } from 'pmtiles';
 import ProfileFileManager from '../../base/profile-file.ts';
 import type { ProfileFile } from '../../types.ts';
 import type AtlasTiles from '../../workers/atlas-tiles.ts';
-import { offlineTilesHandle, removeOfflineTilesFile, pmtilesSize } from '../../utils/offline-tiles.ts';
+import { offlineTilesHandle, removeOfflineTilesFile, clearOfflineTilesFiles, pmtilesSize } from '../../utils/offline-tiles.ts';
 import {
     supportsNativeTiles,
     startNativeTiles,
     removeNativeTiles,
+    clearNativeTiles,
     checkNativeTiles,
     listenNativeTiles,
     nativeTilesUrl,
@@ -180,6 +181,26 @@ export async function removeOfflineTiles(assetId: string): Promise<void> {
     await ProfileFileManager.delete(assetId);
     settle(assetId, new Error('Download cancelled'));
     await removeFiles(assetId);
+}
+
+/**
+ * Cancel every download and delete every archive on the device
+ */
+export async function clearOfflineTiles(): Promise<void> {
+    const ids = new Set<string>([...offlineTileDownloads.keys(), ...waiters.keys()]);
+
+    const rows = await ProfileFileManager.list().catch(() => []);
+    for (const row of rows) {
+        if (!row.offline) continue;
+
+        ids.add(row.id);
+        await ProfileFileManager.delete(row.id).catch(() => undefined);
+    }
+
+    for (const id of ids) settle(id, new Error('Download cancelled'));
+
+    await clearNativeTiles(ids);
+    await clearOfflineTilesFiles();
 }
 
 /**

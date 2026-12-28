@@ -23,6 +23,12 @@ export function attachWebsocket(srv: Server, config: ConfigStateful): ws.WebSock
 
     const wss = new WebSocketServer({
         noServer: true,
+        // ws leaves permessage-deflate off on the server and skips messages under 1 KB, which is where a CoT sits
+        // (about 0.8 KB of JSON with the same keys every time), so lower the threshold. Each open connection
+        // keeps a zlib context of roughly 250 KB
+        perMessageDeflate: {
+            threshold: 256,
+        },
     }).on('connection', async (ws: WebSocket, request: IncomingMessage) => {
         ws.on('error', (err) => {
             console.error('Error: WebSocket: ', err.message);

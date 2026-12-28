@@ -1,3 +1,5 @@
+process.env.SigningSecret = 'coe-wildland-fire';
+
 import test from 'node:test';
 import assert from 'node:assert';
 import AGOL, { searchType } from '../stateless/lib/search/agol.js';

@@ -179,6 +179,7 @@ export const CoreEntityTimeline = pgTable('core_entity_timeline', {
     entity: uuid().notNull().references(() => CoreEntity.id, { onDelete: 'cascade' }),
     type: text().$type<CoreEntityTimeline_Type>().notNull().default(CoreEntityTimeline_Type.COMMENT),
     username: text().references(() => Profile.username, { onDelete: 'set null' }), // Set when the author has a Profile
+    connection: integer().references(() => Connection.id, { onDelete: 'set null' }), // Set when written by a Connection or Layer token
     layer: integer().references(() => Layer.id, { onDelete: 'set null' }), // Set when written by a Layer token
     author: text().notNull().default(''), // Display name - a dispatcher, a unit, an ETL
     body: text().notNull().default(''),

@@ -78,7 +78,9 @@ test('nginx.conf: https subdomain produces full CSP with wildcard parent domain'
         + `worker-src 'self' blob:; `
         + `style-src-elem 'self' 'unsafe-inline'; `
         + `style-src-attr 'unsafe-inline'; `
-        + `connect-src 'self' map.example.com:* *.example.com:*;`
+        + `connect-src 'self' map.example.com:* *.example.com:*; `
+        + `form-action 'self'; `
+        + `base-uri 'self';`
         + `upgrade-insecure-requests;" always;`,
     );
 });
@@ -350,4 +352,23 @@ test('nginx.conf: access log never records a token query parameter', async () =>
     assert.ok(stdout.includes('"~*^(?<log_path>[^?]*)\\?(.*&)?token=" "$log_path?[REDACTED]";'));
     assert.ok(stdout.includes('"$request_method $log_uri $server_protocol"'));
     assert.ok(!stdout.includes('"$request"'));
+
+    assert.ok(stdout.includes('"~*^(?<log_referer_path>[^?]*)\\?(.*&)?token=" "$log_referer_path?[REDACTED]";'));
+    assert.ok(stdout.includes('"$log_referer"'));
+    assert.ok(!stdout.includes('"$http_referer"'));
+});
+test('nginx.conf: compresses JSON and other text responses, not tiles or archives', async () => {
+    const { stdout } = await exec(process.execPath, [SCRIPT], {
+        env: { ...process.env, API_URL: 'http://localhost:5000' },
+    });
+    assert.match(stdout, /^\s*gzip on;$/m);
+    assert.match(stdout, /^\s*gzip_proxied any;$/m);
+    assert.match(stdout, /^\s*gzip_vary on;$/m);
+    const types = /^\s*gzip_types ([^;]+);$/m.exec(stdout)?.[1].split(/\s+/) ?? [];
+    for (const type of ['application/json', 'application/geo+json', 'application/javascript', 'text/css']) {
+        assert.ok(types.includes(type), `${type} is compressed`);
+    }
+    for (const type of ['image/png', 'application/zip', 'application/octet-stream', 'application/x-protobuf']) {
+        assert.ok(!types.includes(type), `${type} is not compressed`);
+    }
 });

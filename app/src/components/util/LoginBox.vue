@@ -433,6 +433,11 @@ async function notMe(): Promise<void> {
         console.error('Failed to clear existing session', err);
     }
 
+    if (appStore.reloadRequired) {
+        window.location.reload();
+        return;
+    }
+
     storedUsername.value = null;
     body.value.username = '';
     body.value.password = '';

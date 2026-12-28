@@ -6,7 +6,7 @@ import { Worker } from 'node:worker_threads';
 import Shapefile from '../src/transforms/shapefile.js';
 import Geodatabase from '../src/transforms/geodatabase.js';
 import GDALTranslate from '../src/transforms/translate.js';
-import { run } from '../src/utils.js';
+import { run, shareWorkDir } from '../src/utils.js';
 import type { Message, LocalMessage } from '../src/types.js';
 
 const RASTER = path.resolve(import.meta.dirname, 'fixtures/transform-raster');
@@ -27,6 +27,7 @@ function rasterVRT(source: string): string {
 
 test('GDAL input hardening', async (t) => {
     const tmpdir = await fs.promises.mkdtemp('/tmp/gdal-hardening-test-');
+    shareWorkDir(tmpdir);
     const secret = path.join(tmpdir, 'secret.txt');
     await fs.promises.writeFile(secret, 'canary-value,1\n');
 
@@ -117,7 +118,23 @@ test('GDAL input hardening', async (t) => {
     });
 
     await t.test('run() cannot have its GDAL restrictions overridden', () => {
-        const out = run('gdal', ['raster', 'info', '--formats'], { env: { ...process.env, GDAL_SKIP: '' } as NodeJS.ProcessEnv });
+        const out = run('gdal', ['raster', 'info', '--formats'], { env: { GDAL_SKIP: '' } });
         assert.ok(!/^\s*VRT /m.test(out), 'VRT driver should be skipped');
+    });
+
+    await t.test('run() does not pass the worker environment to child processes', () => {
+        process.env.SigningSecret = 'env-test-secret';
+        process.env.AWS_SECRET_ACCESS_KEY = 'env-test-key';
+        try {
+            const out = run(process.execPath, ['-e', 'console.log(JSON.stringify(process.env))']);
+            const env = JSON.parse(out) as Record<string, string>;
+            assert.equal(env.SigningSecret, undefined);
+            assert.equal(env.AWS_SECRET_ACCESS_KEY, undefined);
+            assert.ok(!out.includes('env-test-'));
+            assert.equal(env.PATH, process.env.PATH);
+        } finally {
+            delete process.env.SigningSecret;
+            delete process.env.AWS_SECRET_ACCESS_KEY;
+        }
     });
 });

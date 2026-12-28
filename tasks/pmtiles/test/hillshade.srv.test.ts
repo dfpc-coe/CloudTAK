@@ -9,8 +9,10 @@ import { Tile } from '@tak-ps/node-tiles';
 import type { AddressInfo } from 'net';
 import { pixel } from './lib/raster.js';
 import { demTile, plane } from './lib/dem.js';
+import { UpstreamGuard } from '../lib/basemap/protocol.js';
 
 process.env.StackName = 'test';
+UpstreamGuard.enabled = false;
 process.env.SigningSecret = 'test-secret';
 process.env.ASSET_BUCKET = 'test-bucket';
 

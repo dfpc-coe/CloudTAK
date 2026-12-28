@@ -6,6 +6,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import { fetch } from '@tak-ps/node-safeurl';
+import { segment } from './src/segment.ts';
+import { reapChildren } from './src/utils.ts';
+
+/**
+ * How long a worker's user-scoped token stays valid. It must outlast the
+ * longest import, since the worker calls back to the API throughout the job,
+ * while bounding how long a leaked worker token can be replayed.
+ */
+const USER_TOKEN_TTL = '6h';
 
 export default class WorkerPool extends EventEmitter {
     interval: NodeJS.Timeout;
@@ -21,6 +30,7 @@ export default class WorkerPool extends EventEmitter {
     workers: Set<{
         worker: Worker;
         job: Import;
+        slot: number;
     }>;
 
     constructor(opts: {
@@ -64,9 +74,26 @@ export default class WorkerPool extends EventEmitter {
                     worker.on('error', (err) => {
                         console.error(`Worker Thread Error (Import ${job.id}):`, err);
                     });
-                    const locked = { job, worker };
+                    const locked = { job, worker, slot: this.slot() };
+                    let settled = false;
+
+                    worker.on('exit', async (code) => {
+                        if (settled || this.isClosing) return;
+
+                        reapChildren(locked.slot);
+
+                        try {
+                            await this.error(job.id, `Import worker exited unexpectedly (code ${code})`);
+                        } catch (err) {
+                            console.error(`Import ${job.id} - failed to handle Job Finalization`, err);
+                        }
+
+                        this.workers.delete(locked);
+                    });
 
                     worker.on('message', async (message) => {
+                        settled = true;
+
                         try {
                             if (message.type === 'success') {
                                 await this.success(job.id);
@@ -91,7 +118,16 @@ export default class WorkerPool extends EventEmitter {
                         job: job,
                         api: this.api,
                         bucket: this.bucket,
-                        secret: this.secret,
+                        slot: locked.slot,
+                        // A worker reads untrusted uploaded files, so it is never
+                        // given the signing secret. It receives a token scoped to
+                        // the job's user that expires, instead of a credential that
+                        // could sign a token for any user at any access level.
+                        token: jwt.sign(
+                            { access: 'user', email: job.username },
+                            this.secret,
+                            { expiresIn: USER_TOKEN_TTL },
+                        ),
                     });
                 }
             } catch (err) {
@@ -100,8 +136,17 @@ export default class WorkerPool extends EventEmitter {
         }, opts.interval);
     }
 
+    /** Lowest slot not held by a running worker */
+    slot(): number {
+        const used = new Set(Array.from(this.workers, locked => locked.slot));
+
+        let slot = 0;
+        while (used.has(slot)) slot++;
+        return slot;
+    }
+
     async success(importid: string): Promise<boolean> {
-        const res = await fetch(new URL(`/api/import/${importid}`, this.api), {
+        const res = await fetch(new URL(`/api/import/${segment(importid)}`, this.api), {
             safeUrlAllow: [this.api],
             method: 'PATCH',
             headers: {
@@ -119,7 +164,7 @@ export default class WorkerPool extends EventEmitter {
     }
 
     async lock(importid: string): Promise<Import> {
-        const res = await fetch(new URL(`/api/import/${importid}`, this.api), {
+        const res = await fetch(new URL(`/api/import/${segment(importid)}`, this.api), {
             safeUrlAllow: [this.api],
             method: 'PATCH',
             headers: {
@@ -140,7 +185,7 @@ export default class WorkerPool extends EventEmitter {
         importid: string,
         error: string,
     ): Promise<boolean> {
-        const res = await fetch(new URL(`/api/import/${importid}`, this.api), {
+        const res = await fetch(new URL(`/api/import/${segment(importid)}`, this.api), {
             safeUrlAllow: [this.api],
             method: 'PATCH',
             headers: {
@@ -216,4 +261,9 @@ if (isMainModule) {
         bucket: process.env.ASSET_BUCKET,
         interval: 1000,
     });
+
+    // The pool keeps the secret in memory; worker threads share this process's
+    // environment but not its heap, so removing it here keeps the secret out of
+    // reach of the threads that read uploaded files and of any child process.
+    delete process.env.SigningSecret;
 }

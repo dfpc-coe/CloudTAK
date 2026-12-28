@@ -1,17 +1,19 @@
 import fs from 'node:fs/promises';
 import type { Message, LocalMessage, Transform, ConvertResponse } from '../types.ts';
 import path from 'node:path';
-import Sharp from 'sharp';
+import { fileURLToPath } from 'node:url';
 import StreamZip from 'node-stream-zip';
 import { kml } from '../togeojson/index.ts';
 import { isSafeUrl } from '@tak-ps/node-safeurl';
 import { fetch } from '@tak-ps/node-safeurl';
-import { run } from '../utils.ts';
+import { privateDir, readFile, run } from '../utils.ts';
 
 const OVERLAY_FORMATS = ['PNG', 'JPEG', 'GTiff', 'GIF', 'BMP', 'WEBP'];
 
 const MAX_NETWORK_LINK_DEPTH = 3;
 const NETWORK_LINK_FETCH_TIMEOUT_MS = 10_000;
+
+const ICON_SCRIPT = fileURLToPath(new URL(`../icon.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url));
 
 export default class KML implements Transform {
     static register() {
@@ -84,7 +86,7 @@ export default class KML implements Transform {
                         visited.add(resolved);
 
                         try {
-                            const localContent = await fs.readFile(resolved, 'utf8');
+                            const localContent = readFile(resolved).toString('utf8');
                             const linkedFeatures = await this.fetchFeatures(
                                 localContent, icons, depth + 1, null, path.dirname(resolved), visited,
                             );
@@ -162,10 +164,9 @@ export default class KML implements Transform {
                     let linkedFeatures: ReturnType<typeof kml>['features'];
 
                     if (isKmz) {
-                        const tmpKmzPath = path.join(this.local.tmpdir, `nl-${Date.now()}.kmz`);
-                        const extractDir = tmpKmzPath.replace(/\.kmz$/, '');
-                        await fs.writeFile(tmpKmzPath, buf);
-                        await fs.mkdir(extractDir, { recursive: true });
+                        const extractDir = privateDir(this.local.tmpdir, 'nl-');
+                        const tmpKmzPath = `${extractDir}.kmz`;
+                        await fs.writeFile(tmpKmzPath, buf, { flag: 'wx' });
                         const zip = new StreamZip.async({ file: tmpKmzPath });
                         try {
                             const entries = await zip.entries();
@@ -294,7 +295,11 @@ export default class KML implements Transform {
                         } else if (!resolvedIcon.startsWith(tmpdirSafe + path.sep)) {
                             console.warn(`icon ${iconName} resolved outside tmpdir, skipping`);
                         } else {
-                            icons.set(iconName, await fs.readFile(resolvedIcon));
+                            try {
+                                icons.set(iconName, readFile(resolvedIcon));
+                            } catch (err) {
+                                console.warn(`icon ${iconName} not readable (${String(err)})`);
+                            }
                         }
                     }
                 }
@@ -387,9 +392,9 @@ export default class KML implements Transform {
                 const preentries = await zip.entries();
 
                 // Validate all ZIP entries before extraction to prevent path traversal
-                const tmpdirResolved = path.resolve(this.local.tmpdir);
+                const tmpdirResolved = privateDir(this.local.tmpdir, 'kmz-');
                 for (const entry of Object.values(preentries)) {
-                    const entryResolved = path.resolve(this.local.tmpdir, entry.name);
+                    const entryResolved = path.resolve(tmpdirResolved, entry.name);
                     if (!entryResolved.startsWith(tmpdirResolved + path.sep) && entryResolved !== tmpdirResolved) {
                         throw new Error(`Path traversal attempt detected in KMZ: ${entry.name}`);
                     }
@@ -411,12 +416,12 @@ export default class KML implements Transform {
                     }
                 }
 
-                const kmlFileResolved = path.resolve(this.local.tmpdir, kmlFileName);
+                const kmlFileResolved = path.resolve(tmpdirResolved, kmlFileName);
                 if (kmlFileResolved !== tmpdirResolved && !kmlFileResolved.startsWith(tmpdirResolved + path.sep)) {
                     throw new Error(`Path traversal attempt detected in KMZ: ${kmlFileName}`);
                 }
 
-                await zip.extract(null, this.local.tmpdir);
+                await zip.extract(null, tmpdirResolved);
 
                 asset = kmlFileResolved;
             } finally {
@@ -441,19 +446,26 @@ export default class KML implements Transform {
             data: string;
         }>();
 
-        for (const [name, icon] of icons.entries()) {
+        if (icons.size) {
             try {
-                const contents = await (Sharp(icon)
-                    .resize({ height: 32, withoutEnlargement: true })
-                    .png()
-                    .toBuffer());
+                const names = Array.from(icons.keys());
+                const resized = JSON.parse(run(process.execPath, [ICON_SCRIPT], {
+                    input: JSON.stringify(names.map(name => icons.get(name)!.toString('base64'))),
+                })) as Array<string | null>;
 
-                iconMap.add({
-                    name: name.replace(/.[a-z]+$/, '.png'),
-                    data: `data:image/png;base64,${contents.toString('base64')}`,
-                });
+                for (const [i, name] of names.entries()) {
+                    if (!resized[i]) {
+                        console.error(`failing to process ${name}`);
+                        continue;
+                    }
+
+                    iconMap.add({
+                        name: name.replace(/.[a-z]+$/, '.png'),
+                        data: `data:image/png;base64,${resized[i]}`,
+                    });
+                }
             } catch (err) {
-                console.error(`failing to process ${name}`, err);
+                console.error('failing to process icons', err);
             }
         }
 

@@ -49,6 +49,11 @@ vi.mock('@capacitor/filesystem', () => ({
         deleteFile: vi.fn(async ({ path }: { path: string }) => {
             state.files.delete(path);
         }),
+        readdir: vi.fn(async ({ path }: { path: string }) => ({
+            files: [...state.files.keys()]
+                .filter((file) => file.startsWith(`${path}/`))
+                .map((file) => ({ name: file.slice(path.length + 1) }))
+        })),
     }
 }));
 
@@ -181,6 +186,38 @@ describe('removeOfflineTiles', () => {
         expect(await files.from(ID)).toBeUndefined();
         expect(state.files.has(IOS_PATH)).toBe(false);
         await vi.waitFor(() => expect(onChange).toHaveBeenLastCalledWith(new Set(), [ID]));
+
+        stop();
+    });
+});
+
+describe('clearOfflineTiles', () => {
+    it('drops every row and archive, including an archive without a row', async () => {
+        const { tiles, files } = await load();
+        const orphan = 'Overlays/7a0e7b0c-0f0e-4d4e-9a53-0d6f8f1f2c11.pmtiles';
+
+        await files.generate({ ...asset, offline: { backend: 'native', state: 'complete', size: 100, started: 0 } });
+        state.files.set(IOS_PATH, 100);
+        state.files.set(orphan, 50);
+
+        await tiles.clearOfflineTiles();
+
+        expect(await files.from(ID)).toBeUndefined();
+        expect(state.files.size).toBe(0);
+    });
+
+    it('cancels a native download in flight', async () => {
+        const { tiles, init } = await load();
+        const stop = init();
+
+        const download = tiles.downloadOfflineTiles(asset);
+        await vi.waitFor(() => expect(downloader.download).toHaveBeenCalled());
+
+        await tiles.clearOfflineTiles();
+
+        await expect(download).rejects.toThrow('Download cancelled');
+        expect(downloader.stop).toHaveBeenCalledWith({ id: ID });
+        expect(tiles.offlineTileDownloads.size).toBe(0);
 
         stop();
     });

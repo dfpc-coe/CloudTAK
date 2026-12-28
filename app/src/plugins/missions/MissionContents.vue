@@ -95,12 +95,12 @@
                             width: 200px;
                         '
                     >
-                        <img
+                        <AuthImage
                             class='cursor-pointer'
                             style='max-height: 180px; max-width: 100%; object-fit: contain;'
                             :src='downloadAssetUrl(content.hash, content.name)'
                             @click='openAttachment(content)'
-                        >
+                        />
                     </div>
 
                     <div
@@ -200,8 +200,7 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, computed, onMounted } from 'vue';
-import { Preferences } from '@capacitor/preferences';
+import { ref, computed } from 'vue';
 import { from } from 'rxjs';
 import { liveQuery } from '../../database.ts';
 import { useObservable } from '@vueuse/rxjs';
@@ -231,6 +230,7 @@ import {
 
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
+import AuthImage from '../../components/CloudTAK/util/AuthImage.vue';
 
 const props = defineProps<{
     subscription: Subscription
@@ -269,12 +269,6 @@ const filteredContents = computed(() => {
 });
 
 const upload = ref(false);
-const token = ref<string | null>(null);
-
-onMounted(async () => {
-    token.value = (await Preferences.get({ key: 'token' })).value;
-});
-
 const loading = ref(false)
 
 async function deleteFile(hash: string) {
@@ -309,7 +303,6 @@ async function importFile(name: string, hash: string) {
 
 function downloadAssetUrl(hash: string, name: string) {
     const url = stdurl(`/api/marti/api/files/${hash}`)
-    if (token.value) url.searchParams.set('token', token.value);
     url.searchParams.set('name', name);
     return url.toString();
 }

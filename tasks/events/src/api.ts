@@ -1,6 +1,6 @@
 import type { Message } from './types.ts';
-import jwt from 'jsonwebtoken';
 import { fetch } from '@tak-ps/node-safeurl';
+import { segment } from './segment.ts';
 
 export async function createImportResult(
     msg: Message,
@@ -15,12 +15,12 @@ export async function createImportResult(
     if (!msg.job || !msg.job.id) return;
 
     try {
-        const res = await fetch(new URL(`/api/import/${msg.job.id}/result`, msg.api), {
+        const res = await fetch(new URL(`/api/import/${segment(msg.job.id)}/result`, msg.api), {
             safeUrlAllow: [msg.api],
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${jwt.sign({ access: 'user', email: msg.job.username }, msg.secret)}`,
+                'Authorization': `Bearer ${msg.token}`,
             },
             body: JSON.stringify(result),
         });

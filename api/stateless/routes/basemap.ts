@@ -1,5 +1,6 @@
 import Err from '@openaddresses/batch-error';
 import { fromProtocol } from '../lib/factory-basemap.js';
+import { hostedTileURL } from '../lib/tilejson.js';
 import Auth, { AuthUser, AuthResourceAccess, ResourceCreationScope } from '../../common/auth.js';
 import { canScope, scopeOwner } from '../../common/access.js';
 import readMultipart from '../lib/multipart.js';
@@ -241,8 +242,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             } else if (req.body.snapping_enabled && !req.body.snapping_layer) {
                 throw new Err(400, null, 'A snapping_layer must be provided when enabling snapping');
             } else if (req.body.snapping_enabled) {
-                const url = new URL(config.PMTILES_URL);
-                if (!req.body.url.includes(url.hostname)) {
+                if (hostedTileURL(req.body.url, config.PMTILES_URL) === null) {
                     throw new Err(400, null, 'Snapping can only be enabled on S3 hosted Basemaps');
                 }
             }
@@ -380,8 +380,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             } else if (req.body.snapping_enabled && !req.body.snapping_layer) {
                 throw new Err(400, null, 'A snapping_layer must be provided when enabling snapping');
             } else if (req.body.snapping_enabled) {
-                const u = new URL(Object.keys(config.PMTILES_URL || '').length ? config.PMTILES_URL : 'http://localhost:5001');
-                if (!url.includes(u.hostname)) {
+                if (hostedTileURL(url, config.PMTILES_URL || 'http://localhost:5001') === null) {
                     throw new Err(400, null, 'Snapping can only be enabled on S3 hosted Basemaps');
                 }
             }
@@ -393,10 +392,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 bounds,
             });
 
-            if (req.body.sharing_enabled !== undefined) {
-                if (req.body.sharing_enabled) {
+            const rescoped = username !== existing.username;
+
+            if (req.body.sharing_enabled !== undefined || rescoped) {
+                if (basemap.sharing_enabled) {
                     basemap = await config.models.Basemap.commit(basemap.id, {
-                        sharing_token: basemap.sharing_token || basemapControl.sharingToken(basemap.id),
+                        sharing_token: (!rescoped && basemap.sharing_token) || basemapControl.sharingToken(basemap.id),
                     });
                 } else {
                     basemap = await config.models.Basemap.commit(basemap.id, {

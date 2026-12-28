@@ -46,6 +46,11 @@ vi.mock('@capacitor/filesystem', () => ({
         deleteFile: vi.fn(async ({ path }: { path: string }) => {
             state.files.delete(path);
         }),
+        readdir: vi.fn(async ({ path }: { path: string }) => ({
+            files: [...state.files.keys()]
+                .filter((file) => file.startsWith(`${path}/`))
+                .map((file) => ({ name: file.slice(path.length + 1) }))
+        })),
     }
 }));
 
@@ -104,6 +109,33 @@ describe('startNativeTiles', () => {
             destination: `Overlays/${ID}.pmtiles`,
             headers: { Authorization: 'Bearer token' },
         }));
+    });
+});
+
+describe('clearNativeTiles', () => {
+    it('stops the given transfers and deletes every archive, leaving other files', async () => {
+        const tiles = await load();
+        const orphan = 'Overlays/7a0e7b0c-0f0e-4d4e-9a53-0d6f8f1f2c11.pmtiles';
+
+        state.files.set(IOS_PATH, 100);
+        state.files.set(orphan, 50);
+        state.files.set('Overlays/notes.txt', 5);
+
+        await tiles.clearNativeTiles([ID]);
+
+        expect(downloader.stop).toHaveBeenCalledWith({ id: ID });
+        expect([...state.files.keys()]).toEqual(['Overlays/notes.txt']);
+    });
+
+    it('does nothing off native platforms', async () => {
+        const tiles = await load();
+        state.platform = 'web';
+        state.files.set(IOS_PATH, 100);
+
+        await tiles.clearNativeTiles([ID]);
+
+        expect(downloader.stop).not.toHaveBeenCalled();
+        expect(state.files.has(IOS_PATH)).toBe(true);
     });
 });
 

@@ -97,11 +97,13 @@ export class EsriProxyLayer {
     async tilejson(): Promise<Static<typeof TileJSON>> {
         const url = `${this.esri.base}${this.esri.postfix}`;
 
-        // esri-dump fetches with the global fetch, so guard the URL here
         const { safe, reason } = await isSafeUrl(url);
         if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
 
-        const esri = new EsriDump(url, { headers: {} });
+        const esri = new EsriDump(url, {
+            headers: {},
+            fetch: fetch as unknown as typeof globalThis.fetch,
+        });
         const json = await esri.tilejson();
 
         // esri-dump defaults to 'vector' for MapServer layers that lack both

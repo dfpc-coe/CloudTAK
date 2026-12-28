@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
-import Auth from '../../common/auth.js';
+import Auth, { AuthResourceAccess } from '../../common/auth.js';
 import type ConfigStateless from '../config.js';
 import { isSafeUrl } from '@tak-ps/node-safeurl';
 import { EsriType, EsriBase, EsriProxyPortal, EsriProxyServer, EsriProxyLayer } from '../lib/esri.js';
@@ -30,7 +30,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 expires: Type.Integer(),
             })),
         }),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             let url;
@@ -79,7 +79,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Optional(Type.Integer()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {
@@ -117,7 +117,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             title: Type.Optional(Type.String()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {
@@ -159,7 +159,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             name: Type.String(),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {
@@ -197,7 +197,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         res: Type.Object({
             servers: Type.Array(Type.Any()),
         }),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {
@@ -233,7 +233,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Optional(Type.Integer()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {
@@ -273,7 +273,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Integer(),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {
@@ -307,7 +307,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Integer(),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {
@@ -347,7 +347,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             expires: Type.Optional(Type.Integer()),
         }),
         res: Type.Any(),
-        security: Auth.security({ anyResources: true }),
+        security: Auth.security({ resources: [AuthResourceAccess.LAYER, AuthResourceAccess.CONNECTION] }),
     }, async (req, res) => {
         try {
             if (!config.nosafeurl) {

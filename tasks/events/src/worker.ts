@@ -1,10 +1,10 @@
 import DataTransform from './transform.ts';
 import { isZipFile } from './sniff.ts';
+import { readStream, reapChildren, shareWorkDir, useSlot } from './utils.ts';
 import { randomUUID } from 'node:crypto';
 import { Upload } from '@aws-sdk/lib-storage';
 import { EventEmitter } from 'node:events';
 import type { Message, LocalMessage, Asset, ProfileFeature, Basemap as BasemapResponse } from './types.ts';
-import jwt from 'jsonwebtoken';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +16,7 @@ import { createImportResult } from './api.ts';
 import { fetch } from '@tak-ps/node-safeurl';
 import { gpxGen } from './togeojson/index.ts';
 import type { LineString, Point } from 'geojson';
+import { segment } from './segment.ts';
 
 const SHAPEFILE_SIDECAR_EXTENSIONS = new Set(['.dbf', '.prj', '.qix', '.sbn', '.sbx', '.shx']);
 
@@ -37,12 +38,30 @@ export default class Worker extends EventEmitter {
     async process() {
         let local: LocalMessage | undefined = undefined;
 
+        useSlot(this.msg.slot ?? 0);
+        const systemTmpdir = process.env.TMPDIR;
+
+        const cleanup = async () => {
+            reapChildren();
+
+            if (systemTmpdir === undefined) {
+                delete process.env.TMPDIR;
+            } else {
+                process.env.TMPDIR = systemTmpdir;
+            }
+
+            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
+        };
+
         try {
             console.error(`Import: ${this.msg.job.id}`, JSON.stringify(this.msg.job));
 
             const s3 = s3client();
 
             const tmpdir = fs.mkdtempSync(path.resolve(os.tmpdir(), 'cloudtak-'));
+            shareWorkDir(tmpdir);
+            // Archives are extracted & tools keep their temporary files inside the job directory
+            process.env.TMPDIR = tmpdir;
             let { ext } = path.parse(this.msg.job.name);
             const originalExt = ext;
             ext = ext.toLowerCase();
@@ -71,13 +90,13 @@ export default class Worker extends EventEmitter {
                 await this.processFile(local);
             }
 
-            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
+            await cleanup();
 
             this.emit('success');
         } catch (err) {
             console.error(`import: ${this.msg.job.id} Error: `, err);
 
-            if (local) await fs.promises.rm(local.tmpdir, { recursive: true, force: true });
+            await cleanup();
 
             this.emit('error', err);
         }
@@ -94,6 +113,8 @@ export default class Worker extends EventEmitter {
             cleanup: false,
             strict: false,
         });
+
+        shareWorkDir(pkg.path);
 
         // If a .kml is present at the root level, assume an actual KMZ and process as a single file upload
         if (local.ext.toLowerCase() === '.kmz' && pkg.contents.some((content) => {
@@ -135,7 +156,7 @@ export default class Worker extends EventEmitter {
                 safeUrlAllow: [this.msg.api],
                 method: 'PUT',
                 headers: {
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
@@ -279,7 +300,7 @@ export default class Worker extends EventEmitter {
             params: {
                 Bucket: this.msg.bucket,
                 Key: `profile/${this.msg.job.username}/${id}${local.ext}`,
-                Body: fs.createReadStream(local.raw),
+                Body: readStream(local.raw),
             },
         });
 
@@ -290,7 +311,7 @@ export default class Worker extends EventEmitter {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                'Authorization': `Bearer ${this.msg.token}`,
             },
             body: JSON.stringify({
                 id,
@@ -369,7 +390,7 @@ export default class Worker extends EventEmitter {
                     safeUrlAllow: [this.msg.api],
                     method: 'PUT',
                     headers: {
-                        'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        'Authorization': `Bearer ${this.msg.token}`,
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify({
@@ -421,11 +442,11 @@ export default class Worker extends EventEmitter {
         try {
             const iconset = Iconset.parse(xml);
 
-            const check = await fetch(new URL(`/api/iconset/${iconset.uid}`, this.msg.api), {
+            const check = await fetch(new URL(`/api/iconset/${segment(iconset.uid)}`, this.msg.api), {
                 safeUrlAllow: [this.msg.api],
                 method: 'GET',
                 headers: {
-                    Authorization: `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    Authorization: `Bearer ${this.msg.token}`,
                 },
             });
 
@@ -438,7 +459,7 @@ export default class Worker extends EventEmitter {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify(iconset.to_json()),
             });
@@ -465,7 +486,7 @@ export default class Worker extends EventEmitter {
                     lookup.set(path.parse(file).base, file);
                 }
 
-                const icon_url = new URL(`/api/iconset/${iconset.uid}/icon`, this.msg.api);
+                const icon_url = new URL(`/api/iconset/${segment(iconset.uid)}/icon`, this.msg.api);
                 icon_url.searchParams.append('regen', 'false');
 
                 for (const icon of iconset.icons()) {
@@ -486,7 +507,7 @@ export default class Worker extends EventEmitter {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                            'Authorization': `Bearer ${this.msg.token}`,
                         },
                         body: JSON.stringify({
                             name: lookup.get(icon.name),
@@ -499,11 +520,11 @@ export default class Worker extends EventEmitter {
                     if (!icon_req.ok) console.error(await icon_req.text());
                 }
 
-                const regen_req = await fetch(new URL(`/api/iconset/${iconset.uid}/regen`, this.msg.api), {
+                const regen_req = await fetch(new URL(`/api/iconset/${segment(iconset.uid)}/regen`, this.msg.api), {
                     safeUrlAllow: [this.msg.api],
                     method: 'POST',
                     headers: {
-                        Authorization: `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                        Authorization: `Bearer ${this.msg.token}`,
                     },
                 });
 
@@ -527,7 +548,7 @@ export default class Worker extends EventEmitter {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${jwt.sign({ access: 'user', email: this.msg.job.username }, this.msg.secret)}`,
+                    'Authorization': `Bearer ${this.msg.token}`,
                 },
                 body: JSON.stringify({
                     name: json.name,

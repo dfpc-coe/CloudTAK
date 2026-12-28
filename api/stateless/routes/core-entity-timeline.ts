@@ -99,9 +99,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req);
 
-            await timelineControl.ensureEditable(auth, req.params.entity);
+            const editor = await timelineControl.editor(auth, req.params.entity);
 
-            res.json(await timelineControl.create(auth, req.params.entity, req.body));
+            res.json(await timelineControl.create(editor, req.params.entity, req.body));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -124,9 +124,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req);
 
-            await timelineControl.ensureEditable(auth, req.params.entity);
+            const editor = await timelineControl.editor(auth, req.params.entity);
 
-            const items = await timelineControl.upsert(auth, req.params.entity, req.body.entries);
+            const items = await timelineControl.upsert(editor, req.params.entity, req.body.entries);
 
             res.json({ total: items.length, items });
         } catch (err) {
@@ -146,9 +146,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req);
 
-            await timelineControl.ensureEditable(auth, req.params.entity);
+            const editor = await timelineControl.editor(auth, req.params.entity);
 
-            await timelineControl.ensureAuthor(auth, req.params.entity, req.params.entry);
+            await timelineControl.ensureAuthor(editor, req.params.entity, req.params.entry);
 
             res.json(await timelineControl.update(req.params.entry, req.body));
         } catch (err) {
@@ -167,9 +167,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         try {
             const auth = await Auth.is_auth(config, req);
 
-            await timelineControl.ensureEditable(auth, req.params.entity);
+            const editor = await timelineControl.editor(auth, req.params.entity);
 
-            await timelineControl.ensureAuthor(auth, req.params.entity, req.params.entry);
+            await timelineControl.ensureAuthor(editor, req.params.entity, req.params.entry);
 
             await timelineControl.delete(req.params.entry);
 

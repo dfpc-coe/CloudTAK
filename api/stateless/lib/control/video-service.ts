@@ -12,6 +12,7 @@ import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
 import TAKServerControl from '../../../common/control/takserver.js';
 import { userChannelList, connectionChannelList, ensureWriteChannelNames, readableNames, writableNames } from '../../../common/control/tak-channels.js';
 import type { Channel } from '../../../common/control/tak-channels.js';
+import { segment } from '@tak-ps/node-tak/lib/utils/segment';
 
 export enum ProtocolPopulation {
     TEMPLATE,
@@ -612,14 +613,40 @@ export default class VideoServiceControl {
     }
 
     /**
+     * Expiration of a requested lease - null when permanent, undefined when no duration is given.
+     * Only Administrators may request more than 24 hours or a permanent lease
+     */
+    static expiration(req: { duration?: number; permanent?: boolean }, admin: boolean): string | null | undefined {
+        if (!admin && req.duration && req.duration > 60 * 60 * 24) {
+            throw new Err(400, null, 'Only Administrators can request a lease > 24 hours');
+        } else if (!admin && req.permanent) {
+            throw new Err(400, null, 'Only Administrators can request permanent leases');
+        }
+
+        if (req.permanent) return null;
+        if (req.duration === undefined) return undefined;
+
+        return new Date(Date.now() + req.duration * 1000).toISOString();
+    }
+
+    /**
+     * Internal addresses a proxy source is permitted to use
+     */
+    async proxyAllow(media?: string): Promise<string[]> {
+        if (!media) media = (await this.url())?.href;
+
+        return [
+            ...(media ? [new URL(media).hostname] : []),
+            ...(await this.config.models.Setting.typed('media::proxy::allow', [])).value,
+        ];
+    }
+
+    /**
      * The media server pulls a proxy source itself, so it has to be a supported
      * stream URL that does not resolve to an internal address
      */
     async ensureProxy(source: string, media: string): Promise<{ proxy: URL; allow: string[] }> {
-        const allow = [
-            new URL(media).hostname,
-            ...(await this.config.models.Setting.typed('media::proxy::allow', [])).value,
-        ];
+        const allow = await this.proxyAllow(media);
 
         let proxy: URL;
         try {
@@ -630,6 +657,8 @@ export default class VideoServiceControl {
 
         if (!ProxyProtocols.includes(proxy.protocol)) {
             throw new Err(400, null, `Unsupported Video Stream Protocol: ${proxy.protocol}`);
+        } else if (!source.startsWith(proxy.protocol)) {
+            throw new Err(400, null, 'Video Stream URL must start with a lowercase protocol');
         }
 
         if (!this.config.nosafeurl) {
@@ -708,12 +737,24 @@ export default class VideoServiceControl {
         }
     }
 
-    /** Publish credentials are only returned to the owner and to users who can send to the channel the lease is shared with */
+    /**
+     * Publish credentials and the proxy source are only returned to the owner and to users who can send
+     * to the channel the lease is shared with - other readers are given the protocol of the source alone
+     */
     redact<T extends Static<typeof VideoLeaseResponse>>(lease: T, username: string, channels: Channel[]): T {
         if (lease.username === username) return lease;
         if (lease.channel && writableNames(channels).has(lease.channel)) return lease;
 
-        return { ...lease, stream_user: null, stream_pass: null };
+        let proxy: string | null = null;
+        if (lease.proxy) {
+            try {
+                proxy = new URL(lease.proxy).protocol;
+            } catch {
+                proxy = 'unknown:';
+            }
+        }
+
+        return { ...lease, stream_user: null, stream_pass: null, proxy };
     }
 
     async fromUnchecked(id: number | string): Promise<Static<typeof VideoLeaseResponse>> {
@@ -817,7 +858,7 @@ export default class VideoServiceControl {
         try {
             await this.path(lease.path);
 
-            const url = new URL(`/path/${lease.path}`, video.url);
+            const url = new URL(`/path/${segment(lease.path)}`, video.url);
             url.port = '9997';
 
             const headers = this.headers(video.token);
@@ -872,7 +913,7 @@ export default class VideoServiceControl {
 
         const headers = this.headers(video.token);
 
-        const url = new URL(`/path/${pathid}`, video.url);
+        const url = new URL(`/path/${segment(pathid)}`, video.url);
         url.port = '9997';
 
         const res = await fetch(url, {
@@ -894,7 +935,7 @@ export default class VideoServiceControl {
 
         const headers = this.headers(video.token);
 
-        const url = new URL(`/v3/recordings/get/${path}`, video.url);
+        const url = new URL(`/v3/recordings/get/${segment(path)}`, video.url);
         url.port = '9997';
 
         const res = await fetch(url, {
@@ -942,7 +983,7 @@ export default class VideoServiceControl {
 
         await this.config.models.VideoLease.delete(leaseid);
 
-        const url = new URL(`/path/${lease.path}`, video.url);
+        const url = new URL(`/path/${segment(lease.path)}`, video.url);
         url.port = '9997';
 
         await fetch(url, {

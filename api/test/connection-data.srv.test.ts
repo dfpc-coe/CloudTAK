@@ -116,3 +116,36 @@ test('POST: api/connection/1/data - Data Sync name is trimmed before the TAK Ser
         flight.tak.reset();
     }
 });
+
+test('GET: api/data & api/connection/1/data - Data Sync mission token is not returned', async () => {
+    const data = await flight.config!.models.Data.generate({
+        name: 'Token Listing',
+        description: 'Holds a mission token',
+        connection: 1,
+        mission_guid: GUID,
+        mission_token: 'data-sync-secret',
+    });
+
+    try {
+        for (const url of ['/api/data', '/api/connection/1/data']) {
+            const res = await flight.fetch(url, {
+                method: 'GET',
+                auth: {
+                    bearer: flight.token.admin,
+                },
+            }, false);
+
+            assert.equal(res.status, 200, url);
+
+            const item = res.body.items.find((i: { id: number }) => i.id === data.id);
+            assert.ok(item, url);
+            assert.equal(item.mission_guid, GUID, url);
+            assert.equal('mission_token' in item, false, url);
+            assert.ok(!JSON.stringify(res.body).includes('data-sync-secret'), url);
+        }
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        await flight.config!.models.Data.delete(data.id);
+    }
+});

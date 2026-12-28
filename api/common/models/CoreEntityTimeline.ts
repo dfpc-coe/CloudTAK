@@ -2,11 +2,14 @@ import Modeler, { GenericList, GenericListInput } from '@openaddresses/batch-gen
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { sql, eq } from 'drizzle-orm';
 import Err from '@openaddresses/batch-error';
-import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
+import type { InferInsertModel, InferSelectModel, SQL } from 'drizzle-orm';
 import { CoreEntityTimeline } from '../schema.js';
 import type { CoreEntityTimeline_Type } from '../enums.js';
 
 type Row = InferSelectModel<typeof CoreEntityTimeline>;
+
+/** Whose entries may be changed - those of a user, or those written by a token of a Connection */
+export type TimelineAuthor = { username: string } | { connection: number | null };
 
 export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTimeline> {
     constructor(
@@ -45,9 +48,16 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
 
     /**
      * Insert entries in one transaction - those with an external_id already present on their Entity are updated in place.
-     * `author` limits the update to entries written by that user
+     * `author` limits the update to entries written by that author
      */
-    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>, author?: string): Promise<Array<Row>> {
+    async upsertMany(values: Array<InferInsertModel<typeof CoreEntityTimeline>>, author?: TimelineAuthor): Promise<Array<Row>> {
+        let setWhere: SQL | undefined;
+        if (author && 'username' in author) {
+            setWhere = eq(CoreEntityTimeline.username, author.username);
+        } else if (author) {
+            setWhere = author.connection === null ? sql`False` : eq(CoreEntityTimeline.connection, author.connection);
+        }
+
         return await this.pool.transaction(async (tx) => {
             const written: Array<Row> = [];
 
@@ -63,12 +73,13 @@ export default class CoreEntityTimelineModel extends Modeler<typeof CoreEntityTi
                             occurred: sql`excluded.occurred`,
                             type: sql`excluded.type`,
                             username: sql`excluded.username`,
+                            connection: sql`excluded.connection`,
                             layer: sql`excluded.layer`,
                             author: sql`excluded.author`,
                             body: sql`excluded.body`,
                             metadata: sql`excluded.metadata`,
                         },
-                        setWhere: author === undefined ? undefined : eq(CoreEntityTimeline.username, author),
+                        setWhere,
                     })
                     .returning();
 

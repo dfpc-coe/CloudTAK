@@ -4,6 +4,7 @@ import { Static, Type } from '@sinclair/typebox';
 import { BasemapStyle, BasemapImportIconset, TileJSON } from '../../common/types.js';
 import { Basemap_Format, Basemap_Type, Basemap_Scheme } from '../../common/enums.js';
 import { fetch, isSafeUrl } from '@tak-ps/node-safeurl';
+import type { FetchInit } from '@tak-ps/node-safeurl';
 import { ESRILayerList } from './esri/types.js';
 import {
     DefaultLayerPoints,
@@ -13,6 +14,7 @@ import {
 import { esriIconset } from './esri/iconset.js';
 import { stringify } from '../../common/stringify.js';
 import * as Default from './constants.js';
+import { segment } from '@tak-ps/node-tak/lib/utils/segment';
 
 type EsriErrorResponse = { message: string; details?: unknown };
 
@@ -394,7 +396,7 @@ class EsriProxyPortal {
 
         // TODO: Check if meta allows Service Creation
 
-        const url = new URL(this.esri.base + `/content/users/${meta.username}/createService`);
+        const url = new URL(this.esri.base + `/content/users/${segment(meta.username)}/createService`);
         url.searchParams.append('f', 'json');
 
         const headerObj = this.esri.standardHeaderObject();
@@ -523,12 +525,15 @@ class EsriProxyLayer {
     async #dump(): Promise<EsriDump> {
         const url = `${this.esri.base}${this.esri.postfix}`;
 
-        // esri-dump fetches with the global fetch, so guard the URL here
         const { safe, reason } = await isSafeUrl(url);
         if (!safe) throw new Err(400, null, `Blocked URL: ${reason}`);
 
         return new EsriDump(url, {
             headers: this.esri.standardHeaderObject(),
+            fetch: ((input: string | URL, init?: FetchInit) => fetch(input, {
+                ...init,
+                maxBytes: Default.ExternalResponseBytes,
+            })) as unknown as typeof globalThis.fetch,
         });
     }
 

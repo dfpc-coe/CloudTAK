@@ -16,6 +16,29 @@ export const ProfileLocationBody = Type.Object({
 });
 
 /**
+ * A Profile with a manual location reports that location - a device fix
+ * submitted for it is never forwarded
+ */
+export function resolveSelfLocation(
+    profile: Partial<Pick<Static<typeof Profile>, 'tak_loc'>>,
+    body: Static<typeof ProfileLocationBody>,
+): { body: Static<typeof ProfileLocationBody>; source: 'gps' | 'manual' | 'none' } {
+    const manual = profile.tak_loc?.coordinates;
+
+    if (manual && manual.length >= 2 && Number.isFinite(manual[0]) && Number.isFinite(manual[1])) {
+        return {
+            body: { longitude: manual[0], latitude: manual[1], time: body.time },
+            source: 'manual',
+        };
+    }
+
+    return {
+        body,
+        source: body.longitude === 0 && body.latitude === 0 ? 'none' : 'gps',
+    };
+}
+
+/**
  * Type reported for the user's own position - always the TAK team member type.
  * `profile.tak_type` is the Default Point Type for features the user creates
  * and is a 2525 SIDC, which would render the user as a MIL-STD symbol instead

@@ -561,6 +561,8 @@ export default async function router(schema: Schema, config: ConfigStateless) {
 
             await config.models.LayerIncoming.delete(layer.id);
 
+            await config.hub.eventSet(layer.id, null);
+
             layer = await layerControl.from(connection, req.params.layerid);
 
             try {

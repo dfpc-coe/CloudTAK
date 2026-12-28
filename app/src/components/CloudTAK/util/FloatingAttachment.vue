@@ -29,15 +29,15 @@
             v-if='pane'
             class='h-100 w-100'
         >
-            <img
+            <AuthImage
                 v-if='[".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(pane.config.attachment.ext.toLowerCase())'
-                :src='String(downloadAssetUrl(pane.config.attachment))'
+                :src='downloadAssetUrl(pane.config.attachment)'
                 style='
                     width: 100%;
                     height: 100%;
                     object-fit: contain;
                 '
-            >
+            />
             <template
                 v-else
             >
@@ -59,13 +59,13 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, onMounted } from 'vue'
-import { Preferences } from '@capacitor/preferences';
+import { ref } from 'vue'
 import { std, stdurl } from '../../../std.ts';
 import type { Attachment } from '../../../types.ts';
 import { useFloatStore } from '../../../stores/float.ts';
 import type { Pane, PaneAttachmentConfig } from '../../../stores/float.ts';
 import FloatingPane from './FloatingPane.vue';
+import AuthImage from './AuthImage.vue';
 import {
     IconEyeOff,
     IconDownload,
@@ -86,17 +86,10 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 
 const pane = ref(floatStore.panes.get(props.uid) as Pane<PaneAttachmentConfig>);
-const token = ref<string | null>(null);
-
-onMounted(async () => {
-    token.value = (await Preferences.get({ key: 'token' })).value;
-});
-
 function downloadAssetUrl(attachment: Attachment & { url?: string }) {
     if (attachment.url) return new URL(attachment.url);
 
     const url = stdurl(`/api/attachment/${attachment.hash}`);
-    if (token.value) url.searchParams.set('token', token.value);
     url.searchParams.set('download', 'true');
     return url;
 }

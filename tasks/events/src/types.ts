@@ -23,7 +23,9 @@ export interface Transform {
 export type Message = {
     api: string;
     bucket: string;
-    secret: string;
+    token: string;
+    /** Slot of the import within the worker pool, selecting the user its tools run as */
+    slot?: number;
     job: Import;
 };
 

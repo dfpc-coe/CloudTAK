@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import KML from '../src/transforms/kml.js';
 import type { Message, LocalMessage } from '../src/types.js';
 import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
+import { shareWorkDir } from '../src/utils.js';
 
 // KML with a local placemark + a NetworkLink pointing to http://example.com/linked.kml
 const ROOT_KML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +44,7 @@ const LINKED_KML = `<?xml version="1.0" encoding="UTF-8"?>
 // Registers an after-hook on the provided test context to remove the tmpdir on completion.
 async function makeTransform(t: TestContext, content: string): Promise<{ transform: KML; tmpdir: string }> {
     const tmpdir = await fs.mkdtemp('/tmp/kml-test-');
+    shareWorkDir(tmpdir);
 
     t.after(() => fs.rm(tmpdir, { recursive: true, force: true }));
 
@@ -441,6 +443,7 @@ test('KML Transform — NetworkLink', async (t) => {
 
     await t.test('KMZ JPEG GroundOverlay is converted to a child raster asset', async (st) => {
         const tmpdir = await fs.mkdtemp('/tmp/kml-test-');
+        shareWorkDir(tmpdir);
         st.after(() => fs.rm(tmpdir, { recursive: true, force: true }));
 
         const raw = fileURLToPath(new URL('./fixtures/kmz-overlay/mason_lake.kmz', import.meta.url));

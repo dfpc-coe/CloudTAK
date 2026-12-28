@@ -16,6 +16,19 @@ vi.mock('../../../std.ts', () => ({
     }
 }));
 
+vi.mock('../util/AuthImage.vue', async () => {
+    const { defineComponent, h } = await import('vue');
+
+    return {
+        default: defineComponent({
+            props: { src: { type: String, default: undefined }, alt: { type: String, default: undefined } },
+            setup(props) {
+                return () => h('img', { src: props.src, alt: props.alt });
+            }
+        })
+    };
+});
+
 vi.mock('../../../base/profile.ts', () => ({
     default: {
         get: (key: string) => profileGet(key),
@@ -86,7 +99,7 @@ describe('PropertyCoreEntityBlobs', () => {
 
         const images = wrapper.findAll('img');
         expect(images).toHaveLength(1);
-        expect(images[0].attributes('src')).toBe('http://localhost/api/core/entity/event-1/blob/photo-1/raw?token=jwt');
+        expect(images[0].attributes('src')).toBe('http://localhost/api/core/entity/event-1/blob/photo-1/raw');
         expect(wrapper.emitted('change')).toEqual([[2]]);
     });
 

@@ -102,13 +102,15 @@ export default class CompositeBasemap extends BasemapProtocol {
     }
 
     static sources(children: BasemapChildConfig[], opts: ResolvedTileOpts): CompositeSource[] {
+        const { headers } = BasemapProtocol.sharedOpts(opts);
+
         return children.map((child) => {
             const protocol = fromProtocol(child);
 
             return {
                 minzoom: child.minzoom ?? 0,
                 maxzoom: child.maxzoom ?? 16,
-                tile: (z, x, y) => protocol.buffer(z, x, y, { headers: opts.headers }),
+                tile: (z, x, y) => protocol.buffer(z, x, y, { headers }),
             };
         });
     }

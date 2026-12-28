@@ -1,6 +1,6 @@
 {
     "compilerOptions": {
-        "target": "es2022",
+        "target": "es2023",
         "strict": true,
         "preserveConstEnums": true,
         "outDir": "dist",

@@ -9,8 +9,10 @@ import ZXYBasemap from '../lib/basemap/zxy.js';
 import HostedBasemap from '../lib/basemap/hosted.js';
 import MapServerBasemap from '../lib/basemap/mapserver.js';
 import { FileTiles } from '../lib/tiles.js';
+import { UpstreamGuard } from '../lib/basemap/protocol.js';
 
 process.env.StackName = 'test';
+UpstreamGuard.enabled = false;
 process.env.PMTILES_URL = 'https://tiles.example.test';
 process.env.SigningSecret = 'test-secret';
 
