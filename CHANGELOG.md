@@ -24,6 +24,7 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
 - :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :bug: Every Mission route now limits a Layer token to the parts of a Mission it holds the read permission for. A Mission returned by the get, list, create & update routes has its `uids`, `contents`, `mapLayers` and `logs` emptied without `mission-feature:read`, `mission-file:read`, `mission-layer:read` and `mission-log:read`, and Mission Changes describing a feature, file, layer or log are left out the same way. Users are not affected - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :tada: Add the `mission-file:read` Layer permission - it can be granted once `@tak-ps/etl` is updated to the release that declares it
