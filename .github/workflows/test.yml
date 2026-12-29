@@ -18,7 +18,7 @@ jobs:
   events:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
@@ -26,8 +26,14 @@ jobs:
         with:
           ref: ${{github.event.pull_request.head.sha || github.sha}}
 
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Expose GitHub Runtime
+        uses: crazy-max/ghaction-github-runtime@v4
+
       - name: Docker Build Events
-        run: docker compose build events
+        run: docker buildx build --load --cache-from type=gha,scope=ecr-events -t cloudtak-events:latest -f ./tasks/events/Dockerfile .
 
       - name: Docker Events Lint
         run: docker run cloudtak-events:latest npm run lint
