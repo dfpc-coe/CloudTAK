@@ -669,7 +669,7 @@ async function refresh(load = false): Promise<void> {
         .filter(`
             properties.archived
             and path = "/"
-            and $contains($lowercase(properties.callsign), "${query.value.filter.toLowerCase()}")
+            and $contains($lowercase(properties.callsign), ${JSON.stringify(query.value.filter.toLowerCase())})
             ${geomFilter}
         `)))
 
