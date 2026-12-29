@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
+
 ### v14.22.3 - 2026-12-29
 
 - :bug: The web app built filter queries by placing a feature's UID, or the text of the Features & Routes search box, between quotes without escaping it - a UID or search text containing a double quote changed the query. Both are now written as quoted strings - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server
