@@ -91,7 +91,7 @@
         "firebase": "^13.5.1",
         "geo-coordinates-parser": "^1.7.4",
         "grid-layout-plus": "^1.1.1",
-        "handlebars": "^4.7.9",
+        "handlebars": "npm:@tak-ps/handlebars@^4.8.0",
         "hls.js": "^1.6.5",
         "maplibre-gl": "^6.23.1",
         "milsymbol": "^3.0.2",

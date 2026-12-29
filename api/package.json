@@ -72,7 +72,7 @@
         "esri-dump": "^6.8.0",
         "express": "^5.0.0",
         "geomagnetism": "^0.2.0",
-        "handlebars": "^4.7.8",
+        "handlebars": "npm:@tak-ps/handlebars@^4.8.0",
         "jsonwebtoken": "^9.0.0",
         "milstandard-e": "^0.2.14",
         "moment": "^2.29.4",

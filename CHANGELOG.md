@@ -24,7 +24,11 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.22.3 - 2026-12-29
+
 - :bug: The web app built filter queries by placing a feature's UID, or the text of the Features & Routes search box, between quotes without escaping it - a UID or search text containing a double quote changed the query. Both are now written as quoted strings - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server
+- :arrow_up: Basemap titles and Layer Style & Mapping templates are now rendered by `@tak-ps/handlebars` v4.8.0 in place of `handlebars` - a hardened build of the Handlebars library - Credit Andre - BTY-2026-12-27-Basemap-Title-Runs-Code-On-The-Server
+
 ### v14.22.2 - 2026-12-28
 
 - :arrow_up: Layer Filter, Style & Mapping queries and client side filters are now evaluated by `@tak-ps/jsonata` v2.5.0 in place of `jsonata` - a hardened build of the JSONata library - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server
