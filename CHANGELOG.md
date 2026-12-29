@@ -24,6 +24,11 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :bug: Every Mission route now limits a Layer token to the parts of a Mission it holds the read permission for. A Mission returned by the get, list, create & update routes has its `uids`, `contents`, `mapLayers` and `logs` emptied without `mission-feature:read`, `mission-file:read`, `mission-layer:read` and `mission-log:read`, and Mission Changes describing a feature, file, layer or log are left out the same way. Users are not affected - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :tada: Add the `mission-file:read` Layer permission - it can be granted once `@tak-ps/etl` is updated to the release that declares it
+- :white_check_mark: Add a test that fails when a Mission route is added without declaring its Layer token permissions
+
 ### v14.22.3 - 2026-12-29
 
 - :bug: The web app built filter queries by placing a feature's UID, or the text of the Features & Routes search box, between quotes without escaping it - a UID or search text containing a double quote changed the query. Both are now written as quoted strings - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server

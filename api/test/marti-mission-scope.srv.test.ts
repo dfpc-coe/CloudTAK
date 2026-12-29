@@ -780,4 +780,260 @@ test('GET: api/marti/missions/:guid/layer/:layerid - layer ID stays a single TAK
     }
 });
 
+let logReader = 0;
+let featureReader = 0;
+
+test('Mission Scopes - create log and feature reader layers', async () => {
+    logReader = (await flight.config!.models.Layer.generate({
+        name: 'Log Reader Layer',
+        task: 1,
+        version: '1.0.0',
+        connection: 1,
+        permissions: ['mission:read', 'mission-log:read'],
+    })).id;
+
+    featureReader = (await flight.config!.models.Layer.generate({
+        name: 'Feature Reader Layer',
+        task: 1,
+        version: '1.0.0',
+        connection: 1,
+        permissions: ['mission:read', 'mission-feature:read'],
+    })).id;
+});
+
+test('GET: api/marti/missions/:guid - mission:read alone cannot ask for logs', async () => {
+    const calls: Array<Call> = [];
+    mockMissions(calls);
+
+    try {
+        const res = await flight.fetch(`/api/marti/missions/${GUID}?logs=true`, {
+            method: 'GET',
+            auth: { bearer: layerToken(2) },
+        }, false);
+
+        assert.equal(res.status, 403);
+        assert.equal(res.body.message, 'Layer token does not have the mission-log:read permission');
+        assert.equal(calls.length, 0);
+
+        const plain = await flight.fetch(`/api/marti/missions/${GUID}`, {
+            method: 'GET',
+            auth: { bearer: layerToken(2) },
+        }, true);
+
+        assert.equal(plain.body.guid, GUID);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('GET: api/marti/missions/:guid - mission-log:read may ask for logs', async () => {
+    const calls: Array<Call> = [];
+    mockMissions(calls);
+
+    try {
+        const res = await flight.fetch(`/api/marti/missions/${GUID}?logs=true`, {
+            method: 'GET',
+            auth: { bearer: layerToken(logReader) },
+        }, true);
+
+        assert.equal(res.body.guid, GUID);
+        assert.ok(calls.some((call) => call.url.searchParams.get('logs') === 'true'));
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+for (const format of ['geojson', 'kml', 'zip']) {
+    test(`GET: api/marti/missions/:guid/archive?format=${format} - mission:read alone is refused`, async () => {
+        const calls: Array<Call> = [];
+        mockMissions(calls);
+
+        try {
+            const res = await flight.fetch(`/api/marti/missions/${GUID}/archive?format=${format}`, {
+                method: 'GET',
+                auth: { bearer: layerToken(2) },
+            }, false);
+
+            assert.equal(res.status, 403);
+            assert.equal(res.body.message, 'Layer token does not have the mission-feature:read permission');
+            assert.equal(calls.length, 0);
+        } finally {
+            flight.tak.reset();
+        }
+    });
+}
+
+test('GET: api/marti/missions/:guid/archive?format=zip - features without logs is refused', async () => {
+    const calls: Array<Call> = [];
+    mockMissions(calls);
+
+    try {
+        const res = await flight.fetch(`/api/marti/missions/${GUID}/archive?format=zip`, {
+            method: 'GET',
+            auth: { bearer: layerToken(featureReader) },
+        }, false);
+
+        assert.equal(res.status, 403);
+        assert.equal(res.body.message, 'Layer token does not have the mission-log:read permission');
+        assert.equal(calls.length, 0);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+const FULL_MISSION = {
+    ...MISSION,
+    uids: [{ data: 'feature-1', details: { type: 'a-f-G', callsign: 'Alpha' } }],
+    contents: [{ timestamp: '2024-01-01T00:00:00Z', data: { hash: 'abc', name: 'plan.pdf' } }],
+    mapLayers: [{ uid: 'layer-1', name: 'Layer' }],
+    defaultRole: { type: 'MISSION_SUBSCRIBER', permissions: [] },
+    logs: [{ id: 'log-1', content: 'Log Entry', creatorUid: 'user', missionNames: ['Scoped Mission'], servertime: '2024-01-01T00:00:00Z', dtg: '2024-01-01T00:00:00Z', created: '2024-01-01T00:00:00Z', contentHashes: [], keywords: [] }],
+};
+
+const CHANGES = [
+    { isFederatedChange: false, type: 'CREATE_MISSION', missionName: 'Scoped Mission', timestamp: '2024-01-01T00:00:00Z', serverTime: '2024-01-01T00:00:00Z' },
+    { isFederatedChange: false, type: 'ADD_CONTENT', missionName: 'Scoped Mission', timestamp: '2024-01-01T00:00:00Z', serverTime: '2024-01-01T00:00:00Z', contentUid: 'feature-1', details: { type: 'a-f-G', callsign: 'Alpha' } },
+    { isFederatedChange: false, type: 'ADD_CONTENT', missionName: 'Scoped Mission', timestamp: '2024-01-01T00:00:00Z', serverTime: '2024-01-01T00:00:00Z', contentResource: { hash: 'abc', name: 'plan.pdf' } },
+];
+
+function mockFullMission() {
+    flight.tak.mockMarti.push(async (request: IncomingMessage, response: ServerResponse) => {
+        if (!request.method || !request.url) return false;
+
+        const url = new URL(request.url, 'http://127.0.0.1');
+        if (!url.pathname.startsWith('/Marti/api/missions')) return false;
+
+        response.setHeader('Content-Type', 'application/json');
+        response.write(JSON.stringify({
+            version: '3',
+            type: 'Mission',
+            data: url.pathname.endsWith('/changes') ? CHANGES : (url.pathname.includes('invite') ? [] : [FULL_MISSION]),
+            nodeId: 'test',
+        }));
+        response.end();
+        return true;
+    });
+}
+
+test('GET: api/marti/missions/:guid - mission:read alone gets no features, files or layers', async () => {
+    mockFullMission();
+
+    try {
+        const res = await flight.fetch(`/api/marti/missions/${GUID}`, {
+            method: 'GET',
+            auth: { bearer: layerToken(2) },
+        }, true);
+
+        assert.equal(res.body.guid, GUID);
+        assert.equal(res.body.name, 'Scoped Mission');
+        assert.deepEqual(res.body.uids, []);
+        assert.deepEqual(res.body.contents, []);
+        assert.deepEqual(res.body.mapLayers, []);
+        assert.equal(res.body.logs, undefined);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('GET: api/marti/missions/:guid - mission-feature:read keeps features only', async () => {
+    mockFullMission();
+
+    try {
+        const res = await flight.fetch(`/api/marti/missions/${GUID}`, {
+            method: 'GET',
+            auth: { bearer: layerToken(featureReader) },
+        }, true);
+
+        assert.equal(res.body.uids.length, 1);
+        assert.deepEqual(res.body.contents, []);
+        assert.deepEqual(res.body.mapLayers, []);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('GET: api/marti/missions/:guid - a user gets the whole Mission', async () => {
+    mockFullMission();
+
+    try {
+        const res = await flight.fetch(`/api/marti/missions/${GUID}`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.equal(res.body.uids.length, 1);
+        assert.equal(res.body.contents.length, 1);
+        assert.equal(res.body.mapLayers.length, 1);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('GET: api/marti/mission - mission:read alone lists Missions without features, files or layers', async () => {
+    mockFullMission();
+
+    try {
+        const res = await flight.fetch('/api/marti/mission', {
+            method: 'GET',
+            auth: { bearer: layerToken(2) },
+        }, true);
+
+        assert.equal(res.body.total, 1);
+        assert.equal(res.body.items[0].guid, GUID);
+        assert.deepEqual(res.body.items[0].uids, []);
+        assert.deepEqual(res.body.items[0].contents, []);
+        assert.deepEqual(res.body.items[0].mapLayers, []);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('GET: api/marti/missions/:guid/changes - changes are limited to what the token may read', async () => {
+    mockFullMission();
+
+    try {
+        const read = await flight.fetch(`/api/marti/missions/${GUID}/changes`, {
+            method: 'GET',
+            auth: { bearer: layerToken(2) },
+        }, true);
+
+        assert.deepEqual(read.body.data.map((change: { type: string }) => change.type), ['CREATE_MISSION']);
+
+        const feature = await flight.fetch(`/api/marti/missions/${GUID}/changes`, {
+            method: 'GET',
+            auth: { bearer: layerToken(featureReader) },
+        }, true);
+
+        assert.equal(feature.body.data.length, 2);
+        assert.equal(feature.body.data[1].contentUid, 'feature-1');
+
+        const user = await flight.fetch(`/api/marti/missions/${GUID}/changes`, {
+            method: 'GET',
+            auth: { bearer: flight.token.admin },
+        }, true);
+
+        assert.equal(user.body.data.length, 3);
+    } finally {
+        flight.tak.reset();
+    }
+});
+
+test('GET: api/marti/missions/:guid/archive?format=zip - features and logs without files is refused', async () => {
+    const layer = await flight.config!.models.Layer.generate({
+        name: 'Feature And Log Reader Layer',
+        task: 1,
+        version: '1.0.0',
+        connection: 1,
+        permissions: ['mission:read', 'mission-feature:read', 'mission-log:read'],
+    });
+
+    const res = await flight.fetch(`/api/marti/missions/${GUID}/archive?format=zip`, {
+        method: 'GET',
+        auth: { bearer: layerToken(layer.id) },
+    }, false);
+
+    assert.equal(res.status, 403);
+    assert.equal(res.body.message, 'Layer token does not have the mission-file:read permission');
+});
+
 flight.landing();
