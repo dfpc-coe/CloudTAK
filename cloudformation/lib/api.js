@@ -598,6 +598,12 @@ export default {
                 PropagateTags: 'SERVICE',
                 EnableExecuteCommand: cf.ref('EnableExecute'),
                 HealthCheckGracePeriodSeconds: 300,
+                DeploymentConfiguration: {
+                    DeploymentCircuitBreaker: {
+                        Enable: true,
+                        Rollback: true
+                    }
+                },
                 NetworkConfiguration: {
                     AwsvpcConfiguration: {
                         AssignPublicIp: 'ENABLED',

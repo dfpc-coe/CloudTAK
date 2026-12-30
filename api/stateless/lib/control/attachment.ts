@@ -1,10 +1,10 @@
 import os from 'node:os';
+import path from 'node:path';
 import { DataPackage } from '@tak-ps/node-cot';
-import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import fs from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import S3 from '../../../common/aws/s3.js';
 import Config from '../../../common/config.js';
 
@@ -24,13 +24,12 @@ export default class AttachmentControl {
         size: number;
         cleanup: () => Promise<void>;
     }> {
-        const dir = os.tmpdir() + '/' + randomUUID();
-        const file = dir + '/upload';
+        const dir = await mkdtemp(path.join(os.tmpdir(), 'cloudtak-upload-'));
+        const file = path.join(dir, 'upload');
         const cleanup = () => rm(dir, { recursive: true, force: true });
 
         try {
-            fs.mkdirSync(dir);
-            await pipeline(body, fs.createWriteStream(file));
+            await pipeline(body, fs.createWriteStream(file, { flags: 'wx', mode: 0o600 }));
 
             const { size } = fs.statSync(file);
 
@@ -44,12 +43,11 @@ export default class AttachmentControl {
     async upload(name: string, body: Readable): Promise<{
         hash: string;
     }> {
-        const dir = os.tmpdir() + '/' + randomUUID();
-        const file = dir + '/upload';
+        const dir = await mkdtemp(path.join(os.tmpdir(), 'cloudtak-upload-'));
+        const file = path.join(dir, 'upload');
 
         try {
-            fs.mkdirSync(dir);
-            await pipeline(body, fs.createWriteStream(file));
+            await pipeline(body, fs.createWriteStream(file, { flags: 'wx', mode: 0o600 }));
 
             const hash = await DataPackage.hash(file);
 
