@@ -27,6 +27,7 @@ t CHANGELOG
 - :bug: Hide Radial Edit button when CoT is machine created
 - :bug: Don't cache 404s forever
 - :rocket: The internal hub load balancer writes access and connection logs to the VPC's log bucket under the `<stack>-hub` prefix
+- :bug: The iOS app now requires iOS 16.4 - the web build does not load on 16.0 to 16.3, where the screen stayed blank - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2251
 
 ### v14.23.0 - 2026-12-30
 
