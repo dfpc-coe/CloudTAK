@@ -25,6 +25,19 @@ t CHANGELOG
 ### Pending Release
 
 - :bug: A `null` speed, bearing, altitude, accuracy or time submitted to `/api/profile/location` was turned into 0, so the position was sent as stopped, heading north, at sea level or dated 1970. A position without an altitude is now sent with an unknown `hae` (9999999) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2246
+- :bug: A negative DM or DMS coordinate within one degree of the equator or the prime meridian, such as `51° 30.4439', -0° 7.656'` in London, was read with a positive sign
+- :bug: Decimal degrees typed with hemisphere letters and one decimal place, such as `39.7N 104.9W`, were read as degrees and minutes
+- :bug: A UTM, MGRS or BNG coordinate was shown about 1 m to the south-west of the one typed, and a DM or DMS coordinate up to 1 m away
+- :bug: DMS coordinates on a whole minute could be shown with `-0.01"` of seconds
+- :bug: Decimal degrees could be shown one digit low in the last place, or with an exponent within a few centimetres of the equator or the prime meridian
+- :bug: A position at 180° of longitude was given the UTM zone 61
+- :rocket: A UTM easting or northing outside the grid, an MGRS grid square outside its grid zone and the MGRS grid zones `32X`, `34X` & `36X` are reported as invalid
+- :rocket: Coordinates can be typed as degrees, minutes & seconds separated by spaces, with `N`, `S`, `E` & `W` before or after each value and with either value first
+
+### v14.22.5 - 2026-12-30
+
+- :bug: An MGRS coordinate in a grid square that crosses the edge of a latitude band, such as `13T DE` at 40°N, was read as a location about 2,000 km further north
+- :white_check_mark: Add MGRS tests that format and parse back positions across the globe, on both sides of every latitude band edge in every zone, and in the widened zones over Norway and Svalbard
 
 ### v14.22.4 - 2026-12-29
 
