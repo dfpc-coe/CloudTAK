@@ -135,3 +135,32 @@ describe('IconManager missing image resolver', () => {
         expect(Icon.fetchRemote).not.toHaveBeenCalled();
     });
 });
+
+describe('IconManager - team dots', () => {
+    it('draws the dot on demand at the pixel ratio it registers it with', async () => {
+        const ctx = {
+            scale: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), fillRect: vi.fn(), fillText: vi.fn(),
+            measureText: vi.fn(() => ({ width: 12, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 0 })),
+            getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => ({ width, height }))
+        };
+        const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+            .mockReturnValue(ctx as unknown as ReturnType<HTMLCanvasElement['getContext']>);
+
+        const addImage = vi.fn();
+        const manager = new IconManager({
+            hasImage: () => false,
+            addImage,
+            setMissingStyleImageResolver: vi.fn()
+        } as unknown as MapLibreMap);
+
+        // Free text that looks like another kind of image id is still a dot
+        const id = 'role-dot|#00FF00|#ffffff|a:b';
+        expect(manager.resolvable(id)).toBe(true);
+        await manager.resolve(id);
+
+        expect(ctx.fillText).toHaveBeenCalledWith('a:b', 12, 16);
+        expect(addImage).toHaveBeenCalledWith(id, { width: 48, height: 48 }, { pixelRatio: 2 });
+
+        getContext.mockRestore();
+    });
+});

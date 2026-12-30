@@ -15,6 +15,7 @@ import { coordEach } from '@turf/meta'
 import COT, { OriginMode } from '../base/cot.ts';
 import FeatureOutbox, { OutboxState, isPendingFeature } from '../base/feature-outbox.ts';
 import ContactManager from '../base/contact.ts';
+import { roleLabel } from '../utils/role-label.ts';
 import TAKNotification, { NotificationType } from '../base/notification.ts';
 import { WorkerMessageType } from '../utils/events.ts';
 import { entityLink, entityLabel } from '../utils/core-entity.ts';
@@ -23,7 +24,7 @@ import type { GeoJSONSourceDiff, LngLatLike } from 'maplibre-gl';
 import { booleanWithin } from '@turf/boolean-within';
 import { isEqual } from '@ver0/deep-equal';
 import type { Polygon } from 'geojson';
-import type { InputFeature, Feature, Contact } from '../types.ts';
+import type { InputFeature, Feature, ContactRecord } from '../types.ts';
 import type {
     Feature as GeoJSONFeature,
     Geometry as GeoJSONGeometry,
@@ -1446,16 +1447,20 @@ export default class AtlasDatabase {
                 }
 
                 const entry = await ContactManager.from(exists.id);
+                const label = roleLabel(exists.properties.group);
 
-                if (!entry) {
-                    const contact: Contact = {
+                if (entry) {
+                    await ContactManager.setRoleLabel(entry, label);
+                } else {
+                    const contact: ContactRecord = {
                         uid: exists.id,
                         notes: '',
                         filterGroups: null,
                         callsign: exists.properties.callsign,
                         team: exists.properties.group.name,
                         role: exists.properties.group.role,
-                        takv: ''
+                        takv: '',
+                        roleLabel: label
                     }
 
                     await ContactManager.put(contact);

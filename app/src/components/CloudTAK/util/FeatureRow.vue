@@ -31,6 +31,7 @@
                 <ContactPuck
                     v-if='feature.properties.group'
                     :team='feature.properties.group.name'
+                    :label='roleLabel(feature.properties.group)'
                     :size='20'
                 />
                 <FeatureIcon
@@ -119,6 +120,7 @@ import { TEAM_COLORS } from '../../../utils/team-colors.ts';
 import { FeatureVisibility } from '../../../stores/modules/feature-visibility.ts';
 import FeatureIcon from './FeatureIcon.vue';
 import ContactPuck from './ContactPuck.vue';
+import { roleLabel } from '../../../utils/role-label.ts';
 import StandardItem from './StandardItem.vue';
 import {
     TablerDelete,

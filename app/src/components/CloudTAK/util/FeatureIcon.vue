@@ -67,6 +67,7 @@
             v-else-if='feature.properties && feature.properties.group'
             :size='props.size'
             :team='feature.properties.group.name'
+            :label='roleLabel(feature.properties.group)'
         />
         <IconMapPin
             v-else
@@ -96,6 +97,7 @@ export default {
 <script setup lang='ts'>
 import { ref, useTemplateRef, watch, computed } from 'vue';
 import ContactPuck from './ContactPuck.vue'
+import { roleLabel } from '../../../utils/role-label.ts';
 import {
     IconVideo,
     IconCircle,

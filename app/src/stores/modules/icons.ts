@@ -27,6 +27,7 @@ import IconsetManager from '../../base/iconset.ts';
 import Sprite from '../../base/sprite.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { isMilsymIcon, symbolImageData } from '../../utils/milsymbol.ts';
+import { ROLE_DOT_PREFIX, roleDot, roleDotPixelRatio } from '../../utils/role-dot.ts';
 
 /** Longest edge (px) of a rasterized SVG iconset icon; the source aspect ratio is preserved. */
 const SVG_RENDER_SIZE = 32;
@@ -170,7 +171,7 @@ export default class IconManager {
      * to a built-in spritesheet icon the style loads up front
      */
     resolvable(id: string): boolean {
-        return isMilsymIcon(id) || id.includes('-colored-') || id.includes(':');
+        return isMilsymIcon(id) || id.startsWith(ROLE_DOT_PREFIX) || id.includes('-colored-') || id.includes(':');
     }
 
     private async resolveImage(id: string): Promise<void> {
@@ -184,6 +185,10 @@ export default class IconManager {
             );
         } else if (isMilsymIcon(id)) {
             this.addImage(id, symbolImageData(id));
+        } else if (id.startsWith(ROLE_DOT_PREFIX)) {
+            // Ahead of the checks below as the role letters are free text
+            const pixelRatio = roleDotPixelRatio();
+            this.map.addImage(id, roleDot(id, pixelRatio), { pixelRatio });
         } else if (id.includes('-colored-')) {
             const separator = id.lastIndexOf('-colored-');
             const baseId = id.slice(0, separator);

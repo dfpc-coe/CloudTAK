@@ -100,6 +100,12 @@ export type CoreEntityTimelineEntry = CoreEntityTimelineList["items"][0];
 export type CoreEntityTimelineType = CoreEntityTimelineEntry["type"];
 
 export type Contact = paths["/api/marti/api/contacts/all"]["get"]["responses"]["200"]["content"]["application/json"][0];
+
+/** A contact as stored in IndexedDB */
+export type ContactRecord = Contact & {
+    /** Role letters from the contact's last position, see roleLabel(). Local only and not indexed */
+    roleLabel?: string;
+};
 export type ContactList = paths["/api/marti/api/contacts/all"]["get"]["responses"]["200"]["content"]["application/json"];
 
 export type Content = paths["/api/marti/package"]["put"]["responses"]["200"]["content"]["application/json"];

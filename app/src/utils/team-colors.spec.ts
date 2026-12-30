@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEAM_COLORS, strokeColorFor } from './team-colors.ts';
+import { TEAM_COLORS, strokeColorFor, textColorFor } from './team-colors.ts';
 
 describe('TEAM_COLORS', () => {
     it('matches ATAK\'s Icon2525cIconAdapter.teamToColor() values', () => {
@@ -57,5 +57,24 @@ describe('strokeColorFor', () => {
     it('sits right at the luminance threshold boundary', () => {
         expect(strokeColorFor('#999999')).toBe('#ffffff');
         expect(strokeColorFor('#9a9a9a')).toBe('#000000');
+    });
+});
+
+describe('textColorFor', () => {
+    it('gives letters on every team colour at least 4.5:1 contrast', () => {
+        const luminance = (hex: string) => [1, 3, 5]
+            .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+            .map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+            .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+
+        for (const fill of Object.values(TEAM_COLORS)) {
+            const [light, dark] = [luminance(fill), luminance(textColorFor(fill))].sort((a, b) => b - a);
+            expect((light + 0.05) / (dark + 0.05), fill).toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
+    it('uses black where the border colour rule would pick white', () => {
+        expect(textColorFor(TEAM_COLORS.Green)).toBe('#000000');
+        expect(textColorFor(TEAM_COLORS.Orange)).toBe('#000000');
     });
 });
