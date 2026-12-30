@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: An MGRS coordinate in a grid square that crosses the edge of a latitude band, such as `13T DE` at 40°N, was read as a location about 2,000 km further north
+
 ### v14.22.4 - 2026-12-29
 
 - :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors

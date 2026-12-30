@@ -360,7 +360,16 @@ function minimumNorthingForZoneLetter(zoneLetter: string, zoneNum: number): numb
     }
 
     const minLatitude = zoneLetter === 'X' ? 72 : -80 + index * 8;
-    return latLngToUTM(minLatitude, zoneNumberToCentralLongitude(zoneNum)).northing;
+    const centralLongitude = zoneNumberToCentralLongitude(zoneNum);
+
+    // South of the equator a band reaches further down at the edge of the zone than at its center
+    const northing = Math.min(
+        latLngToUTM(minLatitude, centralLongitude).northing,
+        latLngToUTM(minLatitude, centralLongitude - 3).northing
+    );
+
+    // The grid square that contains the edge of the band starts below it
+    return Math.floor(northing / 100000) * 100000;
 }
 
 function zoneNumberToCentralLongitude(zoneNum: number): number {
