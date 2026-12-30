@@ -14,6 +14,7 @@ import type { CertificateResponse } from '../../common/types.js';
 export const CHANNELS_EKU_OID = '1.2.840.113549.1.9.7';
 
 const PRIVATE = { encoding: 'utf8', mode: 0o600, flag: 'wx' } as const;
+const PASSWORD_ENV = 'CLOUDTAK_P12_PASSWORD';
 
 /**
  * Public metadata of an X509 certificate as returned by the Connection, Server & User APIs
@@ -83,13 +84,12 @@ export async function generateClientP12(
             args.push('-CAfile', caPath);
         }
 
-        if (password) {
-            args.push('-password', `pass:${password}`);
-        } else {
-            args.push('-password', 'pass:');
-        }
+        args.push('-password', `env:${PASSWORD_ENV}`);
 
-        const res = spawnSync('openssl', args, { stdio: 'inherit' });
+        const res = spawnSync('openssl', args, {
+            stdio: 'inherit',
+            env: { ...process.env, [PASSWORD_ENV]: password },
+        });
 
         if (res.error) {
             throw new Error('OpenSSL command failed');
@@ -147,13 +147,12 @@ export async function generateTrustP12(
             '-name', name,
         ];
 
-        if (password) {
-            args.push('-passout', `pass:${password}`);
-        } else {
-            args.push('-passout', 'pass:');
-        }
+        args.push('-passout', `env:${PASSWORD_ENV}`);
 
-        const res = spawnSync('openssl', args, { stdio: 'inherit' });
+        const res = spawnSync('openssl', args, {
+            stdio: 'inherit',
+            env: { ...process.env, [PASSWORD_ENV]: password },
+        });
 
         if (res.error) {
             throw new Error('OpenSSL command failed');

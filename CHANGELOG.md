@@ -29,6 +29,7 @@ t CHANGELOG
 - :bug: Line breaks in a Data Package name are encoded in the upload sent to TAK Server - Credit @tonghuaroot - BTY-2026-12-29-Upload-File-Name-Line-Breaks-Not-Encoded
 - :bug: A character of more than one byte split across two reads from TAK Server is no longer corrupted in the received CoT
 - :rocket: Uploads staged on disk, and the key & certificate files written while a P12 is built, are created in a private temporary directory (`0700`, files `0600`)
+- :rocket: The password of a P12 built for a Connection is passed to `openssl` through its environment and no longer on the command line
 - :arrow_up: Update `@tak-ps/node-tak` to `12.54.0`
 - :rocket: Remove the `moment` dependency and the `stream2buffer` helper in favour of Node.js core
 - :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
