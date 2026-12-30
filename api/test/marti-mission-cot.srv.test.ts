@@ -10,7 +10,7 @@ import Sinon from 'sinon';
 import Flight from './flight.js';
 import { DataPackage } from '@tak-ps/node-cot';
 import S3 from '../common/aws/s3.js';
-import stream2buffer from '../stateless/lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const flight = new Flight();
@@ -159,7 +159,7 @@ function mockMission(opts: {
             return true;
         } else if (request.method === 'PUT' && url.pathname === PACKAGE_PATH) {
             const packagePath = path.resolve(os.tmpdir(), randomUUID() + '.zip');
-            await fsp.writeFile(packagePath, await stream2buffer(request));
+            await fsp.writeFile(packagePath, await buffer(request));
             const dp = await DataPackage.parse(packagePath);
             calls.uploads.push({
                 url,
@@ -312,7 +312,7 @@ test('PUT: api/marti/missions/:guid/cot - Attachments are uploaded and attached 
         if (request.method === 'POST' && url.pathname === '/Marti/sync/upload') {
             order.push('attachment-upload');
             assert.equal(url.searchParams.get('name'), 'photo.jpg');
-            assert.equal((await stream2buffer(request)).toString(), 'jpg-bytes');
+            assert.equal((await buffer(request)).toString(), 'jpg-bytes');
 
             response.setHeader('Content-Type', 'text/plain');
             response.write(JSON.stringify({
@@ -330,7 +330,7 @@ test('PUT: api/marti/missions/:guid/cot - Attachments are uploaded and attached 
             return true;
         } else if (request.method === 'PUT' && url.pathname === `/Marti/api/missions/guid/${GUID}/contents`) {
             order.push('attach-contents');
-            attachedHashes = JSON.parse(String(await stream2buffer(request))).hashes;
+            attachedHashes = JSON.parse(String(await buffer(request))).hashes;
 
             response.setHeader('Content-Type', 'application/json');
             response.write(missionResponse([]));

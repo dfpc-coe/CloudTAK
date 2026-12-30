@@ -222,7 +222,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     name: pkg.settings.name,
                     creatorUid, hash,
                     keywords, groups,
-                }, fs.createReadStream(out));
+                }, await fs.openAsBlob(out));
 
                 await pkg.destroy();
 
@@ -394,7 +394,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     hash,
                     keywords: req.body.keywords,
                     groups: req.body.groups,
-                }, fs.createReadStream(out));
+                }, await fs.openAsBlob(out));
 
                 // TODO Ask ARA for a Content endpoint to lookup by hash to mirror upload API
                 content = {

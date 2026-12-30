@@ -25,6 +25,12 @@ t CHANGELOG
 ### Pending Release
 
 - :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
+- :bug: A Data Package sent on to TAK Server was read into memory in full, so a large package could exhaust the memory of the API. Packages are now sent from disk - Credit @tonghuaroot - BTY-2026-12-29-Data-Package-Upload-To-TAK-Server-Held-In-Memory
+- :bug: Line breaks in a Data Package name are encoded in the upload sent to TAK Server - Credit @tonghuaroot - BTY-2026-12-29-Upload-File-Name-Line-Breaks-Not-Encoded
+- :bug: A character of more than one byte split across two reads from TAK Server is no longer corrupted in the received CoT
+- :rocket: Uploads staged on disk, and the key & certificate files written while a P12 is built, are created in a private temporary directory (`0700`, files `0600`)
+- :arrow_up: Update `@tak-ps/node-tak` to `12.54.0`
+- :rocket: Remove the `moment` dependency and the `stream2buffer` helper in favour of Node.js core
 - :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :bug: Every Mission route now limits a Layer token to the parts of a Mission it holds the read permission for. A Mission returned by the get, list, create & update routes has its `uids`, `contents`, `mapLayers` and `logs` emptied without `mission-feature:read`, `mission-file:read`, `mission-layer:read` and `mission-log:read`, and Mission Changes describing a feature, file, layer or log are left out the same way. Users are not affected - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :tada: Add the `mission-file:read` Layer permission - it can be granted once `@tak-ps/etl` is updated to the release that declares it

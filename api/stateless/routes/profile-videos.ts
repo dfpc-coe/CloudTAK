@@ -1,6 +1,5 @@
 import { Type } from '@sinclair/typebox';
 import type { Static } from '@sinclair/typebox';
-import moment from 'moment';
 import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
@@ -110,7 +109,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     lease = (await videoControl.generate({
                         name: req.body.name || 'Video Wall Stream',
                         ephemeral: true,
-                        expiration: moment().add(24, 'hours').toISOString(),
+                        expiration: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
                         source_id: null,
                         path: randomUUID(),
                         username: user.email,
