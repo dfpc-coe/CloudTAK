@@ -24,6 +24,7 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: A video with MISB 0601 (KLV) metadata now shows the camera's ground footprint on the map while its window is open, and a new `Show on map` button draws the live picture inside it (WebRTC playback only) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2220
 - :bug: A `null` speed, bearing, altitude, accuracy or time submitted to `/api/profile/location` was turned into 0, so the position was sent as stopped, heading north, at sea level or dated 1970. A position without an altitude is now sent with an unknown `hae` (9999999) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2246
 - :bug: A negative DM or DMS coordinate within one degree of the equator or the prime meridian, such as `51° 30.4439', -0° 7.656'` in London, was read with a positive sign
 - :bug: Decimal degrees typed with hemisphere letters and one decimal place, such as `39.7N 104.9W`, were read as degrees and minutes
