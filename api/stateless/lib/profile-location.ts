@@ -4,15 +4,22 @@ import { TAKGroup, TAKRole } from '@tak-ps/node-tak/lib/api/types';
 import type { Profile } from '../../common/types.js';
 import { profileUid } from '../../common/control/takserver.js';
 
+/**
+ * A number or `null` that stays `null`. Request validation coerces types, and in a
+ * `Type.Union` of Number & Null the Number comes first, turning `null` into 0 -
+ * which reads as stopped, due north, sea level or 1970
+ */
+const NullableNumber = Type.Unsafe<number | null>({ type: ['number', 'null'] });
+
 export const ProfileLocationBody = Type.Object({
     longitude: Type.Number(),
     latitude: Type.Number(),
-    altitude: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
-    accuracy: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
-    altitudeAccuracy: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
-    speed: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
-    bearing: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
-    time: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
+    altitude: Type.Optional(NullableNumber),
+    accuracy: Type.Optional(NullableNumber),
+    altitudeAccuracy: Type.Optional(NullableNumber),
+    speed: Type.Optional(NullableNumber),
+    bearing: Type.Optional(NullableNumber),
+    time: Type.Optional(NullableNumber),
 });
 
 /**
@@ -78,7 +85,8 @@ export function selfLocationFeature(
         },
         geometry: {
             type: 'Point' as const,
-            coordinates: [body.longitude, body.latitude, body.altitude ?? 0],
+            // 9999999 is CoT's "unknown height" - a 0 would read as sea level
+            coordinates: [body.longitude, body.latitude, body.altitude ?? 9999999],
         },
     };
 }

@@ -37,7 +37,7 @@ test('Profile Location: profile defaults', async () => {
     assert.equal(cot.raw.event._attributes.stale, '2023-11-14T22:14:20.000Z');
     assert.deepEqual(cot.raw.event.detail?.__group?._attributes, { name: 'Cyan', role: 'Team Member' });
     assert.equal(cot.raw.event.detail?.track, undefined);
-    assert.equal(cot.raw.event.point._attributes.hae, 0);
+    assert.equal(cot.raw.event.point._attributes.hae, 9999999);
 });
 
 test('Profile Location: a manual location replaces a submitted device fix', async () => {
@@ -49,7 +49,7 @@ test('Profile Location: a manual location replaces a submitted device fix', asyn
     const cot = await CoTParser.from_geojson(selfLocationFeature('test@example.com', {}, location.body));
     assert.equal(cot.raw.event.point._attributes.lon, -108.5);
     assert.equal(cot.raw.event.point._attributes.lat, 39.06);
-    assert.equal(cot.raw.event.point._attributes.hae, 0);
+    assert.equal(cot.raw.event.point._attributes.hae, 9999999);
     assert.equal(cot.raw.event.detail?.track, undefined);
     assert.doesNotMatch(JSON.stringify(cot.raw), /105\.1|39\.9/);
 });

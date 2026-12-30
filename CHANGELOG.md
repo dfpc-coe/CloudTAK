@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: A `null` speed, bearing, altitude, accuracy or time submitted to `/api/profile/location` was turned into 0, so the position was sent as stopped, heading north, at sea level or dated 1970. A position without an altitude is now sent with an unknown `hae` (9999999) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2246
+
 ### v14.22.4 - 2026-12-29
 
 - :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
