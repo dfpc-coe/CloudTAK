@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: Team dots show the contact's role as ATAK does (TL, HQ, Medic, RTO, K9, Sniper, Forward Observer and custom role abbreviations), on the map and in contact and feature lists - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2248
+
 ### v14.22.4 - 2026-12-29
 
 - :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors

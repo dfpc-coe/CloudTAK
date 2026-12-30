@@ -6,6 +6,7 @@ import type {
     LineLayerSpecification,
     FillLayerSpecification,
 }  from 'maplibre-gl';
+import { ROLE_DOT_PREFIX } from './role-dot.ts';
 
 const MinMaxFilter: Array<mapgl.ExpressionSpecification> = [
     [ 'any',
@@ -22,6 +23,9 @@ export const HORIZON_PITCH = 30;
 export const HORIZON_DISTANCE = 2;
 export const TERRAIN_EXAGGERATION = 1.5;
 export const GROUND_MARKER_IMAGE = 'elevated-ground';
+
+/** Zoom from which team dots show their role letters */
+export const ROLE_LABEL_MIN_ZOOM = 11;
 
 function horizonFilter(distance: number): mapgl.ExpressionSpecification {
     return ['any',
@@ -397,32 +401,39 @@ export default function styles(id: string, opts: {
             ...MinMaxFilter
         ]
 
-        const group: CircleLayerSpecification = {
+        const dot: mapgl.ExpressionSpecification = ['concat',
+            ROLE_DOT_PREFIX,
+            ['string', ['get', 'marker-color'], '#FFFFFF'], '|',
+            ['string', ['get', 'marker-stroke-color'], '#ffffff'], '|'
+        ];
+
+        const group: SymbolLayerSpecification = {
             id: `${id}-group`,
-            type: 'circle',
+            type: 'symbol',
             source: id,
             filter: groupFilter,
             paint: {
-                'circle-color': ['get', 'marker-color'],
-                'circle-opacity': ["number", ["get", "marker-opacity"], 1],
-                'circle-stroke-color': ["string", ["get", "marker-stroke-color"], "#ffffff"],
-                'circle-stroke-width': [
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    8, 1,
-                    15, 2
-                ],
-                'circle-radius': [
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    8, 5,
-                    15, 10
-                ]
+                'icon-opacity': ["number", ["get", "marker-opacity"], 1]
             },
+            layout: {
+                // Role letters are too small to read in the dots below this zoom
+                'icon-image': [
+                    'step', ['zoom'],
+                    dot,
+                    ROLE_LABEL_MIN_ZOOM, ['concat', dot, ['string', ['get', 'role-label'], '']]
+                ],
+                // Half size is a radius of 5 and a border of 1
+                'icon-size': [
+                    'interpolate',
+                    ['linear'],
+                    ['zoom'],
+                    8, 0.5,
+                    15, 1
+                ],
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true
+            }
         }
-
         if (opts.sourceLayer) {
             group['source-layer'] = opts.sourceLayer;
         }

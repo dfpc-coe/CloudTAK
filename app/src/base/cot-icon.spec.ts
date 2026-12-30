@@ -178,6 +178,21 @@ describe('COT.styleProperties - MIL-STD icons are never stored', () => {
 });
 
 describe('COT.as_rendered', () => {
+    const groupRendered = (group: { name: string; role: string; customRoleAbbreviation?: string }) => COT.as_rendered({
+        id: 'role-test',
+        type: 'Feature',
+        properties: properties({ type: 'a-f-G-U-C', callsign: 'Test', group }),
+        geometry: { type: 'Point', coordinates: [174.77, -41.29] }
+    } as Feature).properties!;
+
+    it('gives the map style the role letters of a unit', () => {
+        expect(groupRendered({ name: 'Cyan', role: 'HQ', customRoleAbbreviation: 'SO' })['role-label']).toBe('SO');
+    });
+
+    it('sends empty letters for a plain dot, so a map update clears the old ones', () => {
+        expect(groupRendered({ name: 'Cyan', role: 'Team Member' })['role-label']).toBe('');
+    });
+
     it('supplies the MIL-STD key the map style keys icon-image off', () => {
         const rendered = COT.as_rendered({
             id: 'render-test',

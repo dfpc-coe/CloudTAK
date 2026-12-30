@@ -24,6 +24,7 @@
                 <ContactPuck
                     v-else
                     :team='contact.team'
+                    :label='contact.roleLabel'
                     :size='compact ? 20 : 32'
                 />
             </div>
@@ -92,12 +93,12 @@ import { TablerIconButton } from '@tak-ps/vue-tabler';
 import ContactPuck from './ContactPuck.vue';
 import StandardItem from './StandardItem.vue';
 import { useMapStore } from '../../../stores/map.ts';
-import type { Contact } from '../../../types.ts';
+import type { Contact, ContactRecord } from '../../../types.ts';
 
 const mapStore = useMapStore();
 
 const props = withDefaults(defineProps<{
-    contact: Contact;
+    contact: ContactRecord;
     flyToClick?: boolean;
     selected?: boolean;
     buttonChat?: boolean;

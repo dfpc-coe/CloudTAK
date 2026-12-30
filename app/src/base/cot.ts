@@ -7,6 +7,7 @@ import { length } from '@turf/length'
 import { isEqual } from '@ver0/deep-equal';
 import { WorkerMessageType } from '../utils/events.ts'
 import { TEAM_COLORS, strokeColorFor } from '../utils/team-colors.ts';
+import { roleLabel } from '../utils/role-label.ts';
 import pointOnFeature from '@turf/point-on-feature';
 import { applyEllipseMutation } from './cot/ellipse.ts';
 import FeatureOutbox from './feature-outbox.ts';
@@ -646,6 +647,12 @@ export default class COT {
         // alone, so a MIL-STD symbol's generated key is supplied here
         const icon = renderedIcon(input.properties);
         if (icon !== undefined) feat.properties.icon = icon;
+
+        // Set even when empty: a map update only adds or replaces properties, so
+        // leaving it out would keep the letters of the unit's previous role
+        if (input.properties.group) {
+            feat.properties['role-label'] = roleLabel(input.properties.group);
+        }
 
         const elevation = COT.renderedElevation(input);
         if (elevation !== undefined) feat.properties.elevation = elevation;

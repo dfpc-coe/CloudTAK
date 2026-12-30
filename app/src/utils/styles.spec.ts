@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SymbolLayerSpecification } from 'maplibre-gl';
-import styles from './styles.ts';
+import styles, { ROLE_LABEL_MIN_ZOOM } from './styles.ts';
 
 const layers = styles('ov', { icons: true, course: true, labels: { size: 12 }, group: true });
 const byId = (id: string) => layers.find((l) => l.id === id) as SymbolLayerSpecification | undefined;
@@ -46,5 +46,27 @@ describe('styles elevation variants', () => {
     it('keeps the other layers (such as group markers) un-elevated', () => {
         expect(byId('ov-group-elevated')).toBeUndefined();
         expect(byId('ov-icon')!.layout!['icon-image']).toEqual(byId('ov-icon-elevated')!.layout!['icon-image']);
+    });
+});
+
+describe('styles team dots', () => {
+    const group = byId('ov-group')!;
+
+    it('draws dot and letters as one symbol, so letters are covered with their dot', () => {
+        expect(group.type).toEqual('symbol');
+        expect(group.layout?.['icon-allow-overlap']).toBe(true);
+        expect(layers.filter((l) => JSON.stringify(l).includes('role-label')).map((l) => l.id)).toEqual(['ov-group']);
+    });
+
+    it('shows the letters only from the zoom where they can be read', () => {
+        const image = group.layout!['icon-image'] as unknown[];
+        expect(image.slice(0, 2)).toEqual(['step', ['zoom']]);
+        expect(JSON.stringify(image[2])).not.toContain('role-label');
+        expect(image[3]).toBe(ROLE_LABEL_MIN_ZOOM);
+        expect(JSON.stringify(image[4])).toContain('role-label');
+    });
+
+    it('fades the whole dot when the unit is stale', () => {
+        expect(JSON.stringify(group.paint?.['icon-opacity'])).toContain('marker-opacity');
     });
 });
