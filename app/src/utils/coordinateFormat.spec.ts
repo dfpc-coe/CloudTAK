@@ -49,6 +49,19 @@ describe('coordinateFormat', () => {
         expect(coarse[1]).toBeCloseTo(full[1], 2);
     });
 
+    it.each([
+        ['13T DE 78 27', 40.0005, -105.25],
+        ['13T DE', 40.0005, -105.25],
+        ['55H BR 48132 69183', -39.99, 144.05],
+        ['47E PJ', -63.9967, 101.9691],
+    ])('parses %s in a grid square that crosses the edge of a latitude band', (text, expectedLat, expectedLng) => {
+        expect(text.startsWith(formatCoordPair(expectedLat, expectedLng, 'mgrs').slice(0, 6))).toBe(true);
+
+        const parsed = parseCoordPair(text, 'mgrs');
+        expect(Math.abs(parsed[0] - expectedLat)).toBeLessThan(1);
+        expect(Math.abs(parsed[1] - expectedLng)).toBeLessThan(2);
+    });
+
     it('detects BNG references without a mode', () => {
         expect(parseCoordPair('TG 51409 13177')).toEqual(parseCoordPair('TG 51409 13177', 'bng'));
     });
