@@ -25,6 +25,25 @@ t CHANGELOG
 ### Pending Release
 
 - :tada: Draw icons embedded in a CoT `usericon` as `base64://` URL-safe PNGs, as sent by ATAK and TAKX, on live and Data Sync features - #2183
+### v14.22.4 - 2026-12-29
+
+- :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
+- :bug: A Data Package sent on to TAK Server was read into memory in full, so a large package could exhaust the memory of the API. Packages are now sent from disk - Credit @tonghuaroot - BTY-2026-12-29-Data-Package-Upload-To-TAK-Server-Held-In-Memory
+- :bug: Line breaks in a Data Package name are encoded in the upload sent to TAK Server - Credit @tonghuaroot - BTY-2026-12-29-Upload-File-Name-Line-Breaks-Not-Encoded
+- :bug: A character of more than one byte split across two reads from TAK Server is no longer corrupted in the received CoT
+- :rocket: Uploads staged on disk, and the key & certificate files written while a P12 is built, are created in a private temporary directory (`0700`, files `0600`)
+- :rocket: The password of a P12 built for a Connection is passed to `openssl` through its environment and no longer on the command line
+- :arrow_up: Update `@tak-ps/node-tak` to `12.54.0`
+- :rocket: Remove the `moment` dependency and the `stream2buffer` helper in favour of Node.js core
+- :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :bug: Every Mission route now limits a Layer token to the parts of a Mission it holds the read permission for. A Mission returned by the get, list, create & update routes has its `uids`, `contents`, `mapLayers` and `logs` emptied without `mission-feature:read`, `mission-file:read`, `mission-layer:read` and `mission-log:read`, and Mission Changes describing a feature, file, layer or log are left out the same way. Users are not affected - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :tada: Add the `mission-file:read` Layer permission - it can be granted once `@tak-ps/etl` is updated to the release that declares it
+- :white_check_mark: Add a test that fails when a Mission route is added without declaring its Layer token permissions
+
+### v14.22.3 - 2026-12-29
+
+- :bug: The web app built filter queries by placing a feature's UID, or the text of the Features & Routes search box, between quotes without escaping it - a UID or search text containing a double quote changed the query. Both are now written as quoted strings - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server
+- :arrow_up: Basemap titles and Layer Style & Mapping templates are now rendered by `@tak-ps/handlebars` v4.8.0 in place of `handlebars` - a hardened build of the Handlebars library - Credit Andre - BTY-2026-12-27-Basemap-Title-Runs-Code-On-The-Server
 
 ### v14.22.2 - 2026-12-28
 

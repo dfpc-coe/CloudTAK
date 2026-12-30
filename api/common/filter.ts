@@ -22,6 +22,9 @@ export default class Filter {
     /** Queries that exceeded an evaluation limit - these match everything until the process restarts */
     static suspended = new Set<string>();
 
+    /** Queries that have already had an evaluation error logged */
+    static errored = new Set<string>();
+
     /**
      * Return if a given feature matches a set of Queries
      *
@@ -53,7 +56,13 @@ export default class Filter {
                         return true;
                     }
 
-                    // Ignore queries that result in invalid output - this is explicitly allowed
+                    if (!this.errored.has(q.query)) {
+                        if (this.errored.size >= MAX_SUSPENDED) this.errored.clear();
+                        this.errored.add(q.query);
+                        console.error(`Filter query failed to evaluate, feature withheld: ${q.query}: ${(err as { message?: string })?.message ?? String(err)}`);
+                    }
+
+                    return true;
                 }
             }
 

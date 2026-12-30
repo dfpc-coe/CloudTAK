@@ -6,7 +6,7 @@ import { canScope, scopeOwner } from '../../common/access.js';
 import readMultipart from '../lib/multipart.js';
 import type ConfigStateless from '../config.js';
 import { Response } from 'express';
-import stream2buffer from '../lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import bboxPolygon from '@turf/bbox-polygon';
 import Schema from '@openaddresses/batch-schema';
 import { validateTemplate, renderTemplate } from '../../common/style.js';
@@ -56,7 +56,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const contentType = req.headers['content-type'];
 
             if (contentType && contentType.startsWith('multipart/form-data')) {
-                const files = await readMultipart(req, { files: 1, fileSize: BASEMAP_XML_MAX_BYTES }, file => stream2buffer(file.body));
+                const files = await readMultipart(req, { files: 1, fileSize: BASEMAP_XML_MAX_BYTES }, file => buffer(file.body));
 
                 if (!files.length) throw new Err(400, null, 'No XML file received');
 
