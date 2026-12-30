@@ -24,7 +24,10 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.22.5 - 2026-12-30
+
 - :bug: An MGRS coordinate in a grid square that crosses the edge of a latitude band, such as `13T DE` at 40°N, was read as a location about 2,000 km further north
+- :white_check_mark: Add MGRS tests that format and parse back positions across the globe, on both sides of every latitude band edge in every zone, and in the widened zones over Norway and Svalbard
 
 ### v14.22.4 - 2026-12-29
 
@@ -36,7 +39,7 @@ t CHANGELOG
 - :rocket: The password of a P12 built for a Connection is passed to `openssl` through its environment and no longer on the command line
 - :arrow_up: Update `@tak-ps/node-tak` to `12.54.0`
 - :rocket: Remove the `moment` dependency and the `stream2buffer` helper in favour of Node.js core
-- :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi & @beartester34 - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :bug: Every Mission route now limits a Layer token to the parts of a Mission it holds the read permission for. A Mission returned by the get, list, create & update routes has its `uids`, `contents`, `mapLayers` and `logs` emptied without `mission-feature:read`, `mission-file:read`, `mission-layer:read` and `mission-log:read`, and Mission Changes describing a feature, file, layer or log are left out the same way. Users are not affected - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :tada: Add the `mission-file:read` Layer permission - it can be granted once `@tak-ps/etl` is updated to the release that declares it
 - :white_check_mark: Add a test that fails when a Mission route is added without declaring its Layer token permissions
