@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.22.4 - 2026-12-29
+
 - :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
 - :bug: A Data Package sent on to TAK Server was read into memory in full, so a large package could exhaust the memory of the API. Packages are now sent from disk - Credit @tonghuaroot - BTY-2026-12-29-Data-Package-Upload-To-TAK-Server-Held-In-Memory
 - :bug: Line breaks in a Data Package name are encoded in the upload sent to TAK Server - Credit @tonghuaroot - BTY-2026-12-29-Upload-File-Name-Line-Breaks-Not-Encoded
