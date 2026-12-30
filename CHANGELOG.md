@@ -25,6 +25,45 @@ t CHANGELOG
 ### Pending Release
 
 - :tada: A video with MISB 0601 (KLV) metadata now shows the camera's ground footprint on the map while its window is open, and a new `Show on map` button draws the live picture inside it (WebRTC playback only) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2220
+- :bug: A `null` speed, bearing, altitude, accuracy or time submitted to `/api/profile/location` was turned into 0, so the position was sent as stopped, heading north, at sea level or dated 1970. A position without an altitude is now sent with an unknown `hae` (9999999) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2246
+- :bug: A negative DM or DMS coordinate within one degree of the equator or the prime meridian, such as `51° 30.4439', -0° 7.656'` in London, was read with a positive sign
+- :bug: Decimal degrees typed with hemisphere letters and one decimal place, such as `39.7N 104.9W`, were read as degrees and minutes
+- :bug: A UTM, MGRS or BNG coordinate was shown about 1 m to the south-west of the one typed, and a DM or DMS coordinate up to 1 m away
+- :bug: DMS coordinates on a whole minute could be shown with `-0.01"` of seconds
+- :bug: Decimal degrees could be shown one digit low in the last place, or with an exponent within a few centimetres of the equator or the prime meridian
+- :bug: A position at 180° of longitude was given the UTM zone 61
+- :rocket: A UTM easting or northing outside the grid, an MGRS grid square outside its grid zone and the MGRS grid zones `32X`, `34X` & `36X` are reported as invalid
+- :rocket: Coordinates can be typed as degrees, minutes & seconds separated by spaces, with `N`, `S`, `E` & `W` before or after each value and with either value first
+
+### v14.22.5 - 2026-12-30
+
+- :bug: An MGRS coordinate in a grid square that crosses the edge of a latitude band, such as `13T DE` at 40°N, was read as a location about 2,000 km further north
+- :white_check_mark: Add MGRS tests that format and parse back positions across the globe, on both sides of every latitude band edge in every zone, and in the widened zones over Norway and Svalbard
+
+### v14.22.4 - 2026-12-29
+
+- :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
+- :bug: A Data Package sent on to TAK Server was read into memory in full, so a large package could exhaust the memory of the API. Packages are now sent from disk - Credit @tonghuaroot - BTY-2026-12-29-Data-Package-Upload-To-TAK-Server-Held-In-Memory
+- :bug: Line breaks in a Data Package name are encoded in the upload sent to TAK Server - Credit @tonghuaroot - BTY-2026-12-29-Upload-File-Name-Line-Breaks-Not-Encoded
+- :bug: A character of more than one byte split across two reads from TAK Server is no longer corrupted in the received CoT
+- :rocket: Uploads staged on disk, and the key & certificate files written while a P12 is built, are created in a private temporary directory (`0700`, files `0600`)
+- :rocket: The password of a P12 built for a Connection is passed to `openssl` through its environment and no longer on the command line
+- :arrow_up: Update `@tak-ps/node-tak` to `12.54.0`
+- :rocket: Remove the `moment` dependency and the `stream2buffer` helper in favour of Node.js core
+- :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi & @beartester34 - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :bug: Every Mission route now limits a Layer token to the parts of a Mission it holds the read permission for. A Mission returned by the get, list, create & update routes has its `uids`, `contents`, `mapLayers` and `logs` emptied without `mission-feature:read`, `mission-file:read`, `mission-layer:read` and `mission-log:read`, and Mission Changes describing a feature, file, layer or log are left out the same way. Users are not affected - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :tada: Add the `mission-file:read` Layer permission - it can be granted once `@tak-ps/etl` is updated to the release that declares it
+- :white_check_mark: Add a test that fails when a Mission route is added without declaring its Layer token permissions
+
+### v14.22.3 - 2026-12-29
+
+- :bug: The web app built filter queries by placing a feature's UID, or the text of the Features & Routes search box, between quotes without escaping it - a UID or search text containing a double quote changed the query. Both are now written as quoted strings - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server
+- :arrow_up: Basemap titles and Layer Style & Mapping templates are now rendered by `@tak-ps/handlebars` v4.8.0 in place of `handlebars` - a hardened build of the Handlebars library - Credit Andre - BTY-2026-12-27-Basemap-Title-Runs-Code-On-The-Server
+
+### v14.22.2 - 2026-12-28
+
+- :arrow_up: Layer Filter, Style & Mapping queries and client side filters are now evaluated by `@tak-ps/jsonata` v2.5.0 in place of `jsonata` - a hardened build of the JSONata library - Credit Andre - BTY-2026-12-26-Layer-Query-Runs-Code-On-The-Server
+- :bug: GPS Panel: long coordinates, such as degrees with minutes and seconds, ran past the edge of the panel. They are now set smaller so that the whole coordinate shows inside it - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2234
 
 ### v14.22.1 - 2026-12-26
 
