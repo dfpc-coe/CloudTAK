@@ -334,7 +334,10 @@ test('nginx.conf: SPA entrypoints and API proxy', async () => {
     assert.ok(stdout.includes('try_files $uri $uri.html $uri/ /index.html;'));
 
     assert.ok(stdout.includes(`add_header 'Cache-Control' 'no-store, no-cache, must-revalidate' always;`));
-    assert.ok(stdout.includes(`add_header 'Cache-Control' 'public, max-age=31536000, immutable' always;`));
+    assert.ok(stdout.includes(`add_header 'Cache-Control' 'public, max-age=31536000, immutable';`));
+    assert.ok(!stdout.includes(`immutable' always;`));
+    assert.ok(stdout.includes('try_files $uri @asset_missing;'));
+    assert.match(stdout, /location @asset_missing \{[^}]*add_header 'Cache-Control' 'no-store' always;[^}]*return 404;/);
 
     assert.ok(stdout.includes('location /icons/ {'));
     assert.ok(stdout.includes('autoindex on;'));

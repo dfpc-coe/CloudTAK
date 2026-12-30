@@ -228,9 +228,16 @@ http {
             ${cspstr}
             ${sts}
 
-            add_header 'Cache-Control' 'public, max-age=31536000, immutable' always;
+            add_header 'Cache-Control' 'public, max-age=31536000, immutable';
 
-            try_files $uri =404;
+            try_files $uri @asset_missing;
+        }
+
+        location @asset_missing {
+            add_header 'X-Content-Type-Options' 'nosniff' always;
+            add_header 'Cache-Control' 'no-store' always;
+
+            return 404;
         }
 
         location / {
