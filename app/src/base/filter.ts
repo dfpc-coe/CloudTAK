@@ -1,6 +1,6 @@
 import { db } from '../database.ts'
 import type { Feature } from '../types.ts';
-import jsonata from 'jsonata';
+import jsonata from '@tak-ps/jsonata';
 import { v4 as randomUUID } from 'uuid';
 
 /** External id prefix of the per-feature filter that hides a feature while it is being edited */

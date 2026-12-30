@@ -227,8 +227,7 @@ async function genMenuItems(radialCot: typeof mapStore.radial.cot): Promise<Radi
             editable = Boolean(sub?.role?.permissions.includes('MISSION_WRITE'));
         }
 
-        // User pucks/skittles cannot be edited
-        if (editable && !cot.value.is_skittle) {
+        if (editable && !cot.value.is_skittle && !cot.value.is_machine_generated) {
             items.push({ id: 'edit', label: 'Edit', icon: IconPencil });
         }
 

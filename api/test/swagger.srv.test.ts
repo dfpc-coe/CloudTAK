@@ -62,4 +62,67 @@ test('GET: api/openapi - operation level security', async () => {
     }
 });
 
+test('GET: api/openapi - every Mission route declares its Layer token permissions', async () => {
+    const res = await flight.fetch('/api/openapi', {
+        method: 'GET',
+        auth: { bearer: flight.token.admin },
+    }, true);
+
+    const declared: Record<string, Array<string> | null> = {};
+
+    for (const path of Object.keys(res.body.paths).sort()) {
+        if (!path.startsWith('/api/marti/mission')) continue;
+
+        for (const method of Object.keys(res.body.paths[path])) {
+            const security: Array<Record<string, Array<string>>> = res.body.paths[path][method].security;
+            const layer = security.find((scheme) => scheme.layerAuth);
+
+            declared[`${method.toUpperCase()} ${path}`] = layer ? layer.layerAuth : null;
+        }
+    }
+
+    // null: users only. A Mission route added without an entry here fails this test
+    assert.deepEqual(declared, {
+        'POST /api/marti/mission': ['mission:create'],
+        'GET /api/marti/mission': ['mission:read'],
+        'GET /api/marti/missions/{:guid}': ['mission:read'],
+        'DELETE /api/marti/missions/{:guid}': ['mission:delete'],
+        'PATCH /api/marti/missions/{:guid}': ['mission:update'],
+        'GET /api/marti/missions/{:guid}/archive': ['mission:read'],
+        'GET /api/marti/missions/{:guid}/changes': ['mission:read'],
+        'GET /api/marti/missions/{:guid}/contacts': ['mission:read', 'mission-user:read'],
+        'GET /api/marti/missions/{:guid}/cot': ['mission:read', 'mission-feature:read'],
+        'PUT /api/marti/missions/{:guid}/cot': ['mission:read', 'mission-feature:create'],
+        'DELETE /api/marti/missions/{:guid}/cot/{:uid}': ['mission:read', 'mission-feature:delete'],
+        'GET /api/marti/missions/{:guid}/invite': ['mission:read', 'mission-user:read'],
+        'POST /api/marti/missions/{:guid}/invite': ['mission:read', 'mission-user:create'],
+        'DELETE /api/marti/missions/{:guid}/invite': ['mission:read', 'mission-user:delete'],
+        'GET /api/marti/missions/{:guid}/layer': ['mission:read', 'mission-layer:read'],
+        'POST /api/marti/missions/{:guid}/layer': ['mission:read', 'mission-layer:create'],
+        'GET /api/marti/missions/{:guid}/layer/{:layerid}': ['mission:read', 'mission-layer:read'],
+        'PATCH /api/marti/missions/{:guid}/layer/{:uid}': ['mission:read', 'mission-layer:update'],
+        'DELETE /api/marti/missions/{:guid}/layer/{:uid}': ['mission:read', 'mission-layer:delete'],
+        'PUT /api/marti/missions/{:guid}/layer/{:uid}/cot': ['mission:read', 'mission-layer:update'],
+        'DELETE /api/marti/missions/{:guid}/layer/{:uid}/cot/{:cotuid}': ['mission:read', 'mission-layer:update'],
+        'GET /api/marti/missions/{:guid}/log': ['mission:read', 'mission-log:read'],
+        'POST /api/marti/missions/{:guid}/log': ['mission:read', 'mission-log:create'],
+        'PATCH /api/marti/missions/{:guid}/log/{:logid}': ['mission:read', 'mission-log:update'],
+        'DELETE /api/marti/missions/{:guid}/log/{:log}': ['mission:read', 'mission-log:delete'],
+        'GET /api/marti/missions/{:guid}/property': ['mission:read'],
+        'PUT /api/marti/missions/{:guid}/property': ['mission:update'],
+        'DELETE /api/marti/missions/{:guid}/property': ['mission:update'],
+        'GET /api/marti/missions/{:guid}/property/{:key}': ['mission:read'],
+        'DELETE /api/marti/missions/{:guid}/property/{:key}': ['mission:update'],
+        'GET /api/marti/missions/{:guid}/qr': ['mission:read'],
+        'GET /api/marti/missions/{:guid}/role': ['mission:read', 'mission-user:read'],
+        'PUT /api/marti/missions/{:guid}/role': ['mission:read', 'mission-user:update'],
+        'GET /api/marti/missions/{:guid}/subscriptions': ['mission:read', 'mission-user:read'],
+        'GET /api/marti/missions/{:guid}/subscriptions/roles': ['mission:read', 'mission-user:read'],
+        'PUT /api/marti/missions/{:guid}/upload': null,
+        'POST /api/marti/missions/{:guid}/upload': ['mission:read', 'mission-file:create'],
+        'DELETE /api/marti/missions/{:guid}/upload/{:hash}': ['mission:read', 'mission-file:delete'],
+        'DELETE /api/marti/missions/{:guid}/user': ['mission:read', 'mission-user:delete'],
+    });
+});
+
 flight.landing();

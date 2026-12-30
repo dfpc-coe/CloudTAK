@@ -62,6 +62,25 @@ export default {
                 Type: 'application',
                 Scheme: 'internal',
                 SecurityGroups: [cf.ref('HubELBSecurityGroup')],
+                LoadBalancerAttributes: [{
+                    Key: 'connection_logs.s3.enabled',
+                    Value: true
+                },{
+                    Key: 'connection_logs.s3.bucket',
+                    Value: cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-bucket']))
+                },{
+                    Key: 'connection_logs.s3.prefix',
+                    Value: cf.join('-', [cf.stackName, 'hub'])
+                },{
+                    Key: 'access_logs.s3.enabled',
+                    Value: true
+                },{
+                    Key: 'access_logs.s3.bucket',
+                    Value: cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-bucket']))
+                },{
+                    Key: 'access_logs.s3.prefix',
+                    Value: cf.join('-', [cf.stackName, 'hub'])
+                }],
                 Subnets: [
                     cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-subnet-private-a'])),
                     cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-subnet-private-b']))

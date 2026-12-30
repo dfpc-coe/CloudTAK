@@ -36,6 +36,9 @@ const M2 = 3 * E / 8 + 3 * E2 / 32 + 45 * E3 / 1024;
 const M3 = 15 * E2 / 256 + 45 * E3 / 1024;
 const M4 = 35 * E3 / 3072;
 
+const GRID_TOLERANCE = 0.05;
+const ANGLE_TOLERANCE = 1e-6;
+
 const EASTING_SETS = ['ABCDEFGH', 'JKLMNPQR', 'STUVWXYZ'] as const;
 const NORTHING_SETS = ['ABCDEFGHJKLMNPQRSTUV', 'FGHJKLMNPQRSTUVABCDE'] as const;
 
@@ -50,9 +53,11 @@ export function formatCoordPair(lat: number, lng: number, mode: CoordMode, trunc
     if (mode === 'dd') {
         if (truncate !== undefined) {
             const factor = Math.pow(10, truncate);
-            return [Math.trunc(lat * factor) / factor, Math.trunc(lng * factor) / factor].join(', ');
+            return [lat, lng].map((dd) => {
+                return asDecimal(Math.sign(dd) * Math.floor(Math.abs(dd) * factor + ANGLE_TOLERANCE) / factor);
+            }).join(', ');
         }
-        return `${lat}, ${lng}`;
+        return `${asDecimal(lat)}, ${asDecimal(lng)}`;
     } else if (mode === 'dm') {
         return `${asDM(lat)}, ${asDM(lng)}`;
     } else if (mode === 'dms') {
@@ -148,6 +153,9 @@ function parseDegrees(text: string): [number, number] {
     const decimalPair = parseDecimalPair(text);
     if (decimalPair) return decimalPair;
 
+    const anglePair = parseAnglePair(text);
+    if (anglePair) return anglePair;
+
     try {
         const parsed = convert(text);
 
@@ -165,24 +173,100 @@ function parseDecimalPair(text: string): [number, number] | undefined {
     return [Number(match[1]), Number(match[2])];
 }
 
+function parseAnglePair(text: string): [number, number] | undefined {
+    const normalized = text.trim().toUpperCase()
+        .replace(/[º˚]/g, '°')
+        .replace(/[″“”]|''|′′|’’/g, '"')
+        .replace(/[′‘’]/g, "'")
+        .replace(/\s+/g, ' ');
+
+    if (/[^NSEW\d.,;+\-°'" ]/.test(normalized)) return;
+
+    const letters = normalized.match(/[NSEW]/g) || [];
+    if (letters.length !== 0 && letters.length !== 2) return;
+
+    let parts: string[];
+
+    if (/[,;]/.test(normalized)) {
+        parts = normalized.split(/[,;]/);
+    } else if (letters.length === 2) {
+        const split = /^[NSEW]/.test(normalized)
+            ? normalized.search(/(?<=.)[NSEW]/)
+            : normalized.search(/[NSEW]/) + 1;
+        parts = [normalized.slice(0, split), normalized.slice(split)];
+    } else {
+        const numbers = Array.from(normalized.matchAll(/[+-]? ?\d+(?:\.\d+)?/g));
+        if (numbers.length < 2 || numbers.length % 2 !== 0) return;
+        const split = numbers[numbers.length / 2].index;
+        parts = [normalized.slice(0, split), normalized.slice(split)];
+    }
+
+    if (parts.length !== 2) return;
+
+    const angles = parts.map((part) => parseAngle(part.trim()));
+    const [first, second] = angles;
+    if (!first || !second) return;
+
+    if (!first.axis && !second.axis) return [first.value, second.value];
+    if (first.axis === 'lat' && second.axis === 'lng') return [first.value, second.value];
+    if (first.axis === 'lng' && second.axis === 'lat') return [second.value, first.value];
+}
+
+function parseAngle(text: string): { value: number; axis?: 'lat' | 'lng' } | undefined {
+    const number = '(\\d+(?:\\.\\d+)?)';
+    const match = text.match(new RegExp(
+        `^([NSEW])? ?([+-])? ?${number}(?:°|(?:° ?| )${number}(?:'|(?:' ?| )${number}"?)?)? ?([NSEW])?$`
+    ));
+
+    if (!match) return;
+
+    const [, prefix, sign, degrees, minutes, seconds, suffix] = match;
+    if (prefix && suffix) return;
+
+    if (
+        (minutes !== undefined && (degrees.includes('.') || Number(minutes) >= 60))
+        || (seconds !== undefined && (minutes.includes('.') || Number(seconds) >= 60))
+    ) {
+        throw new Error('Expected a valid decimal, DM, or DMS coordinate pair');
+    }
+
+    const letter = prefix || suffix;
+    const abs = Number(degrees) + Number(minutes || 0) / 60 + Number(seconds || 0) / 3600;
+    const negative = sign === '-' || letter === 'S' || letter === 'W';
+
+    return {
+        value: negative ? -abs : abs,
+        axis: letter ? (letter === 'N' || letter === 'S' ? 'lat' : 'lng') : undefined
+    };
+}
+
+function asDecimal(dd: number): string {
+    const text = String(dd);
+    if (!text.includes('e')) return text;
+    return dd.toFixed(15).replace(/\.?0+$/, '');
+}
+
 function asDM(dd: number): string {
-    const abs = Math.abs(dd);
-    const deg = Math.floor(abs);
-    const min = (abs - deg) * 60;
-    return (dd < 0 ? '-' : '') + deg + '° ' + Math.floor(min * 10000) / 10000 + "'";
+    const total = Math.floor(Math.abs(dd) * 600000 + ANGLE_TOLERANCE);
+    const deg = Math.floor(total / 600000);
+    const min = (total % 600000) / 10000;
+    return (dd < 0 ? '-' : '') + deg + '° ' + min + "'";
 }
 
 function asDMS(dd: number): string {
-    const abs = Math.abs(dd);
-    const deg = Math.floor(abs);
-    const min = Math.floor((abs - deg) * 60);
-    const sec = (abs - deg - min / 60) * 3600;
-    return (dd < 0 ? '-' : '') + deg + '° ' + min + '\' ' + Math.floor(sec * 100) / 100 + '"';
+    const total = Math.floor(Math.abs(dd) * 360000 + ANGLE_TOLERANCE);
+    const deg = Math.floor(total / 360000);
+    const min = Math.floor((total % 360000) / 6000);
+    const sec = (total % 6000) / 100;
+    return (dd < 0 ? '-' : '') + deg + '° ' + min + '\' ' + sec + '"';
 }
 
 function asUTM(latitude: number, longitude: number): string {
+    if (latitude < -80) return 'Too far South';
+    if (latitude > 84) return 'Too far North';
+
     const utm = latLngToUTM(latitude, longitude);
-    return `${utm.zoneNum}${utm.zoneLetter} ${Math.floor(utm.easting)} ${Math.floor(utm.northing)}`;
+    return `${utm.zoneNum}${utm.zoneLetter} ${Math.floor(utm.easting + GRID_TOLERANCE)} ${Math.floor(utm.northing + GRID_TOLERANCE)}`;
 }
 
 function parseUTM(text: string): [number, number] {
@@ -199,6 +283,14 @@ function parseUTM(text: string): [number, number] {
 
     if (!Number.isFinite(easting) || !Number.isFinite(northing) || zoneNum < 1 || zoneNum > 60) {
         throw new Error('Expected UTM coordinates like "13S 500000 4400000"');
+    }
+
+    if (easting < 100000 || easting >= 900000) {
+        throw new Error('UTM easting must be between 100000 and 900000');
+    }
+
+    if (northing > 10000000) {
+        throw new Error('UTM northing must be no more than 10000000');
     }
 
     return utmToLatLng(zoneNum, zoneLetter, easting, northing);
@@ -243,7 +335,47 @@ function parseMGRS(text: string): [number, number] {
         northing += 2000000;
     }
 
-    return utmToLatLng(zoneNum, zoneLetter, easting, northing);
+    const size = 100000 / Math.pow(10, precision);
+    const corners = [[0, 0], [size, 0], [0, size], [size, size]].map(([x, y]) => {
+        return utmToLatLng(zoneNum, zoneLetter, easting + x, northing + y);
+    });
+
+    const [west, south, east, north] = gridZoneBounds(zoneNum, zoneLetter);
+    const lats = corners.map((corner) => corner[0]);
+    const lngs = corners.map((corner) => corner[1]);
+
+    if (
+        Math.max(...lats) < south - ANGLE_TOLERANCE || Math.min(...lats) > north + ANGLE_TOLERANCE
+        || Math.max(...lngs) < west - ANGLE_TOLERANCE || Math.min(...lngs) > east + ANGLE_TOLERANCE
+    ) {
+        throw new Error(`MGRS grid square ${columnLetter}${rowLetter} is not in grid zone ${zoneNum}${zoneLetter}`);
+    }
+
+    return corners[0];
+}
+
+function gridZoneBounds(zoneNum: number, zoneLetter: string): CoordBounds {
+    const south = zoneLetter === 'X' ? 72 : -80 + 'CDEFGHJKLMNPQRSTUVWX'.indexOf(zoneLetter) * 8;
+    const north = zoneLetter === 'X' ? 84 : south + 8;
+
+    let west = zoneNumberToCentralLongitude(zoneNum) - 3;
+    let east = west + 6;
+
+    if (zoneLetter === 'V' && zoneNum === 31) {
+        east = 3;
+    } else if (zoneLetter === 'V' && zoneNum === 32) {
+        west = 3;
+    } else if (zoneLetter === 'X' && zoneNum >= 31 && zoneNum <= 37) {
+        const svalbard: Record<number, [number, number]> = { 31: [0, 9], 33: [9, 21], 35: [21, 33], 37: [33, 42] };
+
+        if (!svalbard[zoneNum]) {
+            throw new Error(`MGRS grid zone ${zoneNum}${zoneLetter} does not exist`);
+        }
+
+        [west, east] = svalbard[zoneNum];
+    }
+
+    return [west, south, east, north];
 }
 
 function latLngToUTM(latitude: number, longitude: number): {
@@ -252,6 +384,8 @@ function latLngToUTM(latitude: number, longitude: number): {
     easting: number;
     northing: number;
 } {
+    longitude = ((longitude + 180) % 360 + 360) % 360 - 180;
+
     const latRad = toRadians(latitude);
     const latSin = Math.sin(latRad);
     const latCos = Math.cos(latRad);
@@ -360,7 +494,16 @@ function minimumNorthingForZoneLetter(zoneLetter: string, zoneNum: number): numb
     }
 
     const minLatitude = zoneLetter === 'X' ? 72 : -80 + index * 8;
-    return latLngToUTM(minLatitude, zoneNumberToCentralLongitude(zoneNum)).northing;
+    const centralLongitude = zoneNumberToCentralLongitude(zoneNum);
+
+    // South of the equator a band reaches further down at the edge of the zone than at its center
+    const northing = Math.min(
+        latLngToUTM(minLatitude, centralLongitude).northing,
+        latLngToUTM(minLatitude, centralLongitude - 3).northing
+    );
+
+    // The grid square that contains the edge of the band starts below it
+    return Math.floor(northing / 100000) * 100000;
 }
 
 function zoneNumberToCentralLongitude(zoneNum: number): number {
@@ -403,13 +546,15 @@ function asMGRS(lat: number, lng: number): string {
     if (lat > 84) return 'Too far North';
 
     const utm = latLngToUTM(lat, lng);
+    const easting = Math.floor(utm.easting + GRID_TOLERANCE);
+    const northing = Math.floor(utm.northing + GRID_TOLERANCE);
     const eastingBand = EASTING_SETS[(utm.zoneNum - 1) % EASTING_SETS.length];
     const northingBand = NORTHING_SETS[(utm.zoneNum - 1) % NORTHING_SETS.length];
 
-    const firstLetter = eastingBand[Math.floor(utm.easting / 100000) - 1];
-    const secondLetter = northingBand[Math.floor(utm.northing / 100000) % 20];
+    const firstLetter = eastingBand[Math.floor(easting / 100000) - 1];
+    const secondLetter = northingBand[Math.floor(northing / 100000) % 20];
 
-    return `${utm.zoneNum}${utm.zoneLetter} ${firstLetter}${secondLetter} ${pad(Math.floor(utm.easting % 100000))} ${pad(Math.floor(utm.northing % 100000))}`;
+    return `${utm.zoneNum}${utm.zoneLetter} ${firstLetter}${secondLetter} ${pad(easting % 100000)} ${pad(northing % 100000)}`;
 }
 
 function pad(val: number): string {
@@ -448,7 +593,7 @@ function bngGridRef(lat: number, lng: number): string | null {
     if (!inBounds(lat, lng, BNG_BOUNDS)) return null;
 
     const [osLat, osLng] = shiftDatum(lat, lng, WGS84, AIRY1830, OSGB36_HELMERT);
-    const [easting, northing] = latLngToBNG(osLat, osLng);
+    const [easting, northing] = latLngToBNG(osLat, osLng).map((metres) => Math.floor(metres + GRID_TOLERANCE));
 
     const e100km = Math.floor(easting / 100000);
     const n100km = Math.floor(northing / 100000);
@@ -464,7 +609,7 @@ function bngGridRef(lat: number, lng: number): string | null {
 
     const letters = String.fromCharCode(l1 + 65, l2 + 65);
 
-    return `${letters} ${pad(Math.floor(easting % 100000))} ${pad(Math.floor(northing % 100000))}`;
+    return `${letters} ${pad(easting % 100000)} ${pad(northing % 100000)}`;
 }
 
 function parseBNG(text: string): [number, number] {

@@ -6,7 +6,7 @@ import Sinon from 'sinon';
 import { Readable } from 'node:stream';
 import S3 from '../common/aws/s3.js';
 import { DataPackage } from '@tak-ps/node-cot';
-import stream2buffer from '../stateless/lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const flight = new Flight();
@@ -44,7 +44,7 @@ test('PUT: api/attachment?mission= - uploads to S3 and attaches to mission', asy
             const url = new URL(request.url, 'https://localhost');
             assert.equal(url.searchParams.get('name'), 'image.png');
 
-            await stream2buffer(request);
+            await buffer(request);
 
             response.setHeader('Content-Type', 'text/plain');
             response.write(JSON.stringify({
@@ -65,7 +65,7 @@ test('PUT: api/attachment?mission= - uploads to S3 and attaches to mission', asy
         if (request.method === 'PUT' && request.url.startsWith(`/Marti/api/missions/guid/${encodeURIComponent(missionGuid)}/contents`)) {
             attachContentsCalled = true;
 
-            const body = JSON.parse(String(await stream2buffer(request)));
+            const body = JSON.parse(String(await buffer(request)));
             assert.deepEqual(body.hashes, [takServerHash]);
 
             response.setHeader('Content-Type', 'application/json');
@@ -199,7 +199,7 @@ test('PUT: api/attachment?mission= - fails gracefully if mission not in user ove
         if (!request.method || !request.url) return false;
 
         if (request.method === 'POST' && request.url.startsWith('/Marti/sync/upload')) {
-            await stream2buffer(request);
+            await buffer(request);
 
             response.setHeader('Content-Type', 'text/plain');
             response.write(JSON.stringify({
@@ -218,7 +218,7 @@ test('PUT: api/attachment?mission= - fails gracefully if mission not in user ove
         }
 
         if (request.method === 'PUT' && request.url.startsWith(`/Marti/api/missions/guid/${encodeURIComponent(missionGuid)}/contents`)) {
-            await stream2buffer(request);
+            await buffer(request);
 
             assert.equal(request.headers['missionauthorization'], undefined);
 

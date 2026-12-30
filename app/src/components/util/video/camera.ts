@@ -23,6 +23,11 @@ const ECCENTRICITY_SQUARED = 0.00669437999014;
 const EARTH_RADIUS = 6371000;
 const RADIANS = Math.PI / 180;
 
+/** Markers are shown at least this far out, however close the camera looks */
+const MIN_RANGE_M = 5000;
+/** and this many times further than what is in the middle of the picture */
+const RANGE_PER_LOOK = 3;
+
 /** Metres east and north of `origin` */
 function offset(origin: LngLat, point: LngLat): [number, number] {
     const sin = Math.sin(origin[1] * RADIANS);
@@ -117,6 +122,24 @@ export function pictureWidth(telemetry: Telemetry): number | undefined {
     const view = aim(telemetry, 16 / 9);
     if (!view) return;
     return 2 * Math.hypot(view.distance, view.drop) * view.across;
+}
+
+/**
+ * How far over the ground from the camera a point may be and still be marked.
+ * A direction alone would take in everything behind what the camera looks at, to
+ * the far end of the country, so the range follows how far it looks, and stops
+ * at the horizon
+ */
+export function markerRange(telemetry: Telemetry): ((point: LngLat) => boolean) | undefined {
+    const view = aim(telemetry, 16 / 9);
+    if (!view) return;
+
+    const { sensor, distance, drop } = view;
+    // Over ground below the camera's, its height above sea level sees further
+    const horizon = Math.sqrt(2 * EARTH_RADIUS * Math.max(drop, telemetry.altitude ?? 0));
+    const range = Math.min(horizon, Math.max(MIN_RANGE_M, RANGE_PER_LOOK * Math.hypot(distance, drop)));
+
+    return (point) => Math.hypot(...offset(sensor, point)) <= range;
 }
 
 /** The correction after what was at `from` in the picture has been dragged to `to` */
