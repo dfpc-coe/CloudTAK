@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.23.1 - 2026-12-30
+
 - :bug: Hide Radial Edit button when CoT is machine created
 - :bug: Don't cache 404s forever
 - :rocket: The internal hub load balancer writes access and connection logs to the VPC's log bucket under the `<stack>-hub` prefix
