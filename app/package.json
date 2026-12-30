@@ -1,7 +1,7 @@
 {
     "name": "@tak-ps/cloudtak",
     "type": "module",
-    "version": "14.22.1",
+    "version": "14.22.5",
     "types": "dist/types/plugin.d.ts",
     "files": [
         "dist/types"
@@ -60,6 +60,7 @@
         "@simplewebauthn/browser": "^14.0.0",
         "@tabler/core": "1.5.1",
         "@tabler/icons-vue": "^3.0.0",
+        "@tak-ps/jsonata": "^2.5.0",
         "@tak-ps/node-cot": "^14.67.0",
         "@tak-ps/node-p12": "^1.0.3",
         "@tak-ps/vue-hasty-team": "^4.1.0",
@@ -90,9 +91,8 @@
         "firebase": "^13.5.1",
         "geo-coordinates-parser": "^1.7.4",
         "grid-layout-plus": "^1.1.1",
-        "handlebars": "^4.7.9",
+        "handlebars": "npm:@tak-ps/handlebars@^4.8.0",
         "hls.js": "^1.6.5",
-        "jsonata": "^2.0.4",
         "maplibre-gl": "^6.23.1",
         "milsymbol": "^3.0.2",
         "openapi-fetch": "^0.17.0",

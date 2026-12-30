@@ -61,7 +61,11 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security('mission:read'),
     }, async (req, res) => {
         try {
-            const { api, opts } = await missionControl.scoped(req, req.params.guid);
+            if (req.query.logs) {
+                await Auth.ensure_scope(config, await Auth.is_auth(config, req), 'mission-log:read');
+            }
+
+            const { api, opts, permissions } = await missionControl.scoped(req, req.params.guid);
 
             const mission = await api.Mission.get(
                 req.params.guid,
@@ -69,7 +73,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 opts,
             );
 
-            res.json(mission);
+            res.json(MissionControl.redact(mission, permissions));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -240,13 +244,15 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security('mission:read'),
     }, async (req, res) => {
         try {
-            const { api, opts } = await missionControl.scoped(req, req.params.guid);
+            const { api, opts, permissions } = await missionControl.scoped(req, req.params.guid);
 
             const changes = await api.Mission.changes(
                 req.params.guid,
                 req.query,
                 opts,
             );
+
+            changes.data = MissionControl.changes(changes.data, permissions);
 
             res.json(changes);
         } catch (err) {
@@ -289,14 +295,14 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security('mission:create'),
     }, async (req, res) => {
         try {
-            const { api, creatorUid } = await missionControl.scoped(req);
+            const { api, creatorUid, permissions } = await missionControl.scoped(req);
 
             const mission = await api.Mission.create({
                 ...req.body,
                 creatorUid,
             });
 
-            res.json(mission);
+            res.json(MissionControl.redact(mission, permissions));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -328,7 +334,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security('mission:update'),
     }, async (req, res) => {
         try {
-            const { api, opts, creatorUid } = await missionControl.scoped(req, req.params.guid);
+            const { api, opts, creatorUid, permissions } = await missionControl.scoped(req, req.params.guid);
 
             const { groups, password, ...rest } = req.body;
 
@@ -349,7 +355,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 mission.passwordProtected = true;
             }
 
-            res.json(mission);
+            res.json(MissionControl.redact(mission, permissions));
         } catch (err) {
             Err.respond(err, res);
         }
@@ -380,7 +386,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security('mission:read'),
     }, async (req, res) => {
         try {
-            const { api, creatorUid } = await missionControl.scoped(req);
+            const { api, creatorUid, permissions } = await missionControl.scoped(req);
 
             const { sort, order, groups, ...query } = req.query;
 
@@ -411,7 +417,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             }
 
             res.json({
-                items: missions.data,
+                items: missions.data.map((mission) => MissionControl.redact(mission, permissions)),
                 invites: invites.data,
                 total: missions.data.length,
             });
@@ -441,6 +447,12 @@ export default async function router(schema: Schema, config: ConfigStateless) {
         security: Auth.security('mission:read'),
     }, async (req, res) => {
         try {
+            await Auth.ensure_scope(
+                config,
+                await Auth.is_auth(config, req),
+                req.query.format === 'zip' ? ['mission-feature:read', 'mission-log:read', 'mission-file:read'] : 'mission-feature:read',
+            );
+
             const { api, opts } = await missionControl.scoped(req, req.params.guid);
 
             const mission = await api.Mission.get(req.params.guid, {}, opts);

@@ -5,7 +5,7 @@ import Flight from './flight.js';
 import Sinon from 'sinon';
 import { Readable } from 'node:stream';
 import S3 from '../common/aws/s3.js';
-import stream2buffer from '../stateless/lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import AttachmentControl from '../stateless/lib/control/attachment.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -31,7 +31,7 @@ function mockTAK(seen: Seen) {
             seen.upload = {
                 url: request.url,
                 headers: request.headers,
-                body: String(await stream2buffer(request)),
+                body: String(await buffer(request)),
             };
 
             response.setHeader('Content-Type', 'text/plain');
@@ -51,7 +51,7 @@ function mockTAK(seen: Seen) {
         }
 
         if (request.method === 'PUT' && request.url.startsWith(`/Marti/api/missions/guid/${encodeURIComponent(missionGuid)}/contents`)) {
-            seen.attach = JSON.parse(String(await stream2buffer(request)));
+            seen.attach = JSON.parse(String(await buffer(request)));
 
             response.setHeader('Content-Type', 'application/json');
             response.write(JSON.stringify({ version: '3', type: 'Mission', data: [] }));

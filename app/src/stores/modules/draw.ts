@@ -988,7 +988,7 @@ export default class DrawTool {
                 `${EDIT_HIDE_PREFIX}${cot.id}`,
                 'AtlasDatabase',
                 true,
-                `id = "${cot.id}"`
+                `id = ${JSON.stringify(cot.id)}`
            )
 
             if (cot.origin.mode === OriginMode.MISSION && cot.origin.mode_id) {

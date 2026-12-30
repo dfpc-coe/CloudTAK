@@ -1,5 +1,5 @@
 <template>
-    <div class='position-relative'>
+    <div class='position-relative gps-panel-coordinates-box'>
         <TablerDropdown
             position='top-start'
             :width='240'
@@ -17,6 +17,7 @@
                         stroke='1'
                     />
                     <span
+                        ref='coordinates'
                         class='text-truncate gps-panel-coordinates'
                         style='font-variant-numeric: tabular-nums;'
                         data-test='coordinates'
@@ -101,7 +102,7 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import type { MapMouseEvent } from 'maplibre-gl';
 import { Clipboard } from '@capacitor/clipboard';
 import { TablerDropdown, TablerPillGroup } from '@tak-ps/vue-tabler';
@@ -223,9 +224,50 @@ const formattedCoord = computed(() => {
     );
 });
 
+const coordinates = useTemplateRef<HTMLElement>('coordinates');
+
+/**
+ * A coordinate cut off can be read out wrong, so a format too long for the panel,
+ * degrees with minutes and seconds say, is set smaller until all of it shows
+ */
+function fit(): void {
+    const element = coordinates.value;
+    if (!element) return;
+    element.style.fontSize = '';
+    const { clientWidth, scrollWidth } = element;
+    if (scrollWidth <= clientWidth) return;
+    const size = parseFloat(getComputedStyle(element).fontSize);
+    // Down to the next tenth of a pixel, so rounding cannot leave the last character out
+    element.style.fontSize = `${Math.floor(size * clientWidth / scrollWidth * 10) / 10}px`;
+}
+
+watch([formattedCoord, coordSource], fit, { flush: 'post' });
+
+// The panel is narrower on a small screen, and changes width as the phone turns
+let resizes: ResizeObserver | undefined;
+
+onMounted(() => {
+    fit();
+    const box = coordinates.value?.parentElement;
+    if (!box) return;
+    resizes = new ResizeObserver(fit);
+    resizes.observe(box);
+});
+
+onBeforeUnmount(() => resizes?.disconnect());
 </script>
 
 <style scoped>
+/* The dropdown grows to fit its content, which would run past the panel and leave
+ * nothing to measure the text against */
+.gps-panel-coordinates-box :deep(.tabler-dropdown) {
+    max-width: 100%;
+}
+
+.gps-panel-coordinates-box :deep(.tabler-dropdown > *) {
+    min-width: 0;
+}
+
 .gps-panel-coordinates {
     font-size: 0.8rem;
     line-height: 1.25;

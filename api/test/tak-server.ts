@@ -6,7 +6,7 @@ import https from 'node:https';
 import http from 'node:http';
 import type CoT from '@tak-ps/node-cot';
 import { CoTParser } from '@tak-ps/node-cot';
-import stream2buffer from '../stateless/lib/stream.js';
+import { buffer } from 'node:stream/consumers';
 import crypto from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import fs from 'node:fs';
@@ -272,7 +272,7 @@ export default class MockTAKServer {
             if (!request.method || !request.url) {
                 return false;
             } else if (request.method === 'POST' && request.url.startsWith('/oauth/token')) {
-                const body = (await stream2buffer(request)).toString();
+                const body = (await buffer(request)).toString();
                 const params = new URLSearchParams(body);
                 response.setHeader('Content-Type', 'application/json');
                 response.write(JSON.stringify({ access_token: jwt.sign({
@@ -287,7 +287,7 @@ export default class MockTAKServer {
                 return true;
             } else if (request.method === 'POST' && request.url.startsWith('/Marti/api/tls/signClient/v2')) {
                 const csr = crypto.randomUUID();
-                fs.writeFileSync(`/tmp/${csr}.csr`, String(await stream2buffer(request)));
+                fs.writeFileSync(`/tmp/${csr}.csr`, String(await buffer(request)));
 
                 CP.execSync(`openssl x509 -req -in /tmp/${csr}.csr -CA ${this.keys.cert} -CAkey ${this.keys.key} -CAcreateserial -out /tmp/${csr}.pem -days 365 -sha256 2> /dev/null`);
 
@@ -314,7 +314,7 @@ export default class MockTAKServer {
         this.mockMarti = [async (request, response) => {
             if (!request.method || !request.url) {
                 return false;
-            } else if (request.method === 'GET' && request.url === '/files/api/config') {
+            } else if (request.method === 'GET' && (request.url === '/Marti/api/files/config' || request.url === '/files/api/config')) {
                 response.setHeader('Content-Type', 'application/json');
                 response.write(JSON.stringify({ uploadSizeLimit: 50 }));
                 response.end();
