@@ -49,6 +49,94 @@ describe('coordinateFormat', () => {
         expect(coarse[1]).toBeCloseTo(full[1], 2);
     });
 
+    it.each([
+        ['13T DE 78 27', 40.0005, -105.25],
+        ['13T DE', 40.0005, -105.25],
+        ['55H BR 48132 69183', -39.99, 144.05],
+        ['47E PJ', -63.9967, 101.9691],
+    ])('parses %s in a grid square that crosses the edge of a latitude band', (text, expectedLat, expectedLng) => {
+        expect(text.startsWith(formatCoordPair(expectedLat, expectedLng, 'mgrs').slice(0, 6))).toBe(true);
+
+        const parsed = parseCoordPair(text, 'mgrs');
+        expect(Math.abs(parsed[0] - expectedLat)).toBeLessThan(1);
+        expect(Math.abs(parsed[1] - expectedLng)).toBeLessThan(2);
+    });
+
+    function metres(a: [number, number], b: [number, number]): number {
+        const rad = (deg: number): number => deg * Math.PI / 180;
+        const dLat = rad(b[0] - a[0]);
+        const dLng = rad(b[1] - a[1]);
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+        return 6371000 * 2 * Math.asin(Math.sqrt(h));
+    }
+
+    function mgrsRoundTripFailures(points: Array<[number, number]>): string[] {
+        const failures: string[] = [];
+
+        for (const point of points) {
+            const [zone, square, easting, northing] = formatCoordPair(point[0], point[1], 'mgrs').split(' ');
+
+            for (const precision of [0, 1, 2, 3, 4, 5]) {
+                const text = `${zone} ${square} ${easting.slice(0, precision)} ${northing.slice(0, precision)}`.trim();
+                const cell = 100000 / 10 ** precision;
+                const distance = metres(parseCoordPair(text, 'mgrs'), point);
+
+                if (!(distance <= cell * 1.5 + 5)) {
+                    failures.push(`${text} from ${point[0]}, ${point[1]} is ${Math.round(distance)} m away`);
+                }
+            }
+        }
+
+        return failures;
+    }
+
+    it('round-trips MGRS at every precision across the globe', () => {
+        const points: Array<[number, number]> = [];
+
+        for (let y = -79.63; y < 84; y += 1) {
+            for (let x = -179.71; x < 180; x += 1) {
+                points.push([y, x]);
+            }
+        }
+
+        expect(mgrsRoundTripFailures(points)).toEqual([]);
+    });
+
+    it('round-trips MGRS on both sides of every latitude band edge in every zone', () => {
+        const points: Array<[number, number]> = [];
+
+        for (let zone = 1; zone <= 60; zone++) {
+            const central = (zone - 1) * 6 - 177;
+
+            for (let edge = -80; edge <= 72; edge += 8) {
+                for (const y of [edge + 0.001, edge + 0.2, edge - 0.001, edge - 0.2]) {
+                    if (y < -80) continue;
+
+                    for (const x of [central - 2.999, central - 1.5, central, central + 1.5, central + 2.999]) {
+                        points.push([y, x]);
+                    }
+                }
+            }
+        }
+
+        expect(mgrsRoundTripFailures(points)).toEqual([]);
+    });
+
+    it.each([
+        ['32V', 60.39, 5.32],
+        ['32V', 58.97, 3.01],
+        ['31V', 60.5, 2.5],
+        ['31X', 78.5, 8.99],
+        ['33X', 78.22, 15.65],
+        ['33X', 72.01, 9.01],
+        ['35X', 79.9, 21.01],
+        ['37X', 80.1, 33.01],
+        ['37X', 83.99, 41.99],
+    ])('round-trips MGRS in the widened zone %s', (zone, expectedLat, expectedLng) => {
+        expect(formatCoordPair(expectedLat, expectedLng, 'mgrs').startsWith(zone)).toBe(true);
+        expect(mgrsRoundTripFailures([[expectedLat, expectedLng]])).toEqual([]);
+    });
+
     it('detects BNG references without a mode', () => {
         expect(parseCoordPair('TG 51409 13177')).toEqual(parseCoordPair('TG 51409 13177', 'bng'));
     });
