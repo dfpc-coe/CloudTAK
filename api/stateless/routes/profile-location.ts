@@ -2,6 +2,7 @@ import type ConfigStateless from '../config.js';
 import Schema from '@openaddresses/batch-schema';
 import Err from '@openaddresses/batch-error';
 import Auth from '../../common/auth.js';
+import { setCircularError } from '../../common/circular-error.js';
 import { CoTParser } from '@tak-ps/node-cot';
 import type { Static } from '@sinclair/typebox';
 import { StandardResponse } from '../../common/types.js';
@@ -24,6 +25,7 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             const location = resolveSelfLocation(profile, req.body);
 
             const cot = await CoTParser.from_geojson(selfLocationFeature(user.email, profile, location.body));
+            setCircularError(cot, location.body.accuracy);
 
             await config.hub.submitCots({
                 connection: user.email,

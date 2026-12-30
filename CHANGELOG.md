@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: The accuracy of a user's own position was lost when it was converted to CoT, so TAK Server received `ce` 9999999, and every GPS fix sent over the WebSocket was arbitrated as a manual location - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2157
+
 ### v14.22.4 - 2026-12-29
 
 - :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
