@@ -19,6 +19,7 @@ capacitor.plugins.CapacitorUpdater.version = pkg_root.version;
 
 const [major, minor, patch] = pkg_root.version.split('.').map(Number);
 const versionCode = major * 1000000 + minor * 1000 + patch;
+const marketingVersion = `${major + 4}.${minor}.${patch}`;
 
 const updated = [
     new URL('../api/package.json', import.meta.url),
@@ -33,7 +34,7 @@ await fs.writeFile(updated[1], JSON.stringify(pkg_web, null, 4));
 await fs.writeFile(updated[2], JSON.stringify(capacitor, null, 4));
 await fs.writeFile(updated[3], xcodeproj.replace(
     /MARKETING_VERSION = [^;]+;/g,
-    `MARKETING_VERSION = ${pkg_root.version};`
+    `MARKETING_VERSION = ${marketingVersion};`
 ));
 await fs.writeFile(updated[4], gradle
     .replace(/versionCode \d+/, `versionCode ${versionCode}`)
