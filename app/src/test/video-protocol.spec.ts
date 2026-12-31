@@ -6,7 +6,9 @@ import {
     whepUrl,
     whipUrl,
     populateProtocolUrl,
-    shareUrl
+    shareUrl,
+    shareTarget,
+    SHARE_DURATIONS
 } from '../components/util/video/protocol.ts';
 
 const protocols = {
@@ -125,5 +127,36 @@ describe('shareUrl', () => {
         expect(shareUrl({ hls: protocols.hls, webrtc: protocols.webrtc }, {})).toBe(protocols.hls.url);
         expect(shareUrl({ webrtc: protocols.webrtc }, {})).toBe(protocols.webrtc.url);
         expect(shareUrl({}, {})).toBeUndefined();
+    });
+});
+
+describe('shareTarget', () => {
+    const webrtc = (login: string) => ({
+        webrtc: { name: 'WebRTC', url: `https://${login}media.example.com:8889/abc` }
+    });
+
+    it('is the lease & read credentials of a secure lease', () => {
+        expect(shareTarget(webrtc('read1:secret@'))).toEqual({ lease: 'abc', secure: true, username: 'read1', password: 'secret' });
+    });
+
+    it('leaves out credentials the user was not given', () => {
+        expect(shareTarget(webrtc('{{username}}:{{password}}@'))).toEqual({ lease: 'abc', secure: true });
+    });
+
+    it('marks a lease that is not secure', () => {
+        expect(shareTarget(webrtc(''))).toEqual({ lease: 'abc', secure: false });
+    });
+
+    it('is undefined for HLS sources & without WebRTC', () => {
+        expect(shareTarget(webrtc('read1:secret@'), true)).toBeUndefined();
+        expect(shareTarget({ hls: protocols.hls })).toBeUndefined();
+    });
+
+    it('never offers a link without an expiry', () => {
+        expect(SHARE_DURATIONS.length).toBeGreaterThan(0);
+        for (const { seconds } of SHARE_DURATIONS) {
+            expect(seconds).toBeGreaterThan(0);
+            expect(seconds).toBeLessThanOrEqual(60 * 60 * 24 * 7);
+        }
     });
 });
