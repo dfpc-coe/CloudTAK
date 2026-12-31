@@ -57,20 +57,3 @@ test('ConnectionPool.cots: a CoT shared by many connections is converted once', 
 
     await pool.close();
 });
-
-test('ConnectionPool.logStats: reports and resets counters', async (t) => {
-    const { pool } = harness(['a@example.com']);
-
-    const log = t.mock.method(console, 'log', () => {});
-
-    pool.cotCache.parse(XML);
-    pool.cotCache.parse(XML);
-    pool.received = 2;
-    pool.logStats();
-
-    assert.match(String(log.mock.calls[0].arguments[0]), /ws clients: 1, cots: 2, parse cache: 1\/2 hits \(50%\)/);
-    assert.equal(pool.received, 0);
-    assert.equal(pool.cotCache.hits, 0);
-
-    await pool.close();
-});

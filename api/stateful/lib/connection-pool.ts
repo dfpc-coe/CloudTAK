@@ -5,7 +5,6 @@ import type ConfigStateful from '../config.js';
 import Modeler from '@openaddresses/batch-generic';
 import { Connection } from '../../common/schema.js';
 import { setTimeout as delay } from 'node:timers/promises';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
 import TAK, { TAKAPI, CoTCache } from '@tak-ps/node-tak';
 import CoT, { CoTParser } from '@tak-ps/node-cot';
 import type ConnectionConfig from '../../common/connection-config.js';
@@ -145,7 +144,6 @@ class EncodedCoT {
 }
 
 export const CONNECTION_LINGER_MS = 60000;
-export const STATS_INTERVAL_MS = 60000;
 
 export default class ConnectionPool extends Map<number | string, ConnectionClient> {
     config: ConfigStateful;
@@ -170,10 +168,6 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
     cotCache: CoTCache;
     encoded: WeakMap<CoT, Promise<EncodedCoT>>;
 
-    received: number;
-    loopDelay: ReturnType<typeof monitorEventLoopDelay>;
-    statsInterval: ReturnType<typeof setInterval>;
-
     constructor(config: ConfigStateful) {
         super();
 
@@ -190,28 +184,6 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
 
         this.cotCache = new CoTCache();
         this.encoded = new WeakMap();
-
-        this.received = 0;
-        this.loopDelay = monitorEventLoopDelay({ resolution: 20 });
-        this.loopDelay.enable();
-
-        this.statsInterval = setInterval(() => this.logStats(), STATS_INTERVAL_MS);
-        this.statsInterval.unref();
-    }
-
-    logStats(): void {
-        let clients = 0;
-        for (const list of this.config.wsClients.values()) clients += list.length;
-
-        const { hits, misses } = this.cotCache;
-        const lookups = hits + misses;
-
-        console.log(`ok - stats - connections: ${this.size}, ws clients: ${clients}, cots: ${this.received}, parse cache: ${hits}/${lookups} hits (${lookups ? Math.round(hits / lookups * 100) : 0}%), loop delay p99: ${(this.loopDelay.percentile(99) / 1e6).toFixed(1)}ms max: ${(this.loopDelay.max / 1e6).toFixed(1)}ms`);
-
-        this.received = 0;
-        this.cotCache.hits = 0;
-        this.cotCache.misses = 0;
-        this.loopDelay.reset();
     }
 
     /** Convert a CoT to GeoJSON once, however many connections receive it */
@@ -234,8 +206,6 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         this.closed = true;
 
         clearInterval(this.pingInterval);
-        clearInterval(this.statsInterval);
-        this.loopDelay.disable();
         this.cotCache.clear();
 
         for (const timer of this.lingering.values()) clearTimeout(timer);
@@ -499,7 +469,6 @@ export default class ConnectionPool extends Map<number | string, ConnectionClien
         tak.on('cot', async (cot: CoT) => {
             connClient.retry = 0;
             connClient.initial = false;
-            this.received++;
 
             if (cot.type() === 't-x-g-c') {
                 await connClient.refreshChannels();
