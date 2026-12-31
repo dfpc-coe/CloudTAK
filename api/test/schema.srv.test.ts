@@ -2,6 +2,7 @@ import fs from 'fs';
 import test from 'node:test';
 import assert from 'node:assert';
 import Flight from './flight.js';
+import { buildSchema } from '../stateless/lib/server/api.js';
 
 const flight = new Flight();
 
@@ -9,6 +10,14 @@ flight.init({ takserver: true });
 flight.takeoff();
 
 const UPDATE = process.env.UPDATE;
+
+test('Every route validator compiles', async () => {
+    if (!flight.config) throw new Error('TakeOff not completed');
+
+    const schema = await buildSchema(flight.config);
+
+    assert.doesNotThrow(() => schema.compile());
+});
 
 test('GET: api/schema', async () => {
     try {

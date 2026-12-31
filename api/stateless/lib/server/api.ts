@@ -11,12 +11,7 @@ import { identityOf, securityHandlers, SECURITY_SCHEMES } from '../../../common/
 import { redactURL } from '../../../common/log.js';
 import type Config from '../../../common/config.js';
 
-export default async function buildApi(config: Config): Promise<express.Application> {
-    const app = express();
-
-    // Resolve the client address from X-Forwarded-For set by nginx and any private load balancer
-    app.set('trust proxy', 'loopback, linklocal, uniquelocal');
-
+export async function buildSchema(config: Config) {
     morgan.token('remote-user', req => identityOf(req));
     morgan.token('url', (req: express.Request) => redactURL(req.originalUrl || req.url || ''));
     morgan.token('referrer', (req: express.Request) => {
@@ -49,7 +44,27 @@ export default async function buildApi(config: Config): Promise<express.Applicat
             },
         },
         securityHandlers: securityHandlers(config),
+        lazy: true,
     });
+
+    await schema.load(
+        new URL('../../routes/', import.meta.url),
+        config,
+        {
+            silent: !!config.silent,
+        },
+    );
+
+    return schema;
+}
+
+export default async function buildApi(config: Config): Promise<express.Application> {
+    const app = express();
+
+    // Resolve the client address from X-Forwarded-For set by nginx and any private load balancer
+    app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+
+    const schema = await buildSchema(config);
 
     app.disable('x-powered-by');
     app.use(cors({
@@ -85,14 +100,6 @@ export default async function buildApi(config: Config): Promise<express.Applicat
 
     app.use('/api/scim', express.json({ type: 'application/scim+json', limit: '50mb' }));
     app.use('/api', schema.router);
-
-    await schema.load(
-        new URL('../../routes/', import.meta.url),
-        config,
-        {
-            silent: !!config.silent,
-        },
-    );
 
     app.use(history({
         rewrites: [{
