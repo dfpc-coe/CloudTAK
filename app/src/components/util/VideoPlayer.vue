@@ -47,10 +47,10 @@
                             muted
                             playsinline
                         />
+                        <!-- Inside the skin, which is what goes fullscreen -->
+                        <slot name='overlay' />
                     </live-video-skin>
                 </live-video-player>
-
-                <slot name='overlay' />
 
                 <TablerBadge
                     v-if='protocolLabel'
@@ -147,6 +147,7 @@ const emit = defineEmits<{
 // ref so it is prepared before Video.js attaches its store to it
 const videoEl = shallowRef<HTMLVideoElement | undefined>();
 let unsubscribePlayer: (() => void) | undefined;
+let boundPlayer: LiveVideoPlayerElement | undefined;
 
 const loading = ref(true);
 const error = ref<Error | undefined>();
@@ -215,6 +216,8 @@ function bindVideo(el: Element | ComponentPublicInstance | null): void {
         videoEl.value = undefined;
         return;
     }
+    // Vue calls this again with every render
+    if (el === videoEl.value) return;
 
     Object.defineProperties(el, {
         targetLiveWindow: { get: () => 0, configurable: true },
@@ -238,12 +241,16 @@ function bindVideo(el: Element | ComponentPublicInstance | null): void {
  * error dialog whenever the player store records one
  */
 function bindPlayer(el: Element | ComponentPublicInstance | null): void {
+    if (el instanceof LiveVideoPlayerElement && el === boundPlayer) return;
+
     if (unsubscribePlayer) {
         unsubscribePlayer();
         unsubscribePlayer = undefined;
     }
+    boundPlayer = undefined;
 
     if (!(el instanceof LiveVideoPlayerElement)) return;
+    boundPlayer = el;
 
     const { store } = el;
     unsubscribePlayer = store.subscribe(() => {

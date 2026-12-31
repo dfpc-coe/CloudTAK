@@ -26,6 +26,13 @@ describe('layoutMarkers', () => {
         expect(marker.label?.anchor).toBe('end');
     });
 
+    it('shows the start of a callsign too long for either side of its marker', () => {
+        const [marker] = layoutMarkers([point('A callsign of thirty characters', 0.15, 0)], 350, 200);
+
+        expect(marker.label).toMatchObject({ anchor: 'start' });
+        expect(marker.label!.x).toBeGreaterThanOrEqual(0);
+    });
+
     it('moves a label out of the way, then leaves it off, where labels would run into each other', () => {
         const markers = layoutMarkers(['One', 'Two', 'Three', 'Four'].map((name) => point(name, 0, 0)), 800, 450);
 

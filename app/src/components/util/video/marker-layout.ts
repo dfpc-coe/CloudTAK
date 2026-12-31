@@ -139,9 +139,14 @@ export function layoutMarkers(points: ViewedPoint[], width: number, height: numb
         // To the right of the marker, or to its left where that would leave the picture
         const length = marker.callsign.length * CHARACTER_WIDTH;
         const gap = halfSize(marker.image)[0] + 3;
-        const anchor = x + gap + length > width ? 'end' : 'start';
-        const textX = anchor === 'start' ? x + gap : x - gap;
-        const left = anchor === 'start' ? textX : textX - length;
+        let anchor: 'start' | 'end' = x + gap + length > width ? 'end' : 'start';
+        let textX = anchor === 'start' ? x + gap : x - gap;
+        let left = anchor === 'start' ? textX : textX - length;
+        // Too long for either side: from as far left as shows its start
+        if (left < 0) {
+            anchor = 'start';
+            left = textX = Math.max(0, width - length);
+        }
 
         // Above the marker, or below or higher up where that is taken
         for (const textY of [y - 6, y + 18, y - 22]) {

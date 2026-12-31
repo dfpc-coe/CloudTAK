@@ -124,4 +124,22 @@ describe('AtlasDatabase: points around what a video sees', () => {
         expect(seen).toMatchObject([{ id: 'shared', mission: 'guid-1' }]);
         expect(subscription).toHaveBeenCalledWith('guid-1', { subscribed: true });
     });
+
+    it('forgets the markers of a Data Sync no longer asked for, and of all once the video stops asking', async () => {
+        vi.useFakeTimers();
+        subscription.mockClear();
+        subscription.mockResolvedValue({ feature: { list: async () => [feature('shared', [174, -41])] } });
+        const database = setup();
+
+        await database.inView(TELEMETRY, 16 / 9, ['guid-1', 'guid-2']);
+        await database.inView(TELEMETRY, 16 / 9, ['guid-1']);
+        await database.inView(TELEMETRY, 16 / 9, ['guid-1', 'guid-2']);
+        expect(subscription.mock.calls.map((call) => call[0])).toEqual(['guid-1', 'guid-2', 'guid-2']);
+
+        vi.advanceTimersByTime(6000);
+        vi.setSystemTime(0);
+        await database.inView(TELEMETRY, 16 / 9, ['guid-1']);
+        expect(subscription).toHaveBeenCalledTimes(4);
+        vi.useRealTimers();
+    });
 });

@@ -2,7 +2,7 @@
  * The map's markers in a video's picture: follows the feed's telemetry and asks
  * the database which points the camera sees
  */
-import { ref, shallowRef, computed, onUnmounted } from 'vue';
+import { ref, shallowRef, computed, watch, onUnmounted } from 'vue';
 import { camera, drag, correctFootprint, pictureWidth, NO_CORRECTION, type Correction, type PicturePoint } from './camera.ts';
 import type { Footprint, LngLat, Telemetry } from './klv.ts';
 import { SEARCH_REACH, type SightedPoint, type ViewedPoint } from './marker-layout.ts';
@@ -21,6 +21,10 @@ const MAX_DELAY_MS = 2000;
 const FRAME_DRIVEN_MS = 500;
 /** Enough packets to reach back past the delay of the video */
 const HISTORY = 100;
+/** The clock is only shown in minutes */
+const CLOCK_MS = 60000;
+/** A spot tapped on the map outside the reach of the markers may be this far from where it was tapped in the picture, in radians */
+const PICK_REACH = 30 * Math.PI / 180;
 
 /** True if the marker, or a folder it is in, has been hidden from the map */
 function isHidden(point: SightedPoint, source: string): boolean {
@@ -62,11 +66,15 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     let pending = new Set<ReturnType<typeof setTimeout>>();
     let delay = 0;
     let asking = false;
+    /** Nothing draws the markers, as when the video is on the map */
+    let suspended = false;
     /** The video whose frames are being followed */
     let followed: HTMLVideoElement | undefined;
     /** When a video frame last placed the markers */
     let framed = -Infinity;
     let history: Sample[] = [];
+
+    const watching = (): boolean => shown.value && !suspended;
 
     function aspect(): number | undefined {
         const element = video();
@@ -94,12 +102,12 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     function followFrames(): void {
         const element = video();
         // The player replaces its video element when it recovers from an error
-        if (!shown.value || !element?.requestVideoFrameCallback || element === followed) return;
+        if (!watching() || !element?.requestVideoFrameCallback || element === followed) return;
         followed = element;
 
         const next = () => element.requestVideoFrameCallback((_now, frame) => {
             if (followed !== element) return;
-            if (!shown.value) {
+            if (!watching()) {
                 followed = undefined;
                 return;
             }
@@ -122,14 +130,16 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         for (const timer of pending) clearTimeout(timer);
         pending.clear();
 
+        const first = !live.value;
         // The same object between the packets of a slow feed, which changes nothing
         live.value = telemetry;
+        if (first) void refresh();
     }
 
     async function refresh(): Promise<void> {
-        now.value = Date.now();
+        if (Date.now() - now.value >= CLOCK_MS) now.value = Date.now();
         const telemetry = held.value ?? live.value;
-        if (!shown.value || !telemetry || asking) return;
+        if (!watching() || !telemetry || asking) return;
         asking = true;
         try {
             const overlays = OverlayManager.loaded.filter((o) => !o._destroyed && o.visible);
@@ -143,7 +153,7 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
                 telemetry, aspectRatio.value, Array.from(missions.keys()), correction.value
             );
 
-            if (!shown.value) return;
+            if (!watching()) return;
             sighted.value = found.filter((point) => {
                 if (!point.mission) return general && !isHidden(point, GENERAL_SOURCE_ID);
                 return !isHidden(point, missions.get(point.mission)!);
@@ -156,9 +166,10 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     }
 
     function apply(next: Telemetry): void {
+        const first = !live.value;
         live.value = next;
         available.value = true;
-        void refresh();
+        if (first) void refresh();
     }
 
     function onTelemetry(next: Telemetry): void {
@@ -166,14 +177,13 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
 
         clearTimeout(stale);
         stale = setTimeout(clear, TELEMETRY_STALE_MS);
-        if (shown.value) {
+        if (watching()) {
             followFrames();
             history.push({ at: performance.now(), telemetry: next });
             if (history.length > HISTORY) history.shift();
 
             if (performance.now() - framed < FRAME_DRIVEN_MS) {
                 available.value = true;
-                void refresh();
                 return;
             }
         }
@@ -201,6 +211,17 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
             return;
         }
         refresher = setInterval(() => void refresh(), REFRESH_MS);
+        followFrames();
+        void refresh();
+    }
+
+    function suspend(value: boolean): void {
+        suspended = value;
+        if (value) {
+            history = [];
+            framed = -Infinity;
+            return;
+        }
         followFrames();
         void refresh();
     }
@@ -235,11 +256,17 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
     function pickMap(point: LngLat): void {
         if (picking.value !== 'map' || !held.value || !picked.value) return;
         const at = camera(held.value, aspectRatio.value, correction.value)?.(point);
-        if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > SEARCH_REACH) {
+        const turned = at && drag(held.value, aspectRatio.value, correction.value, at, picked.value);
+        // A zoomed camera a few degrees out has the spot many pictures away
+        const near = at && Math.max(Math.abs(at.x), Math.abs(at.y)) <= SEARCH_REACH;
+        const turn = turned
+            ? Math.max(Math.abs(turned.right - correction.value.right), Math.abs(turned.down - correction.value.down))
+            : Infinity;
+        if (!turned || (!near && turn > PICK_REACH)) {
             pickProblem.value = 'Too far from the picture. Tap the same spot.';
             return;
         }
-        move(at, picked.value);
+        correction.value = turned;
         endPick();
         void refresh();
     }
@@ -304,6 +331,11 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
         available.value = false;
     }
 
+    // The frame held still went with the video element the player replaced
+    watch(video, (_, previous) => {
+        if (previous) cancel();
+    });
+
     onUnmounted(() => {
         setShown(false);
         clear();
@@ -311,7 +343,7 @@ export function useVideoMarkers(video: () => HTMLVideoElement | undefined) {
 
     return {
         available, shown, points, ghosts, aligning, alignedAt, now, picking, picked, pickProblem,
-        onTelemetry, setShown, clear, align, move, done, cancel, reset, corrected,
+        onTelemetry, setShown, suspend, clear, align, move, done, cancel, reset, corrected,
         pick, pickVideo, pickMap, endPick, lookingAt
     };
 }

@@ -177,13 +177,7 @@
                         <VideoMarkers
                             v-if='markers.shown.value && !onMap'
                             :video='player?.videoElement()'
-                            :points='markers.points.value'
-                            :ghosts='markers.ghosts.value'
-                            :aligning='markers.aligning.value'
-                            :picking='markers.picking.value'
-                            :picked='markers.picked.value'
-                            @move='markers.move'
-                            @pick='markers.pickVideo'
+                            :markers='markers'
                         />
                     </template>
                 </VideoPlayer>
@@ -306,17 +300,25 @@ const peeking = computed(() => markers.picking.value === 'map' && appStore.isMob
 let stopTaps: (() => void) | undefined;
 
 watch(() => markers.picking.value === 'map', async (awaiting) => {
-    stopTaps?.();
-    stopTaps = undefined;
+    endTaps();
+    if (!awaiting) return;
+    // On a phone the menu or details the video was opened from would hide the map
+    if (appStore.isMobileDetected) await router.push('/');
     const current = videoMap.liveMap();
-    if (!awaiting || !current) return;
+    if (!current || markers.picking.value !== 'map') return;
+    endTaps();
     stopTaps = takeMapTaps(current, markers.pickMap);
     // The window has to have shrunk before it can be told where it is
     await nextTick();
     showOnMap(current);
 });
 
-onUnmounted(() => stopTaps?.());
+function endTaps(): void {
+    stopTaps?.();
+    stopTaps = undefined;
+}
+
+onUnmounted(endTaps);
 
 /** Bring the ground the camera was looking at into view, clear of the window */
 function showOnMap(current: MapLibreMap): void {
@@ -365,6 +367,7 @@ function onProtocol(protocol: PlaybackProtocol): void {
 watch(onMap, (shown) => {
     // There is no picture in the window to line up while it is on the map
     if (shown) markers.cancel();
+    markers.suspend(shown);
 });
 
 /**

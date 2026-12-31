@@ -101,37 +101,34 @@ import { ref, computed, watch, onUnmounted, useTemplateRef } from 'vue';
 import { layoutMarkers, halfSize, type ViewedPoint, type PlacedMarker } from './marker-layout.ts';
 import { useMarkerImages } from './marker-images.ts';
 import type { PicturePoint } from './camera.ts';
+import type { useVideoMarkers } from './use-video-markers.ts';
 
 /** How near a marker a drag has to start for that marker to be the one followed */
 const GRAB_REACH = 40;
 
 const props = defineProps<{
     video?: HTMLVideoElement;
-    points: ViewedPoint[];
-    ghosts: ViewedPoint[];
-    aligning: boolean;
-    /** Without a marker in view: the tap awaited, in the picture or on the map */
-    picking?: 'video' | 'map';
-    picked?: PicturePoint;
+    /** Read here and not by the parent, whose slot would redraw the player with every frame */
+    markers: ReturnType<typeof useVideoMarkers>;
 }>();
 
-const emit = defineEmits<{
-    /** Positions in half pictures from the middle */
-    move: [from: PicturePoint, to: PicturePoint];
-    pick: [at: PicturePoint];
-}>();
+const aligning = computed(() => props.markers.aligning.value);
+/** Without a marker in view: the tap awaited, in the picture or on the map */
+const picking = computed(() => props.markers.picking.value);
 
 /** Where the picture is inside the player, which letterboxes it */
 const area = ref({ left: 0, top: 0, width: 0, height: 0 });
 const still = useTemplateRef<HTMLCanvasElement>('still');
 const grabbedId = ref<string | undefined>();
 let last: PicturePoint | undefined;
+/** The pointer whose drag is followed, a second finger is not */
+let pointer: number | undefined;
 
 const markerImage = useMarkerImages();
 
 function layout(points: ViewedPoint[]): PlacedMarker[] {
     // The markers are out of the way while a spot is being matched
-    const shown = props.picking ? [] : points;
+    const shown = picking.value ? [] : points;
     return layoutMarkers(
         shown.map((point) => ({ ...point, image: point.icon ? markerImage(point.icon) : undefined })),
         area.value.width,
@@ -139,23 +136,24 @@ function layout(points: ViewedPoint[]): PlacedMarker[] {
     );
 }
 
-const markers = computed(() => layout(props.points));
+const markers = computed(() => layout(props.markers.points.value));
 
 const crosshair = computed(() => {
-    if (!props.picked) return;
+    const picked = props.markers.picked.value;
+    if (!picked) return;
     return {
-        x: (props.picked.x + 1) / 2 * area.value.width,
-        y: (props.picked.y + 1) / 2 * area.value.height
+        x: (picked.x + 1) / 2 * area.value.width,
+        y: (picked.y + 1) / 2 * area.value.height
     };
 });
 
 const ghostMarkers = computed(() => {
-    return layout(props.ghosts)
+    return layout(props.markers.ghosts.value)
         .filter((ghost) => ghost.pointing === undefined);
 });
 
 const grabbed = computed<{ marker: PlacedMarker; from?: PlacedMarker } | undefined>(() => {
-    const marker = props.aligning && markers.value.find((m) => m.id === grabbedId.value);
+    const marker = aligning.value && markers.value.find((m) => m.id === grabbedId.value);
     if (!marker) return;
     return { marker, from: ghostMarkers.value.find((g) => g.id === marker.id) };
 });
@@ -170,10 +168,11 @@ function position(event: PointerEvent): PicturePoint {
 }
 
 function onPointerDown(event: PointerEvent): void {
-    if (!props.aligning || props.picking === 'map') return;
+    if (!aligning.value || picking.value === 'map' || pointer !== undefined) return;
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    pointer = event.pointerId;
     last = position(event);
 
     const x = (last.x + 1) / 2 * area.value.width;
@@ -186,21 +185,25 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 function onPointerMove(event: PointerEvent): void {
-    if (!last || !props.aligning || props.picking) return;
+    if (!last || event.pointerId !== pointer || !aligning.value || picking.value) return;
     const next = position(event);
-    emit('move', last, next);
+    props.markers.move(last, next);
     last = next;
 }
 
 function onPointerUp(event: PointerEvent): void {
     // Lifting the finger places the spot, so it can be slid into place first
-    if (last && props.picking === 'video' && event.type === 'pointerup') emit('pick', position(event));
+    if (event.pointerId !== pointer) return;
+    if (last && picking.value === 'video' && event.type === 'pointerup') props.markers.pickVideo(position(event));
     last = undefined;
+    pointer = undefined;
 }
 
 function measure(): void {
     const video = props.video;
-    const container = video?.closest<HTMLElement>('.video-player__stage');
+    // The skin draws the overlay inside its own container, which is what goes fullscreen
+    const container = video?.assignedSlot?.closest<HTMLElement>('media-container')
+        ?? video?.closest<HTMLElement>('.video-player__stage');
     if (!video?.videoWidth || !container) {
         area.value = { left: 0, top: 0, width: 0, height: 0 };
         return;
@@ -248,12 +251,12 @@ watch(() => props.video, (video) => {
     measure();
 }, { immediate: true, flush: 'post' });
 
-watch(() => props.points, measure);
+watch(() => props.markers.points.value, measure);
 
-watch(() => props.aligning, (aligning) => {
-    last = undefined;
+watch(aligning, (held) => {
+    last = pointer = undefined;
     grabbedId.value = undefined;
-    if (aligning) holdFrame();
+    if (held) holdFrame();
 }, { flush: 'post' });
 
 onUnmounted(unwatch);
@@ -264,7 +267,7 @@ onUnmounted(unwatch);
     overflow: hidden;
     /* The player's own controls are underneath */
     pointer-events: none;
-    z-index: 1;
+    z-index: 60;
 }
 
 .video-markers--aligning {
