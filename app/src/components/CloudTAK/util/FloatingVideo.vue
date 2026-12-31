@@ -113,6 +113,18 @@
                 />
             </TablerIconButton>
 
+            <CopyButton
+                v-if='metadata && metadata.link'
+                :text='metadata.link'
+                title='Copy Link'
+                :size='24'
+            >
+                <IconShare2
+                    :size='24'
+                    stroke='1'
+                />
+            </CopyButton>
+
             <template v-if='!isNativePlatform()'>
                 <TablerIconButton
                     v-if='!pushing'
@@ -164,6 +176,7 @@ import { useRouter } from 'vue-router';
 import { server } from '../../../std.ts';
 import StatusDot from './../../util/StatusDot.vue';
 import VideoLeaseSourceType from './VideoLeaseSourceType.vue';
+import CopyButton from './CopyButton.vue';
 import FloatingPane from './FloatingPane.vue';
 import VideoPlayer from '../../util/VideoPlayer.vue';
 import { useVideoOnMap } from '../../../utils/video-on-map.ts';
@@ -177,6 +190,7 @@ import {
     IconCast,
     IconMapShare,
     IconPictureInPicture,
+    IconShare2,
     IconUsersGroup,
     IconX,
 } from '@tabler/icons-vue';

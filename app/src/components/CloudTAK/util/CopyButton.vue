@@ -4,10 +4,12 @@
         :title='title'
         @click.stop.prevent='copy'
     >
-        <IconCopy
-            :size='size'
-            stroke='stroke'
-        />
+        <slot>
+            <IconCopy
+                :size='size'
+                stroke='stroke'
+            />
+        </slot>
     </TablerIconButton>
     <TablerIconButton
         v-else

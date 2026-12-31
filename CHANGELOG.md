@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: Add a `Copy Link` button to the video window, copying the WebRTC page of the stream so it can be watched in a browser without a CloudTAK account
+
 ### v14.23.1 - 2026-12-30
 
 - :bug: Hide Radial Edit button when CoT is machine created

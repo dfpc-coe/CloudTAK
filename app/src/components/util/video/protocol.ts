@@ -111,3 +111,15 @@ export function shareUrl(
 
     return populateProtocolUrl(protocol.url, { mode: 'read', ...credentials });
 }
+
+/**
+ * URL of the page MediaMTX serves to watch a stream in a browser without a
+ * CloudTAK account. Credentials are left out, the browser asks for those of a
+ * secure lease. HLS sources are re-served without being a MediaMTX path, so
+ * they have no such page
+ */
+export function browserUrl(protocols: VideoLeaseProtocols, hls = false): string | undefined {
+    if (hls || !protocols.webrtc) return undefined;
+
+    return splitCredentials(protocols.webrtc.url).url;
+}

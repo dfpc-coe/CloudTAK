@@ -102,6 +102,7 @@ import WhepReader from './video/WhepReader.ts';
 import { parseTelemetry, type Telemetry } from './video/klv.ts';
 import { exposeStreamSource } from './video/stream-source.ts';
 import {
+    browserUrl,
     isHlsSource,
     playbackOrder,
     protocolName,
@@ -126,6 +127,8 @@ export type VideoPlayerMetadata = {
     watchers: number;
     source_type?: string;
     source_model?: string;
+    /** Page to watch the stream in a browser without a CloudTAK account */
+    link?: string;
 };
 
 const props = defineProps<{
@@ -866,7 +869,10 @@ async function requestUrlStream(url: string): Promise<void> {
         videoProtocols.value = active.metadata.protocols;
         // The lease source decides the default - the requested URL is only how it is served
         protocolQueue.value = playbackOrder(active.metadata.protocols, active.metadata.source_hls, WhepReader.isSupported());
-        emit('metadata', active.metadata);
+        emit('metadata', {
+            ...active.metadata,
+            link: browserUrl(active.metadata.protocols, active.metadata.source_hls)
+        });
         loading.value = false;
     } else if (active.leasable) {
         const leaseRes = await server.POST('/api/video/lease', {
@@ -948,7 +954,8 @@ async function requestLeaseStream(leaseId: number): Promise<void> {
         active: metadata.path ? metadata.path.ready : false,
         watchers: metadata.path ? metadata.path.readers.length : 0,
         source_type: lease.source_type,
-        source_model: lease.source_model || ''
+        source_model: lease.source_model || '',
+        link: browserUrl(metadata.protocols, isHlsSource(lease.proxy))
     });
 
     loading.value = false;

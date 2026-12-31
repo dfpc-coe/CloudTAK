@@ -6,7 +6,8 @@ import {
     whepUrl,
     whipUrl,
     populateProtocolUrl,
-    shareUrl
+    shareUrl,
+    browserUrl
 } from '../components/util/video/protocol.ts';
 
 const protocols = {
@@ -125,5 +126,24 @@ describe('shareUrl', () => {
         expect(shareUrl({ hls: protocols.hls, webrtc: protocols.webrtc }, {})).toBe(protocols.hls.url);
         expect(shareUrl({ webrtc: protocols.webrtc }, {})).toBe(protocols.webrtc.url);
         expect(shareUrl({}, {})).toBeUndefined();
+    });
+});
+
+describe('browserUrl', () => {
+    it('is the WebRTC page of the stream', () => {
+        expect(browserUrl(protocols, false)).toBe('https://media.example.com:8889/abc');
+    });
+
+    it('never contains the credentials of a secure lease', () => {
+        for (const login of ['read1:secret', '{{username}}:{{password}}']) {
+            expect(browserUrl({
+                webrtc: { name: 'WebRTC', url: `https://${login}@media.example.com:8889/abc` }
+            })).toBe('https://media.example.com:8889/abc');
+        }
+    });
+
+    it('is undefined for HLS sources & without WebRTC', () => {
+        expect(browserUrl(protocols, true)).toBeUndefined();
+        expect(browserUrl({ hls: protocols.hls }, false)).toBeUndefined();
     });
 });
