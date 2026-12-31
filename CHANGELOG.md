@@ -25,6 +25,12 @@ t CHANGELOG
 ### Pending Release
 
 - :tada: Add a `Share Link` button to the video window, disabled unless the Video Lease is secure, creating a link to watch the stream in a browser without a CloudTAK account. The link expires after a duration chosen when it is created (7 days at most) and stops working when the read credentials of the lease are rotated
+- :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
+- :rocket: UI revamp to make the lease process clearer
+
+### v14.24.0 - 2026-12-31
+
+- :arrow_up: Enforce TLS 1.3 on ALB termination - ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09
 
 ### v14.23.1 - 2026-12-30
 

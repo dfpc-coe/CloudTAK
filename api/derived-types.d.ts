@@ -19840,25 +19840,47 @@ export interface paths {
                                 proxy: null | string;
                             };
                             protocols: {
+                                rtmps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
                                 rtmp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
+                                rtsps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 hls?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 srt?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                             };
                         };
@@ -20094,25 +20116,47 @@ export interface paths {
                                 proxy: null | string;
                             };
                             protocols: {
+                                rtmps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
                                 rtmp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
+                                rtsps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 hls?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 srt?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                             };
                         };
@@ -20369,25 +20413,47 @@ export interface paths {
                                 proxy: null | string;
                             };
                             protocols: {
+                                rtmps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
                                 rtmp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
+                                rtsps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 hls?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 srt?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                             };
                         };
@@ -64964,25 +65030,47 @@ export interface paths {
                                 source_model: string;
                                 proxy?: null | string;
                                 protocols: {
+                                    rtmps?: {
+                                        name: string;
+                                        url: string;
+                                        /** @description The traffic of this protocol is encrypted */
+                                        encrypted?: boolean;
+                                    };
                                     rtmp?: {
                                         name: string;
                                         url: string;
+                                        /** @description The traffic of this protocol is encrypted */
+                                        encrypted?: boolean;
+                                    };
+                                    rtsps?: {
+                                        name: string;
+                                        url: string;
+                                        /** @description The traffic of this protocol is encrypted */
+                                        encrypted?: boolean;
                                     };
                                     rtsp?: {
                                         name: string;
                                         url: string;
+                                        /** @description The traffic of this protocol is encrypted */
+                                        encrypted?: boolean;
                                     };
                                     webrtc?: {
                                         name: string;
                                         url: string;
+                                        /** @description The traffic of this protocol is encrypted */
+                                        encrypted?: boolean;
                                     };
                                     hls?: {
                                         name: string;
                                         url: string;
+                                        /** @description The traffic of this protocol is encrypted */
+                                        encrypted?: boolean;
                                     };
                                     srt?: {
                                         name: string;
                                         url: string;
+                                        /** @description The traffic of this protocol is encrypted */
+                                        encrypted?: boolean;
                                     };
                                 };
                             };
@@ -65796,25 +65884,47 @@ export interface paths {
                                 }[];
                             };
                             protocols: {
+                                rtmps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
                                 rtmp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
+                                };
+                                rtsps?: {
+                                    name: string;
+                                    url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 rtsp?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 webrtc?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 hls?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                                 srt?: {
                                     name: string;
                                     url: string;
+                                    /** @description The traffic of this protocol is encrypted */
+                                    encrypted?: boolean;
                                 };
                             };
                         };
@@ -66066,10 +66176,12 @@ export interface paths {
                                 rtsp: boolean;
                                 rtspAddress: string;
                                 rtspsAddress: string;
+                                rtspEncryption?: string;
                                 rtspAuthMethods: string[];
                                 rtmp: boolean;
                                 rtmpAddress: string;
                                 rtmpsAddress: string;
+                                rtmpEncryption?: string;
                                 hls: boolean;
                                 hlsAddress: string;
                                 webrtc: boolean;
