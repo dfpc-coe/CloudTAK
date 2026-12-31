@@ -28,6 +28,17 @@
                         v-text='editLease.source_model'
                     />
                 </div>
+                <span
+                    v-if='stream'
+                    class='status ms-2'
+                    :class='stream.ready ? "status-green" : "status-secondary"'
+                >
+                    <span
+                        class='status-dot'
+                        :class='{ "status-dot-animated": stream.ready }'
+                    />
+                    <span v-text='stream.ready ? "Live" : "Waiting for video"' />
+                </span>
             </div>
             <div
                 v-else
@@ -128,62 +139,46 @@
             </div>
         </template>
         <template v-else-if='disabled'>
-            <div class='modal-body row'>
+            <div class='modal-body d-flex flex-column gap-3'>
                 <template v-if='Object.keys(protocols).length'>
-                    <div class='col-12 d-flex align-items-center'>
-                        <div class='subheader user-select-none'>
-                            Video Streaming Protocols
+                    <div v-if='editLease.proxy'>
+                        <CopyField
+                            label='External Stream URL'
+                            :model-value='editLease.proxy'
+                        />
+                        <div class='text-secondary small mx-1 mt-1'>
+                            The Media Server pulls video from the address you provided. Nothing needs to be set up on the camera.
                         </div>
-
-                        <div class='ms-auto'>
-                            <div
-                                v-if='editLease.proxy'
-                                class='d-flex align-items-center user-select-none'
-                            >
-                                <IconServer
+                    </div>
+                    <div v-else-if='!expired(editLease.expiration)'>
+                        <div class='subheader user-select-none mx-1 mb-1'>
+                            What are you doing?
+                        </div>
+                        <TablerPillGroup
+                            v-model='mode'
+                            :options='modes'
+                            padding='p-0'
+                        >
+                            <template #option='{ option }'>
+                                <IconBroadcast
+                                    v-if='option.value === "publish"'
                                     :size='24'
                                     stroke='1'
                                 />
-                                <span class='ms-2'>External Stream URL</span>
-                            </div>
-                            <div
-                                v-else
-                                class='col-12'
-                            >
-                                <!-- Read vs Publish is always selectable - SRT URLs differ by mode even without credentials -->
-                                <TablerPillGroup
-                                    v-model='mode'
-                                    :options='[
-                                        { value: "read", label: secure ? "Read User" : "Read" },
-                                        { value: "publish", label: secure ? "Write User" : "Publish" }
-                                    ]'
-                                    padding='p-1'
-                                >
-                                    <template #option='{ option }'>
-                                        <span
-                                            v-if='option.value === "read"'
-                                            :title='secure ? "Read User" : "Read"'
-                                        >
-                                            <IconBook2
-                                                :size='24'
-                                                stroke='1'
-                                            />
-                                        </span>
-                                        <span
-                                            v-else
-                                            :title='secure ? "Write User" : "Publish"'
-                                        >
-                                            <IconPencil
-                                                :size='24'
-                                                stroke='1'
-                                            />
-                                        </span>
-                                        <span class='mx-2'>{{ option.label }}</span>
-                                    </template>
-                                </TablerPillGroup>
-                            </div>
-                        </div>
+                                <IconEye
+                                    v-else
+                                    :size='24'
+                                    stroke='1'
+                                />
+                                <span class='mx-2'>{{ option.label }}</span>
+                            </template>
+                        </TablerPillGroup>
+                        <div
+                            class='text-secondary small mx-1 mt-1'
+                            v-text='modeHint'
+                        />
                     </div>
+
                     <template v-if='expired(editLease.expiration)'>
                         <TablerAlert
                             title='Expired Lease'
@@ -191,14 +186,14 @@
                             :advanced='false'
                         />
 
-                        <div class='col-12 d-flex justify-content-center pb-3'>
+                        <div class='d-flex justify-content-center'>
                             <TablerEnum
                                 v-model='editLease.duration'
                                 :options='durations'
                                 style='width: 300px;'
                             />
                         </div>
-                        <div class='col-12 d-flex justify-content-center'>
+                        <div class='d-flex justify-content-center'>
                             <button
                                 class='btn btn-primary'
                                 style='width: 280px'
@@ -209,105 +204,206 @@
                         </div>
                     </template>
                     <template v-else>
-                        <template v-if='secure && mode === "publish"'>
-                            <div class='col-md-6'>
-                                <CopyField
-                                    label='Write Username'
-                                    :model-value='editLease.stream_user || ""'
-                                />
-                            </div>
-                            <div class='col-md-6'>
-                                <CopyField
-                                    label='Write Password'
-                                    :model-value='editLease.stream_pass || ""'
-                                />
-                            </div>
-                        </template>
-                        <template v-else-if='secure && mode === "read"'>
-                            <div class='col-12 col-md-6'>
-                                <CopyField
-                                    label='Read Username'
-                                    :model-value='editLease.read_user || ""'
-                                />
-                            </div>
-                            <div class='col-12 col-md-6'>
-                                <CopyField
-                                    label='Read Password'
-                                    :model-value='editLease.read_pass || ""'
-                                />
-                            </div>
-                        </template>
-                        <div
-                            v-for='protocol in protocols'
-                            class='pt-2'
-                        >
-                            <template v-if='protocol'>
-                                <CopyField
-                                    v-if='secure && mode === "read"'
-                                    :label='protocol.name'
-                                    :model-value='protocol.url.replace("{{mode}}", mode).replace("{{username}}", editLease.read_user || "").replace("{{password}}", editLease.read_pass || "")'
-                                />
-                                <CopyField
-                                    v-else-if='secure && mode === "publish"'
-                                    :label='protocol.name'
-                                    :model-value='protocol.url.replace("{{mode}}", mode).replace("{{username}}", editLease.stream_user || "").replace("{{password}}", editLease.stream_pass || "")'
-                                />
-                                <CopyField
-                                    v-else
-                                    :label='protocol.name'
-                                    :model-value='protocol.url.replace("{{mode}}", mode)'
-                                />
-                            </template>
-                        </div>
-                    </template>
-
-                    <div
-                        v-if='disabled'
-                        class='col-12 pt-2'
-                    >
-                        <div class='col-12 d-flex align-items-center mb-1'>
-                            <label>Expiration</label>
-
-                            <div class='ms-auto'>
-                                <span
-                                    v-if='expired(editLease.expiration)'
-                                    class='badge bg-red text-white mt-2'
-                                >Expired</span>
-                                <span
-                                    v-else-if='editLease.expiration === null'
-                                    class='badge bg-blue text-white mt-2'
-                                >Permanent</span>
-                            </div>
-                        </div>
-
-                        <div class='col-12'>
-                            <CopyField
-                                v-if='editLease.expiration'
-                                :model-value='editLease.expiration'
+                        <div>
+                            <div
+                                class='subheader user-select-none mx-1 mb-1'
+                                v-text='editLease.proxy ? "What does your player support?" : "What does your device or player support?"'
+                            />
+                            <TablerPillGroup
+                                v-model='family'
+                                :options='familyOptions'
+                                padding='p-0'
+                            />
+                            <div
+                                v-if='current'
+                                class='text-secondary small mx-1 mt-1'
+                                v-text='current.hint'
                             />
                         </div>
-                    </div>
-                </template>
 
-                <div
-                    v-if='editLease.proxy'
-                    class='col-12 pt-4'
-                >
-                    <div class='subheader user-select-none'>
-                        External Stream Config
-                    </div>
-                    <div class='pt-2'>
-                        <CopyField
-                            label='External Stream URL'
-                            :model-value='editLease.proxy'
-                        />
-                    </div>
+                        <div
+                            v-if='selected'
+                            class='d-flex flex-column gap-2'
+                        >
+                            <div
+                                class='d-flex align-items-center mx-1'
+                                style='min-height: 24px;'
+                            >
+                                <span
+                                    v-if='selected.encrypted !== undefined'
+                                    class='me-1 d-flex'
+                                    :class='selected.encrypted ? "text-success" : "text-warning"'
+                                    role='img'
+                                    :title='selected.encrypted ? "Encrypted" : "Not encrypted"'
+                                    :aria-label='selected.encrypted ? "Encrypted" : "Not encrypted"'
+                                >
+                                    <IconLock
+                                        v-if='selected.encrypted'
+                                        :size='16'
+                                        stroke='1'
+                                    />
+                                    <IconLockOpen
+                                        v-else
+                                        :size='16'
+                                        stroke='1'
+                                    />
+                                </span>
+                                <label v-text='selected.name' />
+
+                                <label
+                                    v-if='switchable'
+                                    class='form-check form-switch ms-auto mb-0'
+                                >
+                                    <input
+                                        v-model='encrypted'
+                                        class='form-check-input'
+                                        type='checkbox'
+                                    >
+                                    <span class='form-check-label'>Use encryption</span>
+                                </label>
+                            </div>
+
+                            <div
+                                class='position-relative rounded ps-2 py-2 border border-light-subtle text-break'
+                                style='padding-right: 40px; min-height: 40px; background-color: rgba(0, 0, 0, 0.1);'
+                            >
+                                <span
+                                    v-for='(part, index) in parts'
+                                    :key='index'
+                                    :class='partClass[part.kind]'
+                                    v-text='part.text'
+                                />
+                                <CopyButton
+                                    :text='address'
+                                    class='position-absolute'
+                                    :size='24'
+                                    style='right: 8px; top: 6px;'
+                                />
+                            </div>
+
+                            <div class='d-flex flex-wrap gap-3 small text-secondary user-select-none mx-1'>
+                                <span
+                                    v-for='kind in legend'
+                                    :key='kind'
+                                    class='d-flex align-items-center'
+                                >
+                                    <span
+                                        class='rounded-circle me-1'
+                                        :class='partClass[kind] || "text-body"'
+                                        style='width: 8px; height: 8px; background-color: currentColor;'
+                                    />
+                                    <span v-text='partLabel[kind]' />
+                                </span>
+                            </div>
+
+                            <div
+                                v-if='selected.encrypted === false'
+                                class='d-flex text-warning small mx-1'
+                            >
+                                <IconAlertTriangle
+                                    class='flex-shrink-0 me-1'
+                                    :size='16'
+                                    stroke='1'
+                                />
+                                <span>This address sends the video and its password unprotected. Use it only for equipment that cannot connect with encryption.</span>
+                            </div>
+
+                            <template v-if='secure && separable'>
+                                <label class='form-check form-switch mb-0 mx-1'>
+                                    <input
+                                        v-model='login'
+                                        class='form-check-input'
+                                        type='checkbox'
+                                    >
+                                    <span class='form-check-label'>Put the username and password in the address</span>
+                                </label>
+
+                                <div
+                                    v-if='!login'
+                                    class='row g-2'
+                                >
+                                    <div class='col-12 col-md-6'>
+                                        <CopyField
+                                            label='Username'
+                                            :model-value='credentials.username'
+                                        />
+                                    </div>
+                                    <div class='col-12 col-md-6'>
+                                        <CopyField
+                                            label='Password'
+                                            :model-value='credentials.password'
+                                        />
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <SlideDownHeader
+                            v-model='all'
+                            :label='`All ${listed.length} addresses`'
+                        >
+                            <div
+                                v-for='protocol in listed'
+                                :key='protocol.name'
+                                class='pt-2'
+                            >
+                                <CopyField
+                                    :label='protocol.name'
+                                    :model-value='protocolUrl(protocol.url)'
+                                >
+                                    <template #label>
+                                        <span
+                                            v-if='protocol.encrypted !== undefined'
+                                            class='me-1'
+                                            :class='protocol.encrypted ? "text-success" : "text-warning"'
+                                            role='img'
+                                            :title='protocol.encrypted ? "Encrypted" : "Not encrypted"'
+                                            :aria-label='protocol.encrypted ? "Encrypted" : "Not encrypted"'
+                                        >
+                                            <IconLock
+                                                v-if='protocol.encrypted'
+                                                :size='16'
+                                                stroke='1'
+                                            />
+                                            <IconLockOpen
+                                                v-else
+                                                :size='16'
+                                                stroke='1'
+                                            />
+                                        </span>
+                                        <span v-text='protocol.name' />
+                                    </template>
+                                </CopyField>
+                            </div>
+                        </SlideDownHeader>
+                    </template>
+                </template>
+                <div v-else-if='editLease.proxy'>
+                    <CopyField
+                        label='External Stream URL'
+                        :model-value='editLease.proxy'
+                    />
                 </div>
             </div>
-            <div class='modal-footer'>
+            <div class='modal-footer d-flex align-items-center'>
+                <div v-if='editLease.expiration'>
+                    <div
+                        class='fw-bold'
+                        v-text='expiresIn(editLease.expiration)'
+                    />
+                    <div
+                        class='text-secondary small'
+                        v-text='new Date(editLease.expiration).toLocaleString()'
+                    />
+                </div>
+                <span
+                    v-else-if='editLease.expiration === null'
+                    class='badge bg-blue text-white'
+                >Permanent</span>
+
                 <button
-                    v-if='protocols.rtsp && !expired(editLease.expiration)'
-                    class='btn btn-secondary'
+                    v-if='protocols.rtsp && !editLease.proxy && !expired(editLease.expiration)'
+                    class='btn btn-secondary ms-auto'
                     @click='wizard = 1'
                 >
                     <IconWand
@@ -519,7 +615,11 @@
 import { server } from '../../std.ts';
 import { validateURL } from '../../utils/validators.ts';
 import CopyField from '../../components/CloudTAK/util/CopyField.vue';
-import { ref, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
+import SlideDownHeader from '../../components/CloudTAK/util/SlideDownHeader.vue';
+import CopyButton from '../../components/CloudTAK/util/CopyButton.vue';
+import { ProtocolFamilies, addressParts, addressUrl, loginSeparable } from './lease-address.ts';
+import type { AddressPartKind } from './lease-address.ts';
 import type { paths } from '@cloudtak/api-types';
 import type { VideoLease, VideoLeaseProtocols } from '../../types.ts';
 import VideoLeaseSourceType from '../../components/CloudTAK/util/VideoLeaseSourceType.vue'
@@ -529,10 +629,14 @@ import {
     IconServer,
     IconPencil,
     IconWand,
-    IconBook2,
     IconAffiliate,
     IconChevronRight,
     IconChevronLeft,
+    IconLock,
+    IconLockOpen,
+    IconBroadcast,
+    IconEye,
+    IconAlertTriangle,
 } from '@tabler/icons-vue';
 import {
     TablerRefreshButton,
@@ -562,6 +666,149 @@ const secure = ref(false);
 const disabled = ref(true);
 const wizard = ref(0);
 const protocols = ref<VideoLeaseProtocols>({});
+
+type VideoLeasePath = paths['/api/video/lease/{:lease}/metadata']['get']['responses']['200']['content']['application/json']['path'];
+
+const stream = ref<VideoLeasePath>();
+const family = ref('rtsp');
+const encrypted = ref(true);
+const login = ref(true);
+const all = ref(false);
+
+const modes = [
+    { value: 'publish', label: 'Send video', hint: 'Set up the drone, camera or encoder' },
+    { value: 'read', label: 'Watch video', hint: 'Open the stream in a player or app' },
+];
+
+const partClass: Record<AddressPartKind, string> = {
+    scheme: 'text-blue',
+    login: 'text-purple',
+    host: '',
+    port: 'text-teal',
+    path: 'text-secondary',
+};
+
+const partLabel: Record<AddressPartKind, string> = {
+    scheme: 'Protocol',
+    login: 'Login',
+    host: 'Server',
+    port: 'Port',
+    path: 'Stream',
+};
+
+const credentials = computed(() => {
+    if (!secure.value) return { username: '', password: '' };
+
+    if (mode.value === 'publish') {
+        return {
+            username: editLease.value.stream_user || '',
+            password: editLease.value.stream_pass || ''
+        };
+    }
+
+    return {
+        username: editLease.value.read_user || '',
+        password: editLease.value.read_pass || ''
+    };
+});
+
+const families = computed(() => {
+    return ProtocolFamilies.filter((f) => {
+        if (mode.value === 'publish' && !f.publish) return false;
+        return (f.secure && protocols.value[f.secure]) || (f.plain && protocols.value[f.plain]);
+    });
+});
+
+const current = computed(() => {
+    return families.value.find((f) => f.id === family.value);
+});
+
+const switchable = computed(() => {
+    const f = current.value;
+    return !!(f && f.secure && f.plain && protocols.value[f.secure] && protocols.value[f.plain]);
+});
+
+const selected = computed(() => {
+    const f = current.value;
+    if (!f) return undefined;
+
+    const secured = f.secure ? protocols.value[f.secure] : undefined;
+    const plain = f.plain ? protocols.value[f.plain] : undefined;
+
+    return encrypted.value ? (secured || plain) : (plain || secured);
+});
+
+const separable = computed(() => {
+    return !!selected.value && loginSeparable(selected.value.url);
+});
+
+const parts = computed(() => {
+    if (!selected.value) return [];
+
+    return addressParts(selected.value.url, {
+        mode: mode.value,
+        ...credentials.value,
+        login: login.value
+    });
+});
+
+const address = computed(() => {
+    return parts.value.map((part) => part.text).join('');
+});
+
+const modeHint = computed(() => {
+    return modes.find((option) => option.value === mode.value)?.hint || '';
+});
+
+const familyOptions = computed(() => {
+    return families.value.map((f) => ({ value: f.id, label: f.label }));
+});
+
+const legend = computed(() => {
+    return (Object.keys(partLabel) as AddressPartKind[]).filter((kind) => {
+        return parts.value.some((part) => part.kind === kind);
+    });
+});
+
+const listed = computed(() => {
+    const hidden = new Set<string>();
+
+    for (const f of ProtocolFamilies) {
+        if (mode.value !== 'publish' || f.publish) continue;
+        if (f.secure) hidden.add(f.secure);
+        if (f.plain) hidden.add(f.plain);
+    }
+
+    return Object.entries(protocols.value)
+        .filter(([key, protocol]) => protocol && !hidden.has(key))
+        .map(([, protocol]) => protocol);
+});
+
+watch(families, () => {
+    if (!current.value && families.value.length) {
+        family.value = families.value[0].id;
+    }
+});
+
+function protocolUrl(url: string): string {
+    return addressUrl(url, {
+        mode: mode.value,
+        ...credentials.value
+    });
+}
+
+function expiresIn(expiration: string): string {
+    const ms = +new Date(expiration) - Date.now();
+    if (ms <= 0) return 'Expired';
+
+    const plural = (count: number, unit: string) => `Expires in ${count} ${unit}${count === 1 ? '' : 's'}`;
+
+    const hours = Math.floor(ms / 3600000);
+    if (hours >= 48) return plural(Math.floor(hours / 24), 'day');
+    if (hours >= 1) return plural(hours, 'hour');
+
+    return plural(Math.max(1, Math.floor(ms / 60000)), 'minute');
+}
 
 const channels = ref<string[]>([]);
 
@@ -679,6 +926,7 @@ async function fetchLease() {
     if (resMetadata.error) throw new Error(resMetadata.error.message);
 
     protocols.value = resMetadata.data.protocols;
+    stream.value = resMetadata.data.path;
 
     disabled.value = true;
     loading.value = false;
