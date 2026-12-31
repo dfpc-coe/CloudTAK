@@ -154,7 +154,7 @@ export default {
                 LoadBalancerArn: cf.ref('ELB'),
                 Port: 443,
                 Protocol: 'HTTPS',
-                SslPolicy: 'ELBSecurityPolicy-TLS13-1-2-2021-06'
+                SslPolicy: 'ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09'
             }
         },
         HttpListener: {
