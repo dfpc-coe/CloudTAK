@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import Err from '@openaddresses/batch-error';
 import jwt from 'jsonwebtoken';
 import Config from '../../../common/config.js';
@@ -639,6 +639,9 @@ export default class VideoServiceControl {
         return lease;
     }
 
+    /** Longest a share link can remain valid, in seconds */
+    static ShareMax = 60 * 60 * 24 * 7;
+
     /**
      * Expiration of a requested lease - null when permanent, undefined when no duration is given.
      * Only Administrators may request more than 24 hours or a permanent lease
@@ -782,6 +785,79 @@ export default class VideoServiceControl {
         }
 
         return { ...lease, stream_user: null, stream_pass: null, proxy };
+    }
+
+    /**
+     * Share links are signed with a key of their own so that they are never valid as an API token
+     */
+    private shareKey(): string {
+        return createHmac('sha256', this.config.SigningSecret).update('video-share').digest('hex');
+    }
+
+    private shareRead(lease: Static<typeof VideoLeaseResponse>): string {
+        return createHmac('sha256', this.shareKey()).update(`${lease.read_user}:${lease.read_pass}`).digest('hex').slice(0, 16);
+    }
+
+    /**
+     * Are these the read credentials of a secure lease
+     */
+    holdsRead(lease: Static<typeof VideoLeaseResponse>, username?: string, password?: string): boolean {
+        if (!lease.read_user || !lease.read_pass) return false;
+
+        const digest = (value: string) => createHmac('sha256', this.shareKey()).update(value).digest();
+
+        return timingSafeEqual(digest(`${username}:${password}`), digest(`${lease.read_user}:${lease.read_pass}`))
+            && username === lease.read_user;
+    }
+
+    /**
+     * Time limited link to the WebRTC page of a secure lease, valid without its read credentials
+     * until it expires or the read credentials are rotated
+     *
+     * @param duration Seconds the link can be used to start watching
+     */
+    async share(
+        lease: Static<typeof VideoLeaseResponse>,
+        duration: number,
+    ): Promise<{ url: string; expiration: string }> {
+        if (!lease.read_user || !lease.read_pass) {
+            throw new Err(400, null, 'Only a secure lease can be shared by link');
+        } else if (lease.proxy && /^https?:/i.test(lease.proxy)) {
+            throw new Err(400, null, 'A lease with an HLS source cannot be shared by link');
+        }
+
+        const protocols = await this.protocols(lease);
+        if (!protocols.webrtc) throw new Err(400, null, 'Media Server does not serve WebRTC');
+
+        const url = new URL(protocols.webrtc.url);
+        url.username = '';
+        url.password = '';
+        url.searchParams.set('share', jwt.sign({
+            path: lease.path,
+            read: this.shareRead(lease),
+        }, this.shareKey(), { expiresIn: duration }));
+
+        return {
+            url: String(url),
+            expiration: new Date(Date.now() + duration * 1000).toISOString(),
+        };
+    }
+
+    /**
+     * Does the query string of a Media Server request carry a valid share link token for the lease
+     */
+    shared(lease: Static<typeof VideoLeaseResponse>, query: string): boolean {
+        const token = new URLSearchParams(query).get('share');
+        if (!token || !lease.read_user || !lease.read_pass) return false;
+
+        try {
+            const decoded = jwt.verify(token, this.shareKey());
+            if (typeof decoded === 'string' || typeof decoded.exp !== 'number') return false;
+
+            return decoded.path === lease.path && decoded.read === this.shareRead(lease);
+        } catch {
+            return false;
+        }
     }
 
     async fromUnchecked(id: number | string): Promise<Static<typeof VideoLeaseResponse>> {
