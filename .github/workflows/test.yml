@@ -139,6 +139,10 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
@@ -153,10 +157,11 @@ jobs:
         run: docker compose build api
 
       - name: Docker API Lint
+        if: matrix.shard == 1
         run: docker run cloudtak-api:latest npm run lint
 
       - name: Docker Test & Coverage
-        run: docker run --network cloudtak_default -v ./coverage/:/home/etl/api/coverage -e "POSTGRES=postgres://docker:docker@postgis:5432/gis" cloudtak-api:latest npm run coverage
+        run: docker run --network cloudtak_default -v ./coverage/:/home/etl/api/coverage -e "POSTGRES=postgres://docker:docker@postgis:5432/gis" -e "TEST_SHARD=${{ matrix.shard }}/4" cloudtak-api:latest npm run coverage
 
       - name: Docker Folder Permissions
         run: docker run --network cloudtak_default -v ./coverage/:/home/etl/api/coverage -e "POSTGRES=postgres://docker:docker@postgis:5432/gis" cloudtak-api:latest chmod -R 777 /home/etl/api/coverage
