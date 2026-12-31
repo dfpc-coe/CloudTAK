@@ -6,7 +6,10 @@ import {
     whepUrl,
     whipUrl,
     populateProtocolUrl,
-    shareUrl
+    populateProtocols,
+    shareUrl,
+    shareTarget,
+    SHARE_DURATIONS
 } from '../components/util/video/protocol.ts';
 
 const protocols = {
@@ -113,6 +116,26 @@ describe('populateProtocolUrl', () => {
     });
 });
 
+describe('populateProtocols', () => {
+    it('fills the read credentials of every protocol', () => {
+        const populated = populateProtocols({
+            hls: { name: 'HLS', url: 'https://{{username}}:{{password}}@media.example.com:9997/stream/abc/index.m3u8' },
+            webrtc: { name: 'WebRTC', url: 'https://{{username}}:{{password}}@media.example.com:8889/abc' },
+        }, { mode: 'read', username: 'read56', password: 'secret' });
+
+        expect(splitCredentials(populated.webrtc!.url)).toEqual({
+            url: 'https://media.example.com:8889/abc',
+            username: 'read56',
+            password: 'secret'
+        });
+        expect(populated.hls!.url).toBe('https://read56:secret@media.example.com:9997/stream/abc/index.m3u8');
+    });
+
+    it('leaves an unsecured lease untouched', () => {
+        expect(populateProtocols(protocols, { mode: 'read', username: null, password: null })).toEqual(protocols);
+    });
+});
+
 describe('shareUrl', () => {
     it('prefers RTSP with read credentials', () => {
         expect(shareUrl({
@@ -125,5 +148,36 @@ describe('shareUrl', () => {
         expect(shareUrl({ hls: protocols.hls, webrtc: protocols.webrtc }, {})).toBe(protocols.hls.url);
         expect(shareUrl({ webrtc: protocols.webrtc }, {})).toBe(protocols.webrtc.url);
         expect(shareUrl({}, {})).toBeUndefined();
+    });
+});
+
+describe('shareTarget', () => {
+    const webrtc = (login: string) => ({
+        webrtc: { name: 'WebRTC', url: `https://${login}media.example.com:8889/abc` }
+    });
+
+    it('is the lease & read credentials of a secure lease', () => {
+        expect(shareTarget(webrtc('read1:secret@'))).toEqual({ lease: 'abc', secure: true, username: 'read1', password: 'secret' });
+    });
+
+    it('leaves out credentials the user was not given', () => {
+        expect(shareTarget(webrtc('{{username}}:{{password}}@'))).toEqual({ lease: 'abc', secure: true });
+    });
+
+    it('marks a lease that is not secure', () => {
+        expect(shareTarget(webrtc(''))).toEqual({ lease: 'abc', secure: false });
+    });
+
+    it('is undefined for HLS sources & without WebRTC', () => {
+        expect(shareTarget(webrtc('read1:secret@'), true)).toBeUndefined();
+        expect(shareTarget({ hls: protocols.hls })).toBeUndefined();
+    });
+
+    it('never offers a link without an expiry', () => {
+        expect(SHARE_DURATIONS.length).toBeGreaterThan(0);
+        for (const { seconds } of SHARE_DURATIONS) {
+            expect(seconds).toBeGreaterThan(0);
+            expect(seconds).toBeLessThanOrEqual(60 * 60 * 24 * 7);
+        }
     });
 });

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHmac } from 'node:crypto';
 import assert from 'node:assert';
 import jwt from 'jsonwebtoken';
 import { eq } from 'drizzle-orm';
@@ -431,6 +432,77 @@ test('GET: api/video/active - lease source is not returned', async () => {
     }
 });
 
+test('GET: api/video/active - expired lease', async () => {
+    if (!flight.config) throw new Error('Flight config not initialized');
+
+    const { expiration } = await flight.config.models.VideoLease.from(leaseId);
+
+    await flight.config.models.VideoLease.commit(leaseId, {
+        expiration: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    });
+
+    try {
+        const url = `rtsp://media-server:8554/${leasePath}`;
+        const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(res.status, 400, 'Status 400');
+        assert.equal(res.body.message, 'The Video Lease "Updated Lease Name" has expired - ask admin@example.com to renew it');
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        await flight.config.models.VideoLease.commit(leaseId, { expiration });
+    }
+});
+
+test('GET: api/video/active - lease not loaded by the Media Server', async () => {
+    const mediaClient = agent.get('http://media-server:9997');
+
+    mediaClient.intercept({
+        path: `/path/${leasePath}`,
+        method: 'GET',
+    }).reply(404, {
+        status: 'error',
+        error: 'path not found',
+    });
+
+    try {
+        const url = `rtsp://media-server:8554/${leasePath}`;
+        const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(res.status, 404, 'Status 404');
+        assert.equal(res.body.message, 'The Media Server has not loaded the Video Lease "Updated Lease Name" yet - try again in a few seconds');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET: api/video/active - lease does not exist', async () => {
+    try {
+        const url = 'rtsp://media-server:8554/00000000-0000-4000-8000-000000000000';
+        const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(res.status, 404, 'Status 404');
+        assert.equal(res.body.message, 'No Video Lease exists for this stream - it may have been deleted');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('DELETE: api/video/lease/:lease - lease saved as a Profile Video', async () => {
     if (!flight.config) throw new Error('Flight config not initialized');
 
@@ -751,6 +823,150 @@ test('GET: api/video/proxy - Refused', async () => {
 
         const anon = await flight.fetch('/api/video/proxy', { method: 'GET' }, false);
         assert.notEqual(anon.status, 200);
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('POST: api/video/lease/:lease/share - time limited link to a secure lease', async () => {
+    if (!flight.config) throw new Error('Flight config not initialized');
+
+    const auth = async (path: string, query: string, body: Record<string, unknown> = {}) => {
+        return await flight.fetch('/api/video/auth', {
+            method: 'POST',
+            body: { user: '', password: '', ip: '127.0.0.1', action: 'read', path, protocol: 'webrtc', id: null, query, ...body },
+        }, false);
+    };
+
+    try {
+        const mediaClient = agent.get('http://media-server:9997');
+        mediaClient.intercept({ path: '/path', method: 'POST' }).reply(200, {}).times(3);
+        mediaClient.intercept({ path: '/paths/list?page=0&itemsPerPage=1000', method: 'GET' }).reply(200, {
+            pageCount: 1,
+            itemCount: 0,
+            items: [],
+        }).times(6);
+
+        const unsecured = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Open Link', duration: 3600 },
+        }, true);
+
+        const open = await flight.fetch(`/api/video/lease/${unsecured.body.id}/share`, {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { duration: 3600 },
+        }, false);
+        assert.equal(open.status, 400);
+        assert.equal(open.body.message, 'Only a secure lease can be shared by link');
+
+        const lease = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Secure Link', duration: 3600, secure: true },
+        }, true);
+
+        for (const duration of [undefined, 0, 60 * 60 * 24 * 7 + 1]) {
+            const res = await flight.fetch(`/api/video/lease/${lease.body.id}/share`, {
+                method: 'POST',
+                auth: { bearer: flight.token.admin },
+                body: { duration },
+            }, false);
+            assert.equal(res.status, 400, `duration ${duration} is refused`);
+        }
+
+        const before = Date.now();
+        const shared = await flight.fetch(`/api/video/lease/${lease.body.id}/share`, {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { duration: 3600 },
+        }, true);
+
+        const url = new URL(shared.body.url);
+        const token = url.searchParams.get('share')!;
+        assert.equal(`${url.origin}${url.pathname}`, `http://media-server:8889/${lease.body.path}`);
+        assert.equal(url.username, '');
+        assert.ok(!shared.body.url.includes(lease.body.read_pass));
+        assert.ok(Math.abs(new Date(shared.body.expiration).getTime() - (before + 3600 * 1000)) < 5000);
+        assert.equal((jwt.decode(token) as { exp: number; iat: number }).exp - (jwt.decode(token) as { iat: number }).iat, 3600);
+
+        // Users without access to the lease must hold its read credentials
+        for (const body of [{}, { username: lease.body.read_user, password: 'wrong' }, { username: lease.body.read_user }]) {
+            const res = await flight.fetch(`/api/video/lease/${lease.body.path}/share`, {
+                method: 'POST',
+                auth: { bearer: flight.token.user },
+                body: { duration: 60, ...body },
+            }, false);
+            assert.equal(res.status, 400);
+        }
+
+        const missing = await flight.fetch('/api/video/lease/00000000-0000-4000-8000-000000000000/share', {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { duration: 60, username: lease.body.read_user, password: lease.body.read_pass },
+        }, false);
+        assert.equal(missing.status, 400);
+        assert.equal(missing.body.message, 'Invalid Access credentials');
+
+        const mixed = await flight.fetch(`/api/video/lease/${lease.body.path}/share`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { duration: 60, username: `${lease.body.read_user}:${lease.body.read_pass.slice(0, 4)}`, password: lease.body.read_pass.slice(4) },
+        }, false);
+        assert.equal(mixed.status, 400);
+
+        const viewer = await flight.fetch(`/api/video/lease/${lease.body.path}/share`, {
+            method: 'POST',
+            auth: { bearer: flight.token.user },
+            body: { duration: 60, username: lease.body.read_user, password: lease.body.read_pass },
+        }, true);
+        assert.ok(new URL(viewer.body.url).searchParams.get('share'));
+
+        assert.equal((await auth(lease.body.path, `share=${token}`)).status, 200);
+        assert.equal((await auth(lease.body.path, `controls=false&share=${token}`)).status, 200);
+
+        assert.equal((await auth(lease.body.path, '')).status, 401);
+        assert.equal((await auth(lease.body.path, `share=${token}x`)).status, 401);
+        assert.equal((await auth(lease.body.path, `share=${token}`, { action: 'publish' })).status, 401);
+        assert.equal((await auth(lease.body.path, `share=${token}`, { action: 'playback' })).status, 401);
+        assert.equal((await auth(lease.body.path, `share=${token}`, { protocol: 'hls' })).status, 401);
+
+        const key = createHmac('sha256', flight.config.SigningSecret).update('video-share').digest('hex');
+        const claims = jwt.verify(token, key) as { path: string; read: string };
+
+        const expired = jwt.sign({ path: claims.path, read: claims.read, exp: Math.floor(Date.now() / 1000) - 10 }, key);
+        assert.equal((await auth(lease.body.path, `share=${expired}`)).status, 401);
+
+        const unlimited = jwt.sign({ path: claims.path, read: claims.read }, key);
+        assert.equal((await auth(lease.body.path, `share=${unlimited}`)).status, 401);
+
+        const underived = jwt.sign({ path: claims.path, read: claims.read }, flight.config.SigningSecret, { expiresIn: 60 });
+        assert.equal((await auth(lease.body.path, `share=${underived}`)).status, 401);
+
+        const other = await flight.fetch('/api/video/lease', {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { name: 'Other Secure', duration: 3600, secure: true },
+        }, true);
+        assert.equal((await auth(other.body.path, `share=${token}`)).status, 401);
+
+        for (const bearer of [token, `etl.${token}`]) {
+            const api = await flight.fetch('/api/video/lease', { method: 'GET', auth: { bearer } }, false);
+            assert.ok([401, 403].includes(api.status), 'A share link token is not an API token');
+        }
+
+        // Rotating the read credentials revokes outstanding links
+        await flight.config.models.VideoLease.commit(lease.body.id, { read_pass: 'rotated' });
+        assert.equal((await auth(lease.body.path, `share=${token}`)).status, 401);
+
+        await flight.config.models.VideoLease.commit(lease.body.id, { proxy: 'https://example.com/index.m3u8' });
+        const hls = await flight.fetch(`/api/video/lease/${lease.body.id}/share`, {
+            method: 'POST',
+            auth: { bearer: flight.token.admin },
+            body: { duration: 3600 },
+        }, false);
+        assert.equal(hls.status, 400);
     } catch (err) {
         assert.ifError(err);
     }

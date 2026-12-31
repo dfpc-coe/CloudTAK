@@ -52,7 +52,7 @@ test('GET: api/scope', async () => {
         assert.deepEqual(feature.scopes, ['mission-feature:*', 'mission-feature:create', 'mission-feature:read', 'mission-feature:delete']);
 
         const file = res.body.items.find((item: { resource: string }) => item.resource === 'mission-file');
-        assert.deepEqual(file.scopes, ['mission-file:*', 'mission-file:create', 'mission-file:delete']);
+        assert.deepEqual(file.scopes, ['mission-file:*', 'mission-file:create', 'mission-file:read', 'mission-file:delete']);
 
         const user = res.body.items.find((item: { resource: string }) => item.resource === 'mission-user');
         assert.deepEqual(user.scopes, ['mission-user:*', 'mission-user:create', 'mission-user:read', 'mission-user:update', 'mission-user:delete']);

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { StandardResponse, VideoLeaseResponse } from '../../common/types.js';
 import { VideoLease_SourceType, AllBoolean, AllBooleanCast } from '../../common/enums.js';
 import { VideoLease } from '../../common/schema.js';
-import ECSVideoControl, { Action, Protocols, PathListItem, ProtocolPopulation } from '../lib/control/video-service.js';
+import ECSVideoControl, { Action, Protocol, Protocols, PathListItem, ProtocolPopulation } from '../lib/control/video-service.js';
 import * as Default from '../lib/constants.js';
 import { userChannelList, readableNames } from '../../common/control/tak-channels.js';
 
@@ -54,7 +54,9 @@ export default async function router(schema: Schema, config: ConfigStateless) {
             } else if ([Action.PUBLISH, Action.READ, Action.PLAYBACK].includes(req.body.action)) {
                 const lease = await videoControl.fromUnchecked(req.body.path);
 
-                if (req.body.action === Action.PUBLISH && lease.stream_user && lease.stream_pass) {
+                if (req.body.action === Action.READ && req.body.protocol === Protocol.WEBRTC && videoControl.shared(lease, req.body.query)) {
+                    res.json({ status: 200, message: 'Authorized' });
+                } else if (req.body.action === Action.PUBLISH && lease.stream_user && lease.stream_pass) {
                     if (req.body.user !== lease.stream_user || req.body.password !== lease.stream_pass) {
                         throw new Err(401, null, 'Unauthorized');
                     } else {
@@ -145,51 +147,44 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     message: 'CloudTAK could not parse a UUID from the provided stream',
                 });
             } else {
-                const lease = await videoControl.from(uuid[0], {
-                    admin: user.is_admin(),
-                });
-
-                const path = await videoControl.path(lease.path);
-
-                const base = {
-                    name: lease.name,
-                    username: lease.username,
-                    active: path.ready,
-                    watchers: path.readers.length,
-                    source_id: lease.source_id,
-                    source_type: lease.source_type,
-                    source_model: lease.source_model || '',
-                    source_hls: !!lease.proxy && /^https?:/i.test(lease.proxy),
-                };
-
-                const protocols = await videoControl.protocols(lease, ProtocolPopulation.READ);
-
-                if (!lease.read_user && !lease.read_pass) {
-                    res.json({
-                        leasable: false,
-                        metadata: {
-                            ...base,
-                            protocols,
-                        },
+                let lease;
+                try {
+                    lease = await videoControl.from(uuid[0], {
+                        admin: user.is_admin(),
                     });
-                } else if (lease.read_user && lease.read_pass) {
-                    if (
-                        !req.query.url.includes(lease.read_user)
-                        || !req.query.url.includes(lease.read_pass)
-                    ) {
-                        throw new Err(400, null, 'Invalid Access credentials');
+                } catch (err) {
+                    if (err instanceof Err && err.status === 404) {
+                        throw new Err(404, null, 'No Video Lease exists for this stream - it may have been deleted');
                     }
 
-                    res.json({
-                        leasable: false,
-                        metadata: {
-                            ...base,
-                            protocols,
-                        },
-                    });
-                } else {
-                    throw new Err(400, null, 'Clould not determine lease state');
+                    throw err;
                 }
+
+                if ((lease.read_user || lease.read_pass) && !(lease.read_user && lease.read_pass)) {
+                    throw new Err(400, null, 'Clould not determine lease state');
+                } else if (
+                    lease.read_user && lease.read_pass
+                    && (!req.query.url.includes(lease.read_user) || !req.query.url.includes(lease.read_pass))
+                ) {
+                    throw new Err(400, null, 'Invalid Access credentials');
+                }
+
+                const path = await videoControl.playable(lease);
+
+                res.json({
+                    leasable: false,
+                    metadata: {
+                        name: lease.name,
+                        username: lease.username,
+                        active: path.ready,
+                        watchers: path.readers.length,
+                        source_id: lease.source_id,
+                        source_type: lease.source_type,
+                        source_model: lease.source_model || '',
+                        source_hls: !!lease.proxy && /^https?:/i.test(lease.proxy),
+                        protocols: await videoControl.protocols(lease, ProtocolPopulation.READ),
+                    },
+                });
             }
         } catch (err) {
             if (err instanceof TypeError && err.message.includes('Invalid URL')) {
@@ -416,6 +411,59 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                 console.error(err);
                 res.json({ protocols });
             }
+        } catch (err) {
+            Err.respond(err, res);
+        }
+    });
+
+    await schema.post('/video/lease/:lease/share', {
+        name: 'Share Lease',
+        group: 'VideoLease',
+        description: `
+            Create a time limited link to watch a secure lease in a browser without a CloudTAK account
+
+            Users who cannot otherwise access the lease must provide its read credentials
+        `,
+        params: Type.Object({
+            lease: Type.Union([Type.Integer(), Type.String()]),
+        }),
+        body: Type.Object({
+            duration: Type.Integer({
+                minimum: 60,
+                maximum: ECSVideoControl.ShareMax,
+                description: 'Seconds until the link expires',
+            }),
+            username: Type.Optional(Type.String({ description: 'Read username of the lease' })),
+            password: Type.Optional(Type.String({ description: 'Read password of the lease' })),
+        }),
+        res: Type.Object({
+            url: Type.String(),
+            expiration: Type.String(),
+        }),
+        security: Auth.security(),
+    }, async (req, res) => {
+        try {
+            const user = await Auth.as_user(config, req);
+
+            let lease: Static<typeof VideoLeaseResponse>;
+            if (req.body.username !== undefined || req.body.password !== undefined) {
+                try {
+                    lease = await videoControl.fromUnchecked(req.params.lease);
+                } catch {
+                    throw new Err(400, null, 'Invalid Access credentials');
+                }
+
+                if (!videoControl.holdsRead(lease, req.body.username, req.body.password)) {
+                    throw new Err(400, null, 'Invalid Access credentials');
+                }
+            } else {
+                lease = await videoControl.from(req.params.lease, {
+                    username: user.email,
+                    admin: user.is_admin(),
+                });
+            }
+
+            res.json(await videoControl.share(lease, req.body.duration));
         } catch (err) {
             Err.respond(err, res);
         }
