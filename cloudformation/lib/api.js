@@ -49,6 +49,20 @@ export default {
                 }
             }
         },
+        ELBDNSIPv6: {
+            Type: 'AWS::Route53::RecordSet',
+            Properties: {
+                HostedZoneId: cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-hosted-zone-id'])),
+                Type : 'AAAA',
+                Name: cf.join(['map.', cf.importValue(cf.join(['tak-vpc-', cf.ref('Environment'), '-hosted-zone-name']))]),
+                Comment: cf.join(' ', [cf.stackName, 'UI/API IPv6 DNS Entry']),
+                AliasTarget: {
+                    DNSName: cf.getAtt('ELB', 'DNSName'),
+                    EvaluateTargetHealth: true,
+                    HostedZoneId: cf.getAtt('ELB', 'CanonicalHostedZoneID')
+                }
+            }
+        },
         Logs: {
             Type: 'AWS::Logs::LogGroup',
             Properties: {
@@ -61,6 +75,7 @@ export default {
             Properties: {
                 Name: cf.stackName,
                 Type: 'application',
+                IpAddressType: 'dualstack',
                 SecurityGroups: [cf.ref('ELBSecurityGroup')],
                 LoadBalancerAttributes: [{
                     Key: 'idle_timeout.timeout_seconds',
@@ -109,6 +124,16 @@ export default {
                     ToPort: 443
                 },{
                     CidrIp: '0.0.0.0/0',
+                    IpProtocol: 'tcp',
+                    FromPort: 80,
+                    ToPort: 80
+                },{
+                    CidrIpv6: '::/0',
+                    IpProtocol: 'tcp',
+                    FromPort: 443,
+                    ToPort: 443
+                },{
+                    CidrIpv6: '::/0',
                     IpProtocol: 'tcp',
                     FromPort: 80,
                     ToPort: 80

@@ -25,6 +25,32 @@ t CHANGELOG
 ### Pending Release
 
 - :tada: Draw icons embedded in a CoT `usericon` as `base64://` URL-safe PNGs, as sent by ATAK and TAKX, on live and Data Sync features - #2183
+### v14.23.1 - 2026-12-30
+
+- :bug: Hide Radial Edit button when CoT is machine created
+- :bug: Don't cache 404s forever
+- :rocket: The internal hub load balancer writes access and connection logs to the VPC's log bucket under the `<stack>-hub` prefix
+- :bug: The iOS app now requires iOS 16.4 - the web build does not load on 16.0 to 16.3, where the screen stayed blank - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2251
+
+### v14.23.0 - 2026-12-30
+
+- :tada: A video with MISB 0601 (KLV) metadata now shows the camera's ground footprint on the map while its window is open, and a new `Show on map` button draws the live picture inside it (WebRTC playback only) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2220
+- :tada: The UI/API load balancer is dual-stack and `map.<zone>` has an `AAAA` record, so clients on IPv6 networks connect natively - the VPC's public subnets must have IPv6 CIDR blocks
+- :bug: A `null` speed, bearing, altitude, accuracy or time submitted to `/api/profile/location` was turned into 0, so the position was sent as stopped, heading north, at sea level or dated 1970. A position without an altitude is now sent with an unknown `hae` (9999999) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2246
+- :bug: A negative DM or DMS coordinate within one degree of the equator or the prime meridian, such as `51° 30.4439', -0° 7.656'` in London, was read with a positive sign
+- :bug: Decimal degrees typed with hemisphere letters and one decimal place, such as `39.7N 104.9W`, were read as degrees and minutes
+- :bug: A UTM, MGRS or BNG coordinate was shown about 1 m to the south-west of the one typed, and a DM or DMS coordinate up to 1 m away
+- :bug: DMS coordinates on a whole minute could be shown with `-0.01"` of seconds
+- :bug: Decimal degrees could be shown one digit low in the last place, or with an exponent within a few centimetres of the equator or the prime meridian
+- :bug: A position at 180° of longitude was given the UTM zone 61
+- :rocket: A UTM easting or northing outside the grid, an MGRS grid square outside its grid zone and the MGRS grid zones `32X`, `34X` & `36X` are reported as invalid
+- :rocket: Coordinates can be typed as degrees, minutes & seconds separated by spaces, with `N`, `S`, `E` & `W` before or after each value and with either value first
+
+### v14.22.5 - 2026-12-30
+
+- :bug: An MGRS coordinate in a grid square that crosses the edge of a latitude band, such as `13T DE` at 40°N, was read as a location about 2,000 km further north
+- :white_check_mark: Add MGRS tests that format and parse back positions across the globe, on both sides of every latitude band edge in every zone, and in the widened zones over Norway and Svalbard
+
 ### v14.22.4 - 2026-12-29
 
 - :bug: An Outgoing Layer Exclusion Filter query that failed to evaluate on a feature was treated as not matching, so the feature was sent on - the feature is now withheld and the failing query is logged once. Existing filters whose queries fail on some features will stop sending those features - Credit AirDrop Rama - BTY-2026-12-25-Outgoing-Filter-Sends-Features-When-Query-Errors
@@ -35,7 +61,7 @@ t CHANGELOG
 - :rocket: The password of a P12 built for a Connection is passed to `openssl` through its environment and no longer on the command line
 - :arrow_up: Update `@tak-ps/node-tak` to `12.54.0`
 - :rocket: Remove the `moment` dependency and the `stream2buffer` helper in favour of Node.js core
-- :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
+- :bug: A Layer token holding only `mission:read` could read a Mission's features, logs and archive through `GET /api/marti/missions/:guid/archive` and `GET /api/marti/missions/:guid?logs=true`. The archive now requires `mission-feature:read` (plus `mission-log:read` and `mission-file:read` for the zip format) and the `logs` option requires `mission-log:read` - Credit Fazar Echi & @beartester34 - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :bug: Every Mission route now limits a Layer token to the parts of a Mission it holds the read permission for. A Mission returned by the get, list, create & update routes has its `uids`, `contents`, `mapLayers` and `logs` emptied without `mission-feature:read`, `mission-file:read`, `mission-layer:read` and `mission-log:read`, and Mission Changes describing a feature, file, layer or log are left out the same way. Users are not affected - Credit Fazar Echi - BTY-2026-12-26-Layer-Token-Mission-Read-Returns-Features-And-Logs
 - :tada: Add the `mission-file:read` Layer permission - it can be granted once `@tak-ps/etl` is updated to the release that declares it
 - :white_check_mark: Add a test that fails when a Mission route is added without declaring its Layer token permissions
