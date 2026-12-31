@@ -374,6 +374,7 @@
                             label='Elevation'
                             :unit='units.display_elevation'
                             :elevation='center[2]'
+                            :coordinates='center'
                         />
 
                         <LineLength
