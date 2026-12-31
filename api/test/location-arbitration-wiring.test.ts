@@ -145,6 +145,41 @@ test('ConnectionWebSocket: the user\'s own position is arbitrated and relayed, 0
     assert.equal(written.length, 2, '0,0 is not forwarded over a live broadcaster');
 });
 
+test('ConnectionWebSocket: the accuracy of the user\'s own position is kept on the CoT', async () => {
+    const { client, written, relayed } = rig();
+    const phone = socket(client, 'phone');
+
+    await phone({ type: 'cot', data: selfFeature(174.77, -41.28, 8) });
+
+    assert.equal(Number(written[0][0].raw.event.point._attributes.ce), 8);
+    assert.equal(Number(relayed[0].cots[0].raw.event.point._attributes.ce), 8);
+});
+
+test('ConnectionWebSocket: a GPS fix takes over from a manual location', async () => {
+    const { client, written, advance } = rig();
+    const desktop = socket(client, 'desktop');
+    const phone = socket(client, 'phone');
+
+    // A manual location carries no accuracy
+    await desktop({ type: 'cot', data: selfFeature(174.77, -41.28) });
+    advance(1000);
+    await phone({ type: 'cot', data: selfFeature(174.80, -41.30, 8) });
+
+    assert.equal(written[1][0].uid(), written[0][0].uid(), 'the phone is now the user');
+});
+
+test('ConnectionWebSocket: a clearly better GPS fix takes over', async () => {
+    const { client, written, advance } = rig();
+    const desktop = socket(client, 'desktop');
+    const phone = socket(client, 'phone');
+
+    await desktop({ type: 'cot', data: selfFeature(174.77, -41.28, 2000) });
+    advance(1000);
+    await phone({ type: 'cot', data: selfFeature(174.80, -41.30, 8) });
+
+    assert.equal(written[1][0].uid(), written[0][0].uid(), 'the phone is now the user');
+});
+
 test('ConnectionWebSocket: Take over moves the role on the claimant\'s next fix', async () => {
     const { client, written, statuses, advance } = rig();
     const phone = socket(client, 'phone');
