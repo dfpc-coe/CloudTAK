@@ -30,6 +30,9 @@ t CHANGELOG
 - :bug: KML icons from different URLs with the same file name keep their own picture
 - :bug: KML icons from URLs that do not end in a lowercase extension, such as `.PNG` or no extension at all, are shown on their features
 - :bug: KML features keep their original icon reference when the Iconset can not be created
+- :bug: A KML icon name containing pattern characters, such as `{a,b}` or `*`, is matched as a literal file name - a crafted name could stall the import indefinitely
+- :rocket: Remote KML icons are limited to 1MB each and 500 per import, and are given 10 seconds to download
+- :rocket: An import that runs for more than 6 hours is stopped and marked as failed
 
 ### v14.24.0 - 2026-12-31
 

@@ -59,6 +59,7 @@ export default class Worker extends EventEmitter {
             const s3 = s3client();
 
             const tmpdir = fs.mkdtempSync(path.resolve(os.tmpdir(), 'cloudtak-'));
+            this.emit('tmpdir', tmpdir);
             shareWorkDir(tmpdir);
             // Archives are extracted & tools keep their temporary files inside the job directory
             process.env.TMPDIR = tmpdir;

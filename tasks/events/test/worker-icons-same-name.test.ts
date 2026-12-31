@@ -33,7 +33,8 @@ const kml = (placemarks: Record<string, string>) => `<?xml version="1.0" encodin
 async function importIcons(t: TestContext, opts: {
     name: string;
     body: string | Buffer;
-    remote: string[];
+    remote: Array<string | RegExp>;
+    reply?: Buffer;
     iconset?: number;
 }): Promise<{
     uploaded: string[];
@@ -53,7 +54,7 @@ async function importIcons(t: TestContext, opts: {
 
     const googlePool = mockAgent.get(GOOGLE);
     for (const path of opts.remote) {
-        googlePool.intercept({ path }).reply(200, png);
+        googlePool.intercept({ path }).reply(200, opts.reply ?? png).persist();
     }
 
     const mockPool = mockAgent.get('http://localhost:5001');
@@ -178,4 +179,45 @@ test('Worker Import: KML icons are left alone when the Iconset is not created', 
 
     assert.deepEqual(uploaded, []);
     assert.equal(icons.Two, 'http://maps.google.com/mapfiles/kml/pal2/icon18.png');
+});
+
+test('Worker Import: KMZ icon names are not treated as patterns', { timeout: 30000 }, async (t) => {
+    const { uploaded, icons } = await importIcons(t, {
+        name: 'icons.kmz',
+        body: fs.readFileSync(new URL('./fixtures/icons-patterns.kmz', import.meta.url)),
+        remote: [],
+    });
+
+    assert.deepEqual(uploaded, ['files/pin', 'pin']);
+    assert.equal(icons.Relative, 'files/pin');
+    assert.equal(icons.Suffix, 'pin');
+    assert.equal(icons.Wildcard, '*');
+    assert.equal(icons.Deep, '**/pin');
+});
+
+test('Worker Import: KML icon over the size limit is skipped', async (t) => {
+    const { uploaded, icons } = await importIcons(t, {
+        name: 'icons.kml',
+        body: kml({ Big: '/mapfiles/kml/big.png' }),
+        remote: ['/mapfiles/kml/big.png'],
+        reply: Buffer.alloc(1024 * 1024 + 1),
+    });
+
+    assert.deepEqual(uploaded, []);
+    assert.equal(icons.Big, 'http://maps.google.com/mapfiles/kml/big.png');
+});
+
+test('Worker Import: KML remote icons are capped', async (t) => {
+    const placemarks: Record<string, string> = {};
+    for (let i = 0; i < 510; i++) placemarks[`P${i}`] = `/mapfiles/kml/many/${i}.png`;
+
+    const { uploaded, icons } = await importIcons(t, {
+        name: 'icons.kml',
+        body: kml(placemarks),
+        remote: [/mapfiles\/kml\/many\//],
+    });
+
+    assert.equal(uploaded.length, 500);
+    assert.equal(icons.P499, '499');
+    assert.equal(icons.P500, 'http://maps.google.com/mapfiles/kml/many/500');
 });
