@@ -74,8 +74,6 @@ export default class WorkerPool extends EventEmitter {
                 for (let job of jobs) {
                     job = await this.lock(job.id);
 
-                    this.emit('job', job);
-
                     // import.meta.url is index.ts in dev/test and index.js once compiled to dist/;
                     // match the sibling worker entrypoint's extension either way.
                     const commsExt = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
@@ -143,6 +141,8 @@ export default class WorkerPool extends EventEmitter {
                     });
 
                     this.workers.add(locked);
+
+                    this.emit('job', job);
 
                     locked.worker.postMessage({
                         job: job,

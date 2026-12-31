@@ -432,6 +432,77 @@ test('GET: api/video/active - lease source is not returned', async () => {
     }
 });
 
+test('GET: api/video/active - expired lease', async () => {
+    if (!flight.config) throw new Error('Flight config not initialized');
+
+    const { expiration } = await flight.config.models.VideoLease.from(leaseId);
+
+    await flight.config.models.VideoLease.commit(leaseId, {
+        expiration: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    });
+
+    try {
+        const url = `rtsp://media-server:8554/${leasePath}`;
+        const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(res.status, 400, 'Status 400');
+        assert.equal(res.body.message, 'The Video Lease "Updated Lease Name" has expired - ask admin@example.com to renew it');
+    } catch (err) {
+        assert.ifError(err);
+    } finally {
+        await flight.config.models.VideoLease.commit(leaseId, { expiration });
+    }
+});
+
+test('GET: api/video/active - lease not loaded by the Media Server', async () => {
+    const mediaClient = agent.get('http://media-server:9997');
+
+    mediaClient.intercept({
+        path: `/path/${leasePath}`,
+        method: 'GET',
+    }).reply(404, {
+        status: 'error',
+        error: 'path not found',
+    });
+
+    try {
+        const url = `rtsp://media-server:8554/${leasePath}`;
+        const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(res.status, 404, 'Status 404');
+        assert.equal(res.body.message, 'The Media Server has not loaded the Video Lease "Updated Lease Name" yet - try again in a few seconds');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
+test('GET: api/video/active - lease does not exist', async () => {
+    try {
+        const url = 'rtsp://media-server:8554/00000000-0000-4000-8000-000000000000';
+        const res = await flight.fetch(`/api/video/active?url=${encodeURIComponent(url)}`, {
+            method: 'GET',
+            auth: {
+                bearer: flight.token.admin,
+            },
+        }, false);
+
+        assert.equal(res.status, 404, 'Status 404');
+        assert.equal(res.body.message, 'No Video Lease exists for this stream - it may have been deleted');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+
 test('DELETE: api/video/lease/:lease - lease saved as a Profile Video', async () => {
     if (!flight.config) throw new Error('Flight config not initialized');
 

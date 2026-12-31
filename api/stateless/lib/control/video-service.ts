@@ -1032,6 +1032,28 @@ export default class VideoServiceControl {
         }
     }
 
+    /**
+     * Path Information for a Lease a viewer is about to play, failing with a message the viewer can act on
+     */
+    async playable(lease: { name: string; path: string; username: string | null; expiration: string | null }): Promise<Static<typeof PathListItem>> {
+        if (lease.expiration && new Date(lease.expiration).getTime() < Date.now()) {
+            const renew = lease.username ? `ask ${lease.username} to renew it` : 'it must be renewed before it can be played';
+            throw new Err(400, null, `The Video Lease "${lease.name}" has expired - ${renew}`);
+        }
+
+        try {
+            return await this.path(lease.path);
+        } catch (err) {
+            if (err instanceof Err && err.status === 404) {
+                throw new Err(404, null, `The Media Server has not loaded the Video Lease "${lease.name}" yet - try again in a few seconds`);
+            } else if (err instanceof Err && err.status === 400) {
+                throw err;
+            }
+
+            throw new Err(502, err instanceof Error ? err : new Error(String(err)), 'The Media Server did not answer when asked about this stream - try again shortly');
+        }
+    }
+
     async recordings(path: string): Promise<Static<typeof Recording>> {
         const video = await this.settings();
         if (!video.configured) throw new Err(400, null, 'Media Integration is not configured');

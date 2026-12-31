@@ -141,23 +141,25 @@ test('Import over the time limit is failed', async () => {
         timeout: 1,
     });
 
-    const failure = await new Promise<{ status: string; error: string }>((resolve) => {
-        mockPool.intercept({
-            path: '/api/import/ba58a298-a3fe-46b4-a29a-9dd33fbb2139',
-            method: 'PATCH',
-        }).reply((req) => {
-            resolve(JSON.parse(req.body as string) as { status: string; error: string });
-            return { statusCode: 200, data: '{}' };
+    try {
+        const failure = await new Promise<{ status: string; error: string }>((resolve) => {
+            mockPool.intercept({
+                path: '/api/import/ba58a298-a3fe-46b4-a29a-9dd33fbb2139',
+                method: 'PATCH',
+                body: body => body.includes('time limit'),
+            }).reply((req) => {
+                resolve(JSON.parse(req.body as string) as { status: string; error: string });
+                return { statusCode: 200, data: '{}' };
+            });
         });
-    });
 
-    assert.equal(failure.status, 'Fail');
-    assert.match(failure.error, /time limit/);
+        assert.equal(failure.status, 'Fail');
 
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(pool.workers.size, 0);
-
-    await pool.close();
-    setGlobalDispatcher(originalDispatcher);
-    void mockAgent.close();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(pool.workers.size, 0);
+    } finally {
+        await pool.close();
+        setGlobalDispatcher(originalDispatcher);
+        void mockAgent.close();
+    }
 });

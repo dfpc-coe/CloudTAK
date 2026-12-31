@@ -27,6 +27,7 @@ t CHANGELOG
 - :tada: Add a `Share Link` button to the video window, disabled unless the Video Lease is secure, creating a link to watch the stream in a browser without a CloudTAK account. The link expires after a duration chosen when it is created (7 days at most) and stops working when the read credentials of the lease are rotated
 - :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
 - :rocket: UI revamp to make the lease process clearer
+- :rocket: Playing a stream from a Video Lease on the CloudTAK Media Server explains an expired, deleted or not yet loaded lease and an offline stream instead of `Media Server Error`
 - :bug: KML icons from different URLs with the same file name keep their own picture
 - :bug: KML icons from URLs that do not end in a lowercase extension, such as `.PNG` or no extension at all, are shown on their features
 - :bug: KML features keep their original icon reference when the Iconset can not be created
