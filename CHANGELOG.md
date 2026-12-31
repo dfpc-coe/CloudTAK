@@ -28,6 +28,8 @@ t CHANGELOG
 - :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
 - :rocket: UI revamp to make the lease process clearer
 - :bug: KML icons from different URLs with the same file name keep their own picture
+- :bug: KML icons from URLs that do not end in a lowercase extension, such as `.PNG` or no extension at all, are shown on their features
+- :bug: KML features keep their original icon reference when the Iconset can not be created
 
 ### v14.24.0 - 2026-12-31
 
