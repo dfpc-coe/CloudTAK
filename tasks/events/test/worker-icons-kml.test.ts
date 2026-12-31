@@ -135,6 +135,11 @@ test(`Worker Import: KML-Samples.kml`, async (t) => {
     }
 
     mockPool.intercept({
+        path: /import\/.*\/result/,
+        method: 'POST',
+    }).reply(200, {}).persist();
+
+    mockPool.intercept({
         path: /iconset\/.*\/regen/,
         method: 'POST',
     }).reply(200, {});

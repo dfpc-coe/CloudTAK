@@ -1,5 +1,7 @@
 import test from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
 import Worker from '../src/worker.js';
 import { Readable } from 'node:stream';
 import Sinon from 'sinon';
@@ -10,8 +12,11 @@ import {
 } from '@aws-sdk/client-s3';
 import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 
-const pal2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-const pal3 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const GOOGLE = 'http://maps.google.com';
 
 const placemark = (name: string, icon: string) => `
     <Placemark>
@@ -20,13 +25,20 @@ const placemark = (name: string, icon: string) => `
         <Point><coordinates>-105.5,39.1</coordinates></Point>
     </Placemark>`;
 
-const KML = `<?xml version="1.0" encoding="UTF-8"?>
+const kml = (placemarks: Record<string, string>) => `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2"><Document>
-    ${placemark('Two', 'http://maps.google.com/mapfiles/kml/pal2/icon18.png')}
-    ${placemark('Three', 'http://maps.google.com/mapfiles/kml/pal3/icon18.png')}
+    ${Object.entries(placemarks).map(([name, icon]) => placemark(name, GOOGLE + icon)).join('')}
 </Document></kml>`;
 
-test('Worker Import: KML icons with the same file name', async (t) => {
+async function importIcons(t: TestContext, opts: {
+    name: string;
+    body: string | Buffer;
+    remote: string[];
+    iconset?: number;
+}): Promise<{
+    uploaded: string[];
+    icons: Record<string, string>;
+}> {
     const mockAgent = new MockAgent();
     const originalDispatcher = getGlobalDispatcher();
 
@@ -39,21 +51,24 @@ test('Worker Import: KML icons with the same file name', async (t) => {
         void mockAgent.close();
     });
 
-    const googlePool = mockAgent.get('http://maps.google.com');
-    googlePool.intercept({ path: '/mapfiles/kml/pal2/icon18.png' }).reply(200, pal2);
-    googlePool.intercept({ path: '/mapfiles/kml/pal3/icon18.png' }).reply(200, pal3);
+    const googlePool = mockAgent.get(GOOGLE);
+    for (const path of opts.remote) {
+        googlePool.intercept({ path }).reply(200, png);
+    }
 
     const mockPool = mockAgent.get('http://localhost:5001');
     const asset = JSON.stringify({ id: 'ba58a298-a3fe-46b4-a29a-9dd33fbb2139', artifacts: [] });
-    const icons: string[] = [];
+    const uploaded: string[] = [];
 
     mockPool.intercept({ path: /iconset\/.*\/icon/, method: 'POST', query: { regen: 'false' } }).reply((req) => {
         const body = JSON.parse(req.body as string) as { name: string };
-        icons.push(body.name.replace(/\.png$/, ''));
+        assert.ok(body.name.endsWith('.png'), `${body.name} is uploaded as a PNG`);
+        uploaded.push(body.name.replace(/\.png$/, ''));
         return { statusCode: 200, data: '{}' };
-    }).times(2);
-    mockPool.intercept({ path: /iconset\/.*\/regen/, method: 'POST' }).reply(200, {});
-    mockPool.intercept({ path: /iconset$/, method: 'POST' }).reply(200, {});
+    }).persist();
+    mockPool.intercept({ path: /iconset\/.*\/regen/, method: 'POST' }).reply(200, {}).persist();
+    mockPool.intercept({ path: /iconset$/, method: 'POST' }).reply(opts.iconset ?? 200, {});
+    mockPool.intercept({ path: /import\/.*\/result/, method: 'POST' }).reply(200, {}).persist();
     mockPool.intercept({ path: /profile\/asset/, method: 'POST' }).reply(200, asset);
     mockPool.intercept({ path: /profile\/asset\//, method: 'PATCH' }).reply(200, asset).persist();
 
@@ -61,7 +76,7 @@ test('Worker Import: KML icons with the same file name', async (t) => {
 
     Sinon.stub(S3Client.prototype, 'send').callsFake((command) => {
         if (command instanceof GetObjectCommand) {
-            return Promise.resolve({ Body: Readable.from([KML]) });
+            return Promise.resolve({ Body: Readable.from([opts.body]) });
         } else if (command instanceof PutObjectCommand && command.input.Key?.endsWith('.geojsonld')) {
             geojson = Buffer.from(command.input.Body as Uint8Array).toString();
         }
@@ -80,7 +95,7 @@ test('Worker Import: KML icons with the same file name', async (t) => {
             status: 'Running',
             error: null,
             result: {},
-            name: 'icons.kml',
+            name: opts.name,
             username: 'admin@example.com',
             source: 'Upload',
             config: {},
@@ -94,9 +109,73 @@ test('Worker Import: KML icons with the same file name', async (t) => {
 
     await worker.process();
 
-    const features = geojson.trim().split('\n').map(line => JSON.parse(line) as { properties: { name: string; icon: string } });
+    const icons: Record<string, string> = {};
+    for (const line of geojson.trim().split('\n')) {
+        const feat = JSON.parse(line) as { properties: { name: string; icon: string } };
+        icons[feat.properties.name] = feat.properties.icon.replace(/^[0-9a-f-]{36}:/, '');
+    }
 
-    assert.equal(new Set(icons).size, 2, 'Each icon is uploaded under its own name');
-    assert.deepEqual(features.map(feat => feat.properties.icon.split(':')[1]), icons);
-    assert.equal(icons[0], 'icon18');
+    return { uploaded, icons };
+}
+
+test('Worker Import: KML icons with the same file name', async (t) => {
+    const { uploaded, icons } = await importIcons(t, {
+        name: 'icons.kml',
+        body: kml({
+            Two: '/mapfiles/kml/pal2/icon18.png',
+            Three: '/mapfiles/kml/pal3/icon18.png',
+            Gif: '/mapfiles/kml/pal4/icon18.gif',
+        }),
+        remote: ['/mapfiles/kml/pal2/icon18.png', '/mapfiles/kml/pal3/icon18.png', '/mapfiles/kml/pal4/icon18.gif'],
+    });
+
+    assert.equal(new Set(uploaded).size, 3, 'Each icon is uploaded under its own name');
+    assert.deepEqual([icons.Two, icons.Three, icons.Gif], uploaded);
+    assert.equal(icons.Two, 'icon18');
+    assert.match(icons.Three, UUID);
+    assert.match(icons.Gif, UUID);
+});
+
+test('Worker Import: KML icon URLs without a .png extension', async (t) => {
+    const { uploaded, icons } = await importIcons(t, {
+        name: 'icons.kml',
+        body: kml({
+            Gif: '/mapfiles/kml/pal2/icon18.gif',
+            Upper: '/mapfiles/kml/pal2/icon19.PNG',
+            Bare: '/mapfiles/kml/marker',
+            Query: '/mapfiles/kml/icon.png?v=abc',
+        }),
+        remote: ['/mapfiles/kml/pal2/icon18.gif', '/mapfiles/kml/pal2/icon19.PNG', '/mapfiles/kml/marker', '/mapfiles/kml/icon.png?v=abc'],
+    });
+
+    assert.deepEqual([icons.Gif, icons.Upper, icons.Bare, icons.Query], uploaded);
+    assert.equal(icons.Gif, 'icon18');
+    assert.equal(icons.Upper, 'icon19');
+    assert.equal(icons.Bare, 'marker');
+    assert.match(icons.Query, UUID);
+});
+
+test('Worker Import: KMZ icon bundled under the file name of a remote icon', async (t) => {
+    const { uploaded, icons } = await importIcons(t, {
+        name: 'icons.kmz',
+        body: fs.readFileSync(new URL('./fixtures/icons-bundled.kmz', import.meta.url)),
+        remote: ['/mapfiles/kml/pal2/icon18.png'],
+    });
+
+    assert.deepEqual([icons.Remote, icons.Bundled, icons.Nested], uploaded);
+    assert.match(icons.Remote, UUID);
+    assert.equal(icons.Bundled, 'icon18');
+    assert.equal(icons.Nested, 'files/icon18');
+});
+
+test('Worker Import: KML icons are left alone when the Iconset is not created', async (t) => {
+    const { uploaded, icons } = await importIcons(t, {
+        name: 'icons.kml',
+        body: kml({ Two: '/mapfiles/kml/pal2/icon18.png' }),
+        remote: ['/mapfiles/kml/pal2/icon18.png'],
+        iconset: 500,
+    });
+
+    assert.deepEqual(uploaded, []);
+    assert.equal(icons.Two, 'http://maps.google.com/mapfiles/kml/pal2/icon18.png');
 });

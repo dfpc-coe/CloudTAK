@@ -121,9 +121,29 @@ export default class DataTransform {
             });
 
             const iconNameMap = new Map<string, string>();
-            const usedNames = new Set(Array.from(conversion.icons, (icon: { name: string }) => icon.name)
-                .filter(name => !name.startsWith('http'))
-                .map(name => name.replace(/\.[^/.]+$/, '')));
+            const usedNames = new Set<string>();
+
+            const isRemote = (name: string): boolean => name.startsWith('http');
+
+            const bundledFirst = Array.from<{ name: string }>(conversion.icons).sort((a, b) => Number(isRemote(a.name)) - Number(isRemote(b.name)));
+
+            for (const icon of bundledFirst) {
+                let name = '';
+
+                if (isRemote(icon.name)) {
+                    const iconUrl = new URL(icon.name);
+
+                    // URLs like example.com/icon.png?v=123 are given a random name
+                    if (iconUrl.searchParams.size === 0) name = path.parse(iconUrl.pathname).name;
+                } else {
+                    name = icon.name.replace(/\.[^/.]+$/, '');
+                }
+
+                if (!name || usedNames.has(name)) name = randomUUID();
+
+                usedNames.add(name);
+                iconNameMap.set(icon.name, name);
+            }
 
             if (!iconsetRes.ok) {
                 console.error(`err - Failed to create iconset: ${await iconsetRes.text()}`);
@@ -138,24 +158,6 @@ export default class DataTransform {
                     const url = new URL(`/api/iconset/${segment(iconset)}/icon`, this.msg.api);
                     url.searchParams.append('regen', 'false');
 
-                    if (icon.name.startsWith('http')) {
-                        const iconUrl = new URL(icon.name);
-
-                        const stem = path.parse(iconUrl.pathname).name;
-                        const name = stem + '.png';
-
-                        // If URLs are like example.com/icon.png?v=123 we need to randomize the name
-                        if (!stem || iconUrl.searchParams.size !== 0 || usedNames.has(stem)) {
-                            const rando = randomUUID();
-                            iconNameMap.set(icon.name, rando);
-                            icon.name = rando + '.png';
-                        } else {
-                            iconNameMap.set(icon.name, name);
-                            icon.name = name;
-                            usedNames.add(stem);
-                        }
-                    }
-
                     const iconRes = await fetch(url, {
                         safeUrlAllow: [this.msg.api],
                         method: 'POST',
@@ -164,7 +166,7 @@ export default class DataTransform {
                             'Authorization': `Bearer ${this.msg.token}`,
                         },
                         body: JSON.stringify({
-                            name: icon.name,
+                            name: `${iconNameMap.get(icon.name)}.png`,
                             data: icon.data,
                         }),
                     });
@@ -205,7 +207,7 @@ export default class DataTransform {
 
             // Iterate over features and prefix with Iconset UID
             // Do it as a stream to ensure memory efficiency
-            if (path.parse(conversion.asset).ext === '.geojsonld') {
+            if (iconsetRes.ok && path.parse(conversion.asset).ext === '.geojsonld') {
                 const tmpAsset = path.resolve(this.local.tmpdir, randomUUID() + '.geojsonld');
                 const writeStream = fs.createWriteStream(tmpAsset);
 
@@ -218,12 +220,10 @@ export default class DataTransform {
                     if (!line.trim()) continue;
                     const feat = JSON.parse(line);
                     if (feat.properties && feat.properties.icon) {
-                        if (iconNameMap.has(feat.properties.icon)) {
-                            feat.properties.icon = iconNameMap.get(feat.properties.icon);
-                        }
-
                         // Remove File Extension from icon name - but retain path/directory
-                        feat.properties.icon = iconset + ':' + feat.properties.icon.replace(/(\.[^/.]+)$/, '');
+                        const name = iconNameMap.get(feat.properties.icon) ?? feat.properties.icon.replace(/(\.[^/.]+)$/, '');
+
+                        feat.properties.icon = iconset + ':' + name;
                     }
 
                     writeStream.write(JSON.stringify(feat) + '\n');

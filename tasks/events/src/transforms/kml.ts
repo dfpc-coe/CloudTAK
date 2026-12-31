@@ -460,7 +460,7 @@ export default class KML implements Transform {
                     }
 
                     iconMap.add({
-                        name: name.replace(/.[a-z]+$/, '.png'),
+                        name,
                         data: `data:image/png;base64,${resized[i]}`,
                     });
                 }
