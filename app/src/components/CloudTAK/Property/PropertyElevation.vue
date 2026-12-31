@@ -2,17 +2,11 @@
     <PropertyMeasureRow
         :label='label'
         :model-value='inMode'
-        :unit='hasDatum ? `${mode}-${datum}` : mode'
-        :units='hasDatum ? DATUM_UNITS : UNITS'
-        @update:unit='select($event)'
+        :unit='mode'
+        :units='isHae ? MSL_UNITS : UNITS'
+        @update:unit='mode = $event'
     />
 </template>
-
-<script lang='ts'>
-import { ref as sharedRef } from 'vue';
-
-const datum = sharedRef('hae');
-</script>
 
 <script setup lang='ts'>
 import { ref, computed, watch, onMounted, type PropType } from 'vue';
@@ -26,11 +20,9 @@ const UNITS: Array<UnitOption> = [
     { value: 'meter', label: 'm', title: 'Meters' },
 ];
 
-const DATUM_UNITS: Array<UnitOption> = [
-    { value: 'feet-hae', label: 'ft HAE', title: 'Feet Above the WGS84 Ellipsoid' },
-    { value: 'meter-hae', label: 'm HAE', title: 'Meters Above the WGS84 Ellipsoid' },
-    { value: 'feet-msl', label: 'ft MSL', title: 'Feet Above Mean Sea Level (EGM96)' },
-    { value: 'meter-msl', label: 'm MSL', title: 'Meters Above Mean Sea Level (EGM96)' },
+const MSL_UNITS: Array<UnitOption> = [
+    { value: 'feet', label: 'ft MSL', title: 'Feet Above Mean Sea Level (EGM96)' },
+    { value: 'meter', label: 'm MSL', title: 'Meters Above Mean Sea Level (EGM96)' },
 ];
 
 const props = defineProps({
@@ -46,7 +38,7 @@ const props = defineProps({
         type: String,
         default: 'feet'
     },
-    /** Longitude & Latitude of an elevation that is an HAE, allowing it to be shown as MSL */
+    /** Longitude & Latitude of an elevation that is an HAE, which is then shown as MSL */
     coordinates: {
         type: Array as PropType<Array<number>>,
         default: undefined
@@ -65,23 +57,16 @@ watch(mode, async (val) => {
     await config.commit(val as 'feet' | 'meter');
 });
 
-function select(value: string): void {
-    const [unit, selected] = value.split('-');
-
-    mode.value = unit;
-    if (selected) datum.value = selected;
-}
-
 const UNKNOWN_ALTITUDE = 9999999;
 
-const hasDatum = computed(() => {
+const isHae = computed(() => {
     return !!props.coordinates
         && Number.isFinite(props.coordinates[0])
         && Number.isFinite(props.coordinates[1]);
 });
 
 const meters = computed(() => {
-    if (hasDatum.value && datum.value === 'msl') {
+    if (isHae.value) {
         return haeToMsl(props.coordinates![0], props.coordinates![1], props.elevation);
     }
 
