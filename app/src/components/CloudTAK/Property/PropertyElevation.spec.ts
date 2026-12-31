@@ -1,0 +1,49 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import PropertyElevation from './PropertyElevation.vue';
+import CopyField from '../util/CopyField.vue';
+import UnitSwitcher from '../util/UnitSwitcher.vue';
+
+const labels = (wrapper: ReturnType<typeof mount>): string[] => wrapper.findAll('[role="menuitem"]').map(item => item.text());
+
+vi.mock('../../../base/profile.ts', () => ({
+    default: class {
+        static get = vi.fn().mockResolvedValue(undefined);
+        commit = vi.fn().mockResolvedValue(undefined);
+    }
+}));
+
+describe('PropertyElevation', () => {
+    it('shows only the unit tabs without coordinates', async () => {
+        const wrapper = mount(PropertyElevation, { props: { elevation: 1609.3, unit: 'meter' } });
+        await flushPromises();
+
+        expect(labels(wrapper)).toEqual(['ft', 'm']);
+        expect(wrapper.findComponent(CopyField).props('modelValue')).toBe(1609.3);
+    });
+
+    it('shows an HAE as MSL when coordinates are given', async () => {
+        const wrapper = mount(PropertyElevation, {
+            props: { elevation: 1609.3, unit: 'meter', coordinates: [-104.99, 39.73, 1609.3] }
+        });
+        await flushPromises();
+
+        const value = (): number => Number(wrapper.findComponent(CopyField).props('modelValue'));
+
+        expect(labels(wrapper)).toEqual(['ft MSL', 'm MSL']);
+        expect(Math.abs(value() - 1626.3)).toBeLessThan(1.5);
+
+        wrapper.findComponent(UnitSwitcher).vm.$emit('update:modelValue', 'feet');
+        await flushPromises();
+        expect(Math.abs(value() - 1626.3 * 3.28084)).toBeLessThan(5);
+    });
+
+    it('leaves an unknown altitude blank', async () => {
+        const wrapper = mount(PropertyElevation, {
+            props: { elevation: 9999999, unit: 'meter', coordinates: [-104.99, 39.73] }
+        });
+        await flushPromises();
+
+        expect(wrapper.findComponent(CopyField).props('modelValue')).toBe('--');
+    });
+});

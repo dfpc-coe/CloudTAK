@@ -13,6 +13,10 @@ const OVERLAY_FORMATS = ['PNG', 'JPEG', 'GTiff', 'GIF', 'BMP', 'WEBP'];
 const MAX_NETWORK_LINK_DEPTH = 3;
 const NETWORK_LINK_FETCH_TIMEOUT_MS = 10_000;
 
+const ICON_FETCH_TIMEOUT_MS = 10_000;
+const MAX_ICON_BYTES = 1024 * 1024;
+const MAX_REMOTE_ICONS = 500;
+
 const ICON_SCRIPT = fileURLToPath(new URL(`../icon.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`, import.meta.url));
 
 export default class KML implements Transform {
@@ -25,12 +29,42 @@ export default class KML implements Transform {
     msg: Message;
     local: LocalMessage;
 
+    remoteIcons = 0;
+    files: string[] | null = null;
+
     constructor(
         msg: Message,
         local: LocalMessage,
     ) {
         this.msg = msg;
         this.local = local;
+    }
+
+    /**
+     * Find an icon bundled with the import, by its path relative to the KML
+     * or failing that as the trailing path of any file of the import
+     *
+     * @param iconName Path of the icon as the KML refers to it
+     * @param localDir Directory of the KML that refers to it
+     * @returns Path of the icon, or null if the import does not contain it
+     */
+    async resolveIcon(iconName: string, localDir: string | null): Promise<string | null> {
+        const root = await fs.realpath(this.local.tmpdir);
+        const name = path.normalize(iconName);
+
+        if (localDir) {
+            const real = await fs.realpath(path.resolve(localDir, name)).catch(() => null);
+            if (real && real.startsWith(root + path.sep)) return real;
+        }
+
+        if (!this.files) {
+            const entries = await fs.readdir(root, { recursive: true, withFileTypes: true });
+            this.files = entries
+                .filter(entry => entry.isFile())
+                .map(entry => path.join(entry.parentPath, entry.name));
+        }
+
+        return this.files.find(file => file.endsWith(path.sep + name)) ?? null;
     }
 
     async fetchFeatures(
@@ -210,8 +244,9 @@ export default class KML implements Transform {
                                 continue;
                             }
 
-                            // Extract everything so icon assets bundled in the linked KMZ are available on disk for the glob-based icon resolver.
+                            // Extract everything so icon assets bundled in the linked KMZ are available on disk for the icon resolver.
                             await zip.extract(null, extractDir);
+                            this.files = null;
                             const kmlContent = await fs.readFile(kmlFileResolved, 'utf8');
 
                             // Use the directory containing the extracted KML as localDir so
@@ -261,18 +296,28 @@ export default class KML implements Transform {
 
             if (feat.properties.icon && !icons.has(feat.properties.icon as string)) {
                 if ((feat.properties.icon as string).startsWith('http')) {
-                    try {
-                        const res = await fetch(feat.properties.icon as string);
+                    this.remoteIcons++;
 
-                        if (!res.ok) {
-                            throw new Error(`HTTP ${res.status} ${await res.text()}`);
+                    if (this.remoteIcons > MAX_REMOTE_ICONS) {
+                        if (this.remoteIcons === MAX_REMOTE_ICONS + 1) console.warn(`limit of ${MAX_REMOTE_ICONS} remote icons reached, skipping the rest`);
+                    } else {
+                        try {
+                            const res = await fetch(feat.properties.icon as string, {
+                                timeout: ICON_FETCH_TIMEOUT_MS,
+                                maxBytes: MAX_ICON_BYTES,
+                            });
+
+                            if (!res.ok) {
+                                void res.body?.cancel().catch(() => undefined);
+                                throw new Error(`HTTP ${res.status}`);
+                            }
+
+                            const iconbuffer = Buffer.from(await res.arrayBuffer());
+
+                            icons.set(feat.properties.icon as string, iconbuffer);
+                        } catch (err) {
+                            console.warn(`icon ${String(feat.properties.icon)} not retrievable (${String(err)})`);
                         }
-
-                        const iconbuffer = Buffer.from(await res.arrayBuffer());
-
-                        icons.set(feat.properties.icon as string, iconbuffer);
-                    } catch (err) {
-                        console.warn(`icon ${String(feat.properties.icon)} not retrievable (${String(err)})`);
                     }
                 } else {
                     // An unresolvable icon downgrades the feature to default
@@ -283,17 +328,10 @@ export default class KML implements Transform {
                     if (iconName.includes('..') || path.isAbsolute(iconName)) {
                         console.warn(`icon ${iconName} rejected — invalid path`);
                     } else {
-                        const tmpdirSafe = path.resolve(this.local.tmpdir);
-                        let resolvedIcon: string | null = null;
-                        for await (const match of fs.glob('**/' + iconName, { cwd: tmpdirSafe })) {
-                            resolvedIcon = path.resolve(tmpdirSafe, match);
-                            break;
-                        }
+                        const resolvedIcon = await this.resolveIcon(iconName, localDir);
 
                         if (!resolvedIcon) {
                             console.warn(`icon ${iconName} not found`);
-                        } else if (!resolvedIcon.startsWith(tmpdirSafe + path.sep)) {
-                            console.warn(`icon ${iconName} resolved outside tmpdir, skipping`);
                         } else {
                             try {
                                 icons.set(iconName, readFile(resolvedIcon));
@@ -460,7 +498,7 @@ export default class KML implements Transform {
                     }
 
                     iconMap.add({
-                        name: name.replace(/.[a-z]+$/, '.png'),
+                        name,
                         data: `data:image/png;base64,${resized[i]}`,
                     });
                 }

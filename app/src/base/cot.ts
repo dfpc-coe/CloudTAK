@@ -7,6 +7,7 @@ import { length } from '@turf/length'
 import { isEqual } from '@ver0/deep-equal';
 import { WorkerMessageType } from '../utils/events.ts'
 import { TEAM_COLORS, strokeColorFor } from '../utils/team-colors.ts';
+import { haeToMsl } from '@tak-ps/node-cot/geoid';
 import pointOnFeature from '@turf/point-on-feature';
 import { applyEllipseMutation } from './cot/ellipse.ts';
 import FeatureOutbox from './feature-outbox.ts';
@@ -601,7 +602,8 @@ export default class COT {
     }
 
     /**
-     * The height in meters an aircraft is drawn at: its CoT `hae`, the 3rd coordinate.
+     * The height in meters an aircraft is drawn at: its CoT `hae`, the 3rd coordinate,
+     * moved from the WGS84 ellipsoid to mean sea level, which terrain tiles are measured from.
      * Only air types are raised, as a ground unit's GPS height can sit below the terrain model.
      * TAK uses 9999999 (or 999999) for unknown and node-cot fills a missing value with 0,
      * so those are treated as "no elevation" and the symbol snaps to the terrain instead.
@@ -613,7 +615,7 @@ export default class COT {
         const hae = feature.geometry.coordinates[2];
         if (typeof hae !== 'number' || !Number.isFinite(hae)) return undefined;
         if (hae === 0 || hae >= 999999) return undefined;
-        return hae;
+        return haeToMsl(feature.geometry.coordinates[0], feature.geometry.coordinates[1], hae);
     }
 
     /**

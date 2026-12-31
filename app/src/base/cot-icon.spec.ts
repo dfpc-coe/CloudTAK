@@ -231,8 +231,8 @@ describe('COT.as_rendered elevation', () => {
         geometry: { type: 'Point', coordinates }
     } as Feature);
 
-    it('passes a valid HAE through as elevation', () => {
-        expect(render([-104.99, 39.73, 1609.3]).properties!.elevation).toEqual(1609.3);
+    it('renders a valid HAE as a height above mean sea level', () => {
+        expect(Math.abs(Number(render([-104.99, 39.73, 1609.3]).properties!.elevation) - 1626.3)).toBeLessThan(1.5);
     });
 
     it('omits elevation when the HAE is missing, zero, or the TAK unknown sentinel', () => {
@@ -242,8 +242,8 @@ describe('COT.as_rendered elevation', () => {
         expect(render([-104.99, 39.73, NaN]).properties!.elevation).toBeUndefined();
     });
 
-    it('passes the HAE of an Air symbol set SIDC through', () => {
-        expect(render([-104.99, 39.73, 1609.3], '13010100001101000000').properties!.elevation).toEqual(1609.3);
+    it('renders the HAE of an Air symbol set SIDC', () => {
+        expect(Math.abs(Number(render([-104.99, 39.73, 1609.3], '13010100001101000000').properties!.elevation) - 1626.3)).toBeLessThan(1.5);
     });
 
     it('omits elevation for anything that is not an aircraft', () => {

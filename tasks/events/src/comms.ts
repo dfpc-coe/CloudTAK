@@ -18,6 +18,13 @@ parentPort.on('message', async (message) => {
 
     const worker = new Worker(msg);
 
+    worker.on('tmpdir', (tmpdir: string) => {
+        parentPort?.postMessage({
+            type: 'tmpdir',
+            tmpdir,
+        });
+    });
+
     worker.on('success', () => {
         if (!parentPort) {
             throw new Error('This file can only be run as a worker thread');

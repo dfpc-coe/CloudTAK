@@ -147,51 +147,44 @@ export default async function router(schema: Schema, config: ConfigStateless) {
                     message: 'CloudTAK could not parse a UUID from the provided stream',
                 });
             } else {
-                const lease = await videoControl.from(uuid[0], {
-                    admin: user.is_admin(),
-                });
-
-                const path = await videoControl.path(lease.path);
-
-                const base = {
-                    name: lease.name,
-                    username: lease.username,
-                    active: path.ready,
-                    watchers: path.readers.length,
-                    source_id: lease.source_id,
-                    source_type: lease.source_type,
-                    source_model: lease.source_model || '',
-                    source_hls: !!lease.proxy && /^https?:/i.test(lease.proxy),
-                };
-
-                const protocols = await videoControl.protocols(lease, ProtocolPopulation.READ);
-
-                if (!lease.read_user && !lease.read_pass) {
-                    res.json({
-                        leasable: false,
-                        metadata: {
-                            ...base,
-                            protocols,
-                        },
+                let lease;
+                try {
+                    lease = await videoControl.from(uuid[0], {
+                        admin: user.is_admin(),
                     });
-                } else if (lease.read_user && lease.read_pass) {
-                    if (
-                        !req.query.url.includes(lease.read_user)
-                        || !req.query.url.includes(lease.read_pass)
-                    ) {
-                        throw new Err(400, null, 'Invalid Access credentials');
+                } catch (err) {
+                    if (err instanceof Err && err.status === 404) {
+                        throw new Err(404, null, 'No Video Lease exists for this stream - it may have been deleted');
                     }
 
-                    res.json({
-                        leasable: false,
-                        metadata: {
-                            ...base,
-                            protocols,
-                        },
-                    });
-                } else {
-                    throw new Err(400, null, 'Clould not determine lease state');
+                    throw err;
                 }
+
+                if ((lease.read_user || lease.read_pass) && !(lease.read_user && lease.read_pass)) {
+                    throw new Err(400, null, 'Clould not determine lease state');
+                } else if (
+                    lease.read_user && lease.read_pass
+                    && (!req.query.url.includes(lease.read_user) || !req.query.url.includes(lease.read_pass))
+                ) {
+                    throw new Err(400, null, 'Invalid Access credentials');
+                }
+
+                const path = await videoControl.playable(lease);
+
+                res.json({
+                    leasable: false,
+                    metadata: {
+                        name: lease.name,
+                        username: lease.username,
+                        active: path.ready,
+                        watchers: path.readers.length,
+                        source_id: lease.source_id,
+                        source_type: lease.source_type,
+                        source_model: lease.source_model || '',
+                        source_hls: !!lease.proxy && /^https?:/i.test(lease.proxy),
+                        protocols: await videoControl.protocols(lease, ProtocolPopulation.READ),
+                    },
+                });
             }
         } catch (err) {
             if (err instanceof TypeError && err.message.includes('Invalid URL')) {

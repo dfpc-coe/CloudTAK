@@ -1,4 +1,5 @@
 import os from 'node:os';
+import fs from 'node:fs';
 import type { Import, ImportList } from './src/types.js';
 import EventEmitter from 'node:events';
 import { Worker } from 'node:worker_threads';
@@ -16,6 +17,9 @@ import { reapChildren } from './src/utils.ts';
  */
 const USER_TOKEN_TTL = '6h';
 
+/** Longest an import may run before its worker is stopped */
+const JOB_TIMEOUT = 6 * 60 * 60 * 1000;
+
 export default class WorkerPool extends EventEmitter {
     interval: NodeJS.Timeout;
 
@@ -25,6 +29,8 @@ export default class WorkerPool extends EventEmitter {
     secret: string;
 
     bucket: string;
+
+    timeout: number;
 
     maxWorkers: number;
     workers: Set<{
@@ -40,8 +46,11 @@ export default class WorkerPool extends EventEmitter {
         interval: number;
 
         maxWorkers?: number;
+        timeout?: number;
     }) {
         super();
+
+        this.timeout = opts.timeout || JOB_TIMEOUT;
 
         this.maxWorkers = opts.maxWorkers || os.availableParallelism();
         console.log(`ok - Worker Pool started with ${this.maxWorkers} workers`);
@@ -65,8 +74,6 @@ export default class WorkerPool extends EventEmitter {
                 for (let job of jobs) {
                     job = await this.lock(job.id);
 
-                    this.emit('job', job);
-
                     // import.meta.url is index.ts in dev/test and index.js once compiled to dist/;
                     // match the sibling worker entrypoint's extension either way.
                     const commsExt = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
@@ -76,14 +83,29 @@ export default class WorkerPool extends EventEmitter {
                     });
                     const locked = { job, worker, slot: this.slot() };
                     let settled = false;
+                    let timedOut = false;
+                    let tmpdir: string | undefined;
+
+                    const timer = setTimeout(() => {
+                        timedOut = true;
+                        console.error(`Import: ${job.id} - exceeded the ${this.timeout}ms time limit`);
+                        reapChildren(locked.slot);
+                        void worker.terminate();
+                    }, this.timeout);
 
                     worker.on('exit', async (code) => {
+                        clearTimeout(timer);
+
                         if (settled || this.isClosing) return;
 
                         reapChildren(locked.slot);
 
+                        if (tmpdir) await fs.promises.rm(tmpdir, { recursive: true, force: true }).catch(() => undefined);
+
                         try {
-                            await this.error(job.id, `Import worker exited unexpectedly (code ${code})`);
+                            await this.error(job.id, timedOut
+                                ? `Import exceeded the time limit of ${Math.round(this.timeout / 60000)} minutes`
+                                : `Import worker exited unexpectedly (code ${code})`);
                         } catch (err) {
                             console.error(`Import ${job.id} - failed to handle Job Finalization`, err);
                         }
@@ -92,6 +114,12 @@ export default class WorkerPool extends EventEmitter {
                     });
 
                     worker.on('message', async (message) => {
+                        if (message.type === 'tmpdir') {
+                            tmpdir = message.tmpdir;
+                            return;
+                        }
+
+                        clearTimeout(timer);
                         settled = true;
 
                         try {
@@ -113,6 +141,8 @@ export default class WorkerPool extends EventEmitter {
                     });
 
                     this.workers.add(locked);
+
+                    this.emit('job', job);
 
                     locked.worker.postMessage({
                         job: job,
