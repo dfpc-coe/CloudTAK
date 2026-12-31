@@ -112,14 +112,36 @@ export function shareUrl(
     return populateProtocolUrl(protocol.url, { mode: 'read', ...credentials });
 }
 
+/** Lifetimes offered for a share link - one is always chosen, a link cannot be unlimited */
+export const SHARE_DURATIONS = [
+    { label: '1 Hour', seconds: 60 * 60 },
+    { label: '8 Hours', seconds: 60 * 60 * 8 },
+    { label: '1 Day', seconds: 60 * 60 * 24 },
+    { label: '7 Days', seconds: 60 * 60 * 24 * 7 },
+];
+
+export type ShareTarget = {
+    lease: string;
+    /** Only a secure lease can be shared */
+    secure: boolean;
+    username?: string;
+    password?: string;
+};
+
 /**
- * URL of the page MediaMTX serves to watch a stream in a browser without a
- * CloudTAK account. Credentials are left out, the browser asks for those of a
- * secure lease. HLS sources are re-served without being a MediaMTX path, so
- * they have no such page
+ * What is needed to request a link to watch a stream in a browser without a
+ * CloudTAK account, undefined if it has no WebRTC page to link to, which
+ * includes HLS sources as they are re-served
  */
-export function browserUrl(protocols: VideoLeaseProtocols, hls = false): string | undefined {
+export function shareTarget(protocols: VideoLeaseProtocols, hls = false): ShareTarget | undefined {
     if (hls || !protocols.webrtc) return undefined;
 
-    return splitCredentials(protocols.webrtc.url).url;
+    const url = new URL(protocols.webrtc.url);
+    const lease = url.pathname.split('/').find((part) => part !== '');
+    if (!lease) return undefined;
+
+    const secure = url.username !== '';
+    const { username, password } = splitCredentials(protocols.webrtc.url);
+
+    return username ? { lease, secure, username, password } : { lease, secure };
 }

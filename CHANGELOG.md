@@ -24,7 +24,7 @@ t CHANGELOG
 
 ### Pending Release
 
-- :tada: Add a `Copy Link` button to the video window, copying the WebRTC page of the stream so it can be watched in a browser without a CloudTAK account
+- :tada: Add a `Share Link` button to the video window, disabled unless the Video Lease is secure, creating a link to watch the stream in a browser without a CloudTAK account. The link expires after a duration chosen when it is created (7 days at most) and stops working when the read credentials of the lease are rotated
 
 ### v14.23.1 - 2026-12-30
 

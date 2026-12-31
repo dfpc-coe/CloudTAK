@@ -7,7 +7,8 @@ import {
     whipUrl,
     populateProtocolUrl,
     shareUrl,
-    browserUrl
+    shareTarget,
+    SHARE_DURATIONS
 } from '../components/util/video/protocol.ts';
 
 const protocols = {
@@ -129,21 +130,33 @@ describe('shareUrl', () => {
     });
 });
 
-describe('browserUrl', () => {
-    it('is the WebRTC page of the stream', () => {
-        expect(browserUrl(protocols, false)).toBe('https://media.example.com:8889/abc');
+describe('shareTarget', () => {
+    const webrtc = (login: string) => ({
+        webrtc: { name: 'WebRTC', url: `https://${login}media.example.com:8889/abc` }
     });
 
-    it('never contains the credentials of a secure lease', () => {
-        for (const login of ['read1:secret', '{{username}}:{{password}}']) {
-            expect(browserUrl({
-                webrtc: { name: 'WebRTC', url: `https://${login}@media.example.com:8889/abc` }
-            })).toBe('https://media.example.com:8889/abc');
-        }
+    it('is the lease & read credentials of a secure lease', () => {
+        expect(shareTarget(webrtc('read1:secret@'))).toEqual({ lease: 'abc', secure: true, username: 'read1', password: 'secret' });
+    });
+
+    it('leaves out credentials the user was not given', () => {
+        expect(shareTarget(webrtc('{{username}}:{{password}}@'))).toEqual({ lease: 'abc', secure: true });
+    });
+
+    it('marks a lease that is not secure', () => {
+        expect(shareTarget(webrtc(''))).toEqual({ lease: 'abc', secure: false });
     });
 
     it('is undefined for HLS sources & without WebRTC', () => {
-        expect(browserUrl(protocols, true)).toBeUndefined();
-        expect(browserUrl({ hls: protocols.hls }, false)).toBeUndefined();
+        expect(shareTarget(webrtc('read1:secret@'), true)).toBeUndefined();
+        expect(shareTarget({ hls: protocols.hls })).toBeUndefined();
+    });
+
+    it('never offers a link without an expiry', () => {
+        expect(SHARE_DURATIONS.length).toBeGreaterThan(0);
+        for (const { seconds } of SHARE_DURATIONS) {
+            expect(seconds).toBeGreaterThan(0);
+            expect(seconds).toBeLessThanOrEqual(60 * 60 * 24 * 7);
+        }
     });
 });

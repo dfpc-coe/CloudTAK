@@ -1974,6 +1974,11 @@
         "query": false,
         "res": true
     },
+    "POST /video/lease/:lease/share": {
+        "body": true,
+        "query": false,
+        "res": true
+    },
     "POST /video/lease": {
         "body": true,
         "query": false,
