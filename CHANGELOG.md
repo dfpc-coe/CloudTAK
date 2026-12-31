@@ -25,6 +25,7 @@ t CHANGELOG
 ### Pending Release
 
 - :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
+- :rocket: UI revamp to make the lease process clearer
 
 ### v14.24.0 - 2026-12-31
 
