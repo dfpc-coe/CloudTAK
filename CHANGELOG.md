@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
+
 ### v14.24.0 - 2026-12-31
 
 - :arrow_up: Enforce TLS 1.3 on ALB termination - ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09
