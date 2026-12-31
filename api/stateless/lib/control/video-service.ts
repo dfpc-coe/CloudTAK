@@ -39,27 +39,22 @@ export enum Action {
 
 const ProxyProtocols = ['http:', 'https:', 'rtsp:', 'rtsps:', 'rtmp:', 'rtmps:', 'srt:'];
 
+export const StreamProtocol = Type.Object({
+    name: Type.String(),
+    url: Type.String(),
+    encrypted: Type.Optional(Type.Boolean({
+        description: 'The traffic of this protocol is encrypted',
+    })),
+});
+
 export const Protocols = Type.Object({
-    rtmp: Type.Optional(Type.Object({
-        name: Type.String(),
-        url: Type.String(),
-    })),
-    rtsp: Type.Optional(Type.Object({
-        name: Type.String(),
-        url: Type.String(),
-    })),
-    webrtc: Type.Optional(Type.Object({
-        name: Type.String(),
-        url: Type.String(),
-    })),
-    hls: Type.Optional(Type.Object({
-        name: Type.String(),
-        url: Type.String(),
-    })),
-    srt: Type.Optional(Type.Object({
-        name: Type.String(),
-        url: Type.String(),
-    })),
+    rtmps: Type.Optional(StreamProtocol),
+    rtmp: Type.Optional(StreamProtocol),
+    rtsps: Type.Optional(StreamProtocol),
+    rtsp: Type.Optional(StreamProtocol),
+    webrtc: Type.Optional(StreamProtocol),
+    hls: Type.Optional(StreamProtocol),
+    srt: Type.Optional(StreamProtocol),
 });
 
 export const VideoConfig = Type.Object({
@@ -78,11 +73,13 @@ export const VideoConfig = Type.Object({
     rtsp: Type.Boolean(),
     rtspAddress: Type.String(),
     rtspsAddress: Type.String(),
+    rtspEncryption: Type.Optional(Type.String()),
     rtspAuthMethods: Type.Array(Type.String()),
 
     rtmp: Type.Boolean(),
     rtmpAddress: Type.String(),
     rtmpsAddress: Type.String(),
+    rtmpEncryption: Type.Optional(Type.String()),
 
     hls: Type.Boolean(),
     hlsAddress: Type.String(),
@@ -275,64 +272,88 @@ export default class VideoServiceControl {
 
         if (!c.configured || !c.external) return protocols;
 
-        if (c.config && c.config.rtsp) {
-            // Format: rtsp://localhost:8554/mystream
-            const url = new URL(`/${lease.path}`, c.external.replace(/^http(s)?:/, 'rtsp:'));
-            url.port = c.config.rtspAddress.replace(':', '');
+        const external = c.external;
+
+        // Format: rtsp://localhost:8554/mystream, rtsps://localhost:8322/mystream
+        const rtsp = (scheme: 'rtsp' | 'rtsps', address: string, name: string): Static<typeof StreamProtocol> => {
+            const url = new URL(`/${lease.path}`, external.replace(/^http(s)?:/, `${scheme}:`));
+            url.port = address.slice(address.lastIndexOf(':') + 1);
+
+            const encrypted = scheme === 'rtsps';
 
             if (lease.read_user && lease.stream_user) {
                 if (populated === ProtocolPopulation.READ && lease.read_user && lease.read_pass) {
                     url.username = lease.read_user;
                     url.password = lease.read_pass;
 
-                    protocols.rtsp = {
-                        name: 'Real-Time Streaming Protocol (RTSP)',
-                        url: String(url),
-                    };
+                    return { name, url: String(url), encrypted };
                 } else if (populated === ProtocolPopulation.WRITE && lease.stream_user && lease.stream_pass) {
                     url.username = lease.stream_user;
                     url.password = lease.stream_pass;
 
-                    protocols.rtsp = {
-                        name: 'Real-Time Streaming Protocol (RTSP)',
-                        url: String(url),
-                    };
+                    return { name, url: String(url), encrypted };
                 } else {
                     const rtspurl = new URL(String(url));
                     rtspurl.username = 'username';
                     rtspurl.password = 'password';
 
-                    protocols.rtsp = {
-                        name: 'Real-Time Streaming Protocol (RTSP)',
+                    return {
+                        name,
                         url: String(rtspurl).replace(/username:password/, '{{username}}:{{password}}'),
+                        encrypted,
                     };
                 }
-            } else {
-                protocols.rtsp = {
-                    name: 'Real-Time Streaming Protocol (RTSP)',
-                    url: String(url),
-                };
             }
-        }
 
-        if (c.config && c.config.rtmp) {
-            // Format: rtmp://localhost/mystream
-            const url = new URL(`/${lease.path}`, c.external.replace(/^http(s)?:/, 'rtmp:'));
-            url.port = c.config.rtmpAddress.replace(':', '');
+            return { name, url: String(url), encrypted };
+        };
 
-            protocols.rtmp = {
-                name: 'Real-Time Messaging Protocol (RTMP)',
+        // Format: rtmp://localhost/mystream, rtmps://localhost:1936/mystream
+        const rtmp = (scheme: 'rtmp' | 'rtmps', address: string, name: string): Static<typeof StreamProtocol> => {
+            const url = new URL(`/${lease.path}`, external.replace(/^http(s)?:/, `${scheme}:`));
+            url.port = address.slice(address.lastIndexOf(':') + 1);
+
+            const protocol: Static<typeof StreamProtocol> = {
+                name,
                 url: String(url),
+                encrypted: scheme === 'rtmps',
             };
 
             if (lease.stream_user && lease.read_user) {
                 if (populated === ProtocolPopulation.TEMPLATE) {
-                    protocols.rtmp.url = `${protocols.rtmp.url}?user={{username}}&pass={{password}}`;
+                    protocol.url = `${protocol.url}?user={{username}}&pass={{password}}`;
                 } else if (populated === ProtocolPopulation.READ) {
-                    protocols.rtmp.url = `${protocols.rtmp.url}?user=${lease.read_user}&pass=${lease.read_pass}`;
+                    protocol.url = `${protocol.url}?user=${lease.read_user}&pass=${lease.read_pass}`;
                 } else if (populated === ProtocolPopulation.WRITE) {
-                    protocols.rtmp.url = `${protocols.rtmp.url}?user=${lease.stream_user}&pass=${lease.stream_pass}`;
+                    protocol.url = `${protocol.url}?user=${lease.stream_user}&pass=${lease.stream_pass}`;
                 }
+            }
+
+            return protocol;
+        };
+
+        // MediaMTX listens with TLS when encryption is `optional` or `strict`, and `strict` closes the plain port
+        if (c.config && c.config.rtsp) {
+            const encryption = c.config.rtspEncryption || 'no';
+
+            if (encryption !== 'no') {
+                protocols.rtsps = rtsp('rtsps', c.config.rtspsAddress, 'Real-Time Streaming Protocol Secure (RTSPS)');
+            }
+
+            if (encryption !== 'strict') {
+                protocols.rtsp = rtsp('rtsp', c.config.rtspAddress, 'Real-Time Streaming Protocol (RTSP)');
+            }
+        }
+
+        if (c.config && c.config.rtmp) {
+            const encryption = c.config.rtmpEncryption || 'no';
+
+            if (encryption !== 'no') {
+                protocols.rtmps = rtmp('rtmps', c.config.rtmpsAddress, 'Real-Time Messaging Protocol Secure (RTMPS)');
+            }
+
+            if (encryption !== 'strict') {
+                protocols.rtmp = rtmp('rtmp', c.config.rtmpAddress, 'Real-Time Messaging Protocol (RTMP)');
             }
         }
 
@@ -364,6 +385,7 @@ export default class VideoServiceControl {
             protocols.srt = {
                 name: 'Secure Reliable Transport (SRT)',
                 url: String(url) + `?streamid=${streamid}`,
+                encrypted: false,
             };
         }
 
@@ -447,6 +469,11 @@ export default class VideoServiceControl {
                 };
             }
         }
+
+        // HLS and the WebRTC signalling go through the media URL, and WebRTC media is always encrypted
+        const secure = new URL(external).protocol === 'https:';
+        if (protocols.hls) protocols.hls.encrypted = secure;
+        if (protocols.webrtc) protocols.webrtc.encrypted = secure;
 
         return protocols;
     }

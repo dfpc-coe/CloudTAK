@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
+
 ### v14.23.1 - 2026-12-30
 
 - :bug: Hide Radial Edit button when CoT is machine created
