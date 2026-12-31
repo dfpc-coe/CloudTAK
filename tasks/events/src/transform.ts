@@ -121,6 +121,7 @@ export default class DataTransform {
             });
 
             const iconNameMap = new Map<string, string>();
+            const usedNames = new Set(Array.from(conversion.icons, (icon: { name: string }) => icon.name).filter(name => !name.startsWith('http')));
 
             if (!iconsetRes.ok) {
                 console.error(`err - Failed to create iconset: ${await iconsetRes.text()}`);
@@ -141,13 +142,15 @@ export default class DataTransform {
                         const name = path.parse(iconUrl.pathname).name + '.png';
 
                         // If URLs are like example.com/icon.png?v=123 we need to randomize the name
-                        if (!name || iconUrl.searchParams.size !== 0) {
+                        // The same goes for pal2/icon18.png & pal3/icon18.png, which are different icons
+                        if (!name || iconUrl.searchParams.size !== 0 || usedNames.has(name)) {
                             const rando = randomUUID();
                             iconNameMap.set(icon.name, rando);
                             icon.name = rando + '.png';
                         } else {
                             iconNameMap.set(icon.name, name);
                             icon.name = name;
+                            usedNames.add(name);
                         }
                     }
 
