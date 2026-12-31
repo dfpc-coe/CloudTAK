@@ -118,12 +118,19 @@
                                         class='text-uppercase flex-shrink-0'
                                         v-bind='badgeProps(item.status)'
                                     >
-                                        {{ badgeLabel(item.status) }}
+                                        {{ badgeLabel(item.status, item.key) }}
                                     </TablerBadge>
                                 </div>
 
                                 <div
-                                    v-if='!item.satisfied'
+                                    v-if='blockedInBrowser(item.key, item.status)'
+                                    class='text-secondary small'
+                                    data-test='permission-blocked'
+                                >
+                                    {{ NOTIFICATIONS_BLOCKED }}
+                                </div>
+                                <div
+                                    v-else-if='!item.satisfied'
                                     class='d-flex justify-content-end'
                                 >
                                     <button
@@ -236,6 +243,7 @@ import Config from '../../../base/config.ts';
 import type { FullConfig } from '../../../base/config.ts';
 import ProfileConfig from '../../../base/profile.ts';
 import { validateTextNotEmpty } from '../../../utils/validators.ts';
+import { isNotificationBlockedInBrowser, NOTIFICATIONS_BLOCKED } from '../../../utils/permission-blocked.ts';
 import { useMapStore } from '../../../stores/map.ts';
 import { useDeviceStore } from '../../../stores/device.ts';
 import type { BrowserPermissionState, BrowserPermissionType } from '../../../stores/device.ts';
@@ -390,7 +398,10 @@ const permissionItems = computed(() => {
 
 const permissionsSatisfied = computed(() => deviceStore.hasRequiredPermissions());
 
-function badgeLabel(status: BrowserPermissionState): string {
+function badgeLabel(status: BrowserPermissionState, type?: BrowserPermissionType): string {
+    // There is nothing to re-request: the browser will not prompt again
+    if (type && blockedInBrowser(type, status)) return 'Denied';
+
     switch (status) {
         case 'granted': return 'Allowed';
         case 'when_in_use': return 'While Using';
@@ -428,6 +439,10 @@ function needsNativeSettings(status: BrowserPermissionState): boolean {
     return isNativePlatform() && status === 'denied';
 }
 
+// The browser will not prompt again, so the button is replaced by an explanation
+function blockedInBrowser(type: BrowserPermissionType, status: BrowserPermissionState): boolean {
+    return isNotificationBlockedInBrowser(type, status, isNativePlatform());
+}
 function actionLabel(type: BrowserPermissionType, status: BrowserPermissionState): string {
     if (working.value === type) return 'Requesting...';
     if (needsNativeSettings(status)) return 'Open Settings';
