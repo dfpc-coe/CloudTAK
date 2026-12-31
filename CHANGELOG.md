@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: KML icons from different URLs with the same file name, such as `pal2/icon18.png` and `pal3/icon18.png`, were imported under one name, so all of their features were shown with the same icon
+
 ### v14.23.1 - 2026-12-30
 
 - :bug: Hide Radial Edit button when CoT is machine created
