@@ -6,6 +6,7 @@ import {
     whepUrl,
     whipUrl,
     populateProtocolUrl,
+    populateProtocols,
     shareUrl,
     shareTarget,
     SHARE_DURATIONS
@@ -112,6 +113,26 @@ describe('populateProtocolUrl', () => {
             username: 'read',
             password: 'secret'
         })).toBe('srt://media.example.com:8890?streamid=read:abc:read:secret');
+    });
+});
+
+describe('populateProtocols', () => {
+    it('fills the read credentials of every protocol', () => {
+        const populated = populateProtocols({
+            hls: { name: 'HLS', url: 'https://{{username}}:{{password}}@media.example.com:9997/stream/abc/index.m3u8' },
+            webrtc: { name: 'WebRTC', url: 'https://{{username}}:{{password}}@media.example.com:8889/abc' },
+        }, { mode: 'read', username: 'read56', password: 'secret' });
+
+        expect(splitCredentials(populated.webrtc!.url)).toEqual({
+            url: 'https://media.example.com:8889/abc',
+            username: 'read56',
+            password: 'secret'
+        });
+        expect(populated.hls!.url).toBe('https://read56:secret@media.example.com:9997/stream/abc/index.m3u8');
+    });
+
+    it('leaves an unsecured lease untouched', () => {
+        expect(populateProtocols(protocols, { mode: 'read', username: null, password: null })).toEqual(protocols);
     });
 });
 

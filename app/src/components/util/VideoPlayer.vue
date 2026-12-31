@@ -108,6 +108,7 @@ import {
     protocolName,
     splitCredentials,
     whepUrl,
+    populateProtocols,
     type PlaybackProtocol,
     type ShareTarget
 } from './video/protocol.ts';
@@ -954,6 +955,12 @@ async function requestLeaseStream(leaseId: number): Promise<void> {
     }
 
     const metadata = await fetchLeaseMetadata(lease.path);
+
+    metadata.protocols = populateProtocols(metadata.protocols, {
+        mode: 'read',
+        username: lease.read_user,
+        password: lease.read_pass,
+    });
 
     streamActive.value = metadata.path ? metadata.path.ready : false;
     videoProtocols.value = metadata.protocols;

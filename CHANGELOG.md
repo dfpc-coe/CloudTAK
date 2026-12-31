@@ -28,6 +28,7 @@ t CHANGELOG
 - :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
 - :rocket: UI revamp to make the lease process clearer
 - :rocket: Playing a stream from a Video Lease on the CloudTAK Media Server explains an expired, deleted or not yet loaded lease and an offline stream instead of `Media Server Error`
+- :bug: Playing a secure Video Lease by its ID did not send the read username & password to the Media Server, which answered `401`
 - :bug: KML icons from different URLs with the same file name keep their own picture
 - :bug: KML icons from URLs that do not end in a lowercase extension, such as `.PNG` or no extension at all, are shown on their features
 - :bug: KML features keep their original icon reference when the Iconset can not be created

@@ -99,6 +99,22 @@ export function populateProtocolUrl(
 }
 
 /**
+ * Fill the placeholders of every protocol URL of a lease
+ */
+export function populateProtocols(
+    protocols: VideoLeaseProtocols,
+    opts: Parameters<typeof populateProtocolUrl>[1],
+): VideoLeaseProtocols {
+    const populated: Record<string, unknown> = {};
+
+    for (const [key, protocol] of Object.entries(protocols)) {
+        populated[key] = protocol ? { ...protocol, url: populateProtocolUrl(protocol.url, opts) } : protocol;
+    }
+
+    return populated as VideoLeaseProtocols;
+}
+
+/**
  * URL advertised to other TAK clients for a lease, RTSP being the protocol
  * ATAK, WinTAK and iTAK all play natively
  */
