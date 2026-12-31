@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: A new `Show markers` button in the video window draws the map's points over a video with MISB 0601 (KLV) metadata, with their icons and callsigns (WebRTC playback only). `Align markers` corrects telemetry errors by dragging a marker onto its object, or by tapping the same spot in the video and on the map - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2228
+
 ### v14.23.1 - 2026-12-30
 
 - :bug: Hide Radial Edit button when CoT is machine created

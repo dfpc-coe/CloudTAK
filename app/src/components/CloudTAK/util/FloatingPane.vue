@@ -5,7 +5,7 @@
     >
         <div
             class='floating-pane-modal-frame w-100 d-flex flex-column overflow-hidden'
-            :class='{ "floating-pane--offstage": offstage }'
+            :class='{ "floating-pane--offstage": offstage, "floating-pane--peek": peek }'
             v-bind='$attrs'
         >
             <div
@@ -123,6 +123,11 @@ const props = defineProps({
     },
     /** Keep the content alive (a playing video, say) but out of sight and out of the way */
     offstage: {
+        type: Boolean,
+        default: false
+    },
+    /** On a small screen, shrink out of the way so the map behind can be tapped */
+    peek: {
         type: Boolean,
         default: false
     },
@@ -301,6 +306,32 @@ function touchEnd() {
 .modal:has(.floating-pane--offstage) * {
     pointer-events: none !important;
 }
+/* A small screen's modal shrunk to the top, leaving the map clear to be tapped */
+.modal:has(.floating-pane--peek) {
+    pointer-events: none;
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+.modal:has(.floating-pane--peek) .modal-dialog {
+    align-items: flex-start;
+    margin-top: 0.5rem;
+}
+.modal:has(.floating-pane--peek) .modal-content {
+    pointer-events: auto;
+}
+.floating-pane-modal-frame.floating-pane--peek {
+    height: auto;
+    max-height: none;
+}
+/* Held sideways there is room beside the map rather than above it */
+@media (orientation: landscape) and (max-height: 500px) {
+    .modal:has(.floating-pane--peek) .modal-dialog {
+        max-width: 42vw;
+        margin-left: 0.5rem;
+    }
+}
+
 .dragging {
     cursor: move !important;
 }

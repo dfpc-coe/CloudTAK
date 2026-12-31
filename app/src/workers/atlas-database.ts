@@ -15,6 +15,10 @@ import { coordEach } from '@turf/meta'
 import COT, { OriginMode } from '../base/cot.ts';
 import FeatureOutbox, { OutboxState, isPendingFeature } from '../base/feature-outbox.ts';
 import ContactManager from '../base/contact.ts';
+import { camera, markerRange, type Correction } from '../components/util/video/camera.ts';
+import { SEARCH_REACH, type SightedPoint } from '../components/util/video/marker-layout.ts';
+import { markerLook } from '../components/util/video/marker-look.ts';
+import type { LngLat, Telemetry } from '../components/util/video/klv.ts';
 import TAKNotification, { NotificationType } from '../base/notification.ts';
 import { WorkerMessageType } from '../utils/events.ts';
 import { entityLink, entityLabel } from '../utils/core-entity.ts';
@@ -32,6 +36,8 @@ import * as Comlink from 'comlink';
 import AtlasBreadcrumb from './atlas-breadcrumb.ts';
 
 const STALE_OPACITY = 0.5;
+/** How long the Data Sync markers asked for by a video are kept */
+const VIEWABLE_MS = 5000;
 
 type NestedArray = {
     path: string;
@@ -566,6 +572,68 @@ export default class AtlasDatabase {
         } else {
             return cots;
         }
+    }
+
+    /** Data Sync markers, kept a moment as a video asks for them twice a second */
+    private viewable = new Map<string, { at: number; features: Feature[] }>();
+    private viewableExpiry: ReturnType<typeof setTimeout> | undefined;
+
+    /**
+     * The points around what a video's camera sees: those on the map and
+     * those of the given Data Syncs. Aircraft the map draws at their height are
+     * left out, as they are not on the ground the camera model assumes
+     */
+    async inView(
+        telemetry: Telemetry,
+        aspect: number | undefined,
+        missions: string[],
+        correction?: Correction
+    ): Promise<SightedPoint[]> {
+        const project = camera(telemetry, aspect, correction);
+        const inRange = markerRange(telemetry);
+        if (!project || !inRange) return [];
+
+        const seen = new Map<string, SightedPoint>();
+        const consider = (
+            id: string,
+            path: string,
+            feature: { geometry: Feature['geometry']; properties: Feature['properties'] },
+            mission?: string
+        ) => {
+            const { geometry, properties } = feature;
+            if (geometry.type !== 'Point' || seen.has(id)) return;
+            if (COT.renderedElevation(feature) !== undefined) return;
+            const point: LngLat = [geometry.coordinates[0], geometry.coordinates[1]];
+            if (!inRange(point)) return;
+            const at = project(point);
+            if (!at || Math.max(Math.abs(at.x), Math.abs(at.y)) > SEARCH_REACH) return;
+            seen.set(id, { id, callsign: properties.callsign || '', path, mission, point, ...markerLook(properties) });
+        };
+
+        for (const cot of this.cots.values()) {
+            if (cot.is_self || this.pendingDelete.has(cot.id)) continue;
+            consider(cot.id, cot.path || '/', cot);
+        }
+
+        clearTimeout(this.viewableExpiry);
+        this.viewableExpiry = setTimeout(() => this.viewable.clear(), VIEWABLE_MS);
+        for (const guid of this.viewable.keys()) {
+            if (!missions.includes(guid)) this.viewable.delete(guid);
+        }
+
+        for (const guid of missions) {
+            let cached = this.viewable.get(guid);
+            if (!cached || Date.now() - cached.at > VIEWABLE_MS) {
+                const sub = await Subscription.from(guid, { subscribed: true });
+                cached = { at: Date.now(), features: sub ? await sub.feature.list() : [] };
+                this.viewable.set(guid, cached);
+            }
+            for (const feat of cached.features) {
+                consider(feat.id, feat.path || '/', feat, guid);
+            }
+        }
+
+        return Array.from(seen.values());
     }
 
     /**
