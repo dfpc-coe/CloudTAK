@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.25.0 - 2026-12-31
+
 - :bug: The accuracy of a user's own position was lost when it was converted to CoT, so TAK Server received `ce` 9999999, and every GPS fix sent over the WebSocket was arbitrated as a manual location - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2157
 - :tada: Add a `Share Link` button to the video window, disabled unless the Video Lease is secure, creating a link to watch the stream in a browser without a CloudTAK account. The link expires after a duration chosen when it is created (7 days at most) and stops working when the read credentials of the lease are rotated
 - :rocket: A Video Lease lists RTSPS and RTMPS addresses when the Media Server has encryption turned on for them, and each protocol shows whether it is encrypted
