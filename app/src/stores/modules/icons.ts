@@ -14,6 +14,8 @@
  *  - `<iconsetUid>:<path>`   - iconset icons served from Dexie; an icon that
  *                              hasn't synced locally renders a placeholder
  *                              immediately and is swapped in once fetched
+ *  - `base64://<data>`       - PNG embedded in the CoT itself. The id carries
+ *                              the content, so identical images are decoded once
  *
  * Bulk hydration of the Dexie icon cache is owned by the Atlas worker (see
  * workers/atlas-sync.ts) and primes the offline cache; only iconsets whose
@@ -27,6 +29,7 @@ import IconsetManager from '../../base/iconset.ts';
 import Sprite from '../../base/sprite.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { isMilsymIcon, symbolImageData } from '../../utils/milsymbol.ts';
+import { isEmbeddedIcon, parseEmbeddedIcon } from '../../utils/embedded-icon.ts';
 
 /** Longest edge (px) of a rasterized SVG iconset icon; the source aspect ratio is preserved. */
 const SVG_RENDER_SIZE = 32;
@@ -170,7 +173,7 @@ export default class IconManager {
      * to a built-in spritesheet icon the style loads up front
      */
     resolvable(id: string): boolean {
-        return isMilsymIcon(id) || id.includes('-colored-') || id.includes(':');
+        return isMilsymIcon(id) || isEmbeddedIcon(id) || id.includes('-colored-') || id.includes(':');
     }
 
     private async resolveImage(id: string): Promise<void> {
@@ -182,6 +185,9 @@ export default class IconManager {
                 'Unhandled missing style image',
                 { imageId: id }
             );
+        } else if (isEmbeddedIcon(id)) {
+            // Before the `-colored-` check: URL-safe Base64 can contain it
+            await this.loadEmbeddedImage(id);
         } else if (isMilsymIcon(id)) {
             this.addImage(id, symbolImageData(id));
         } else if (id.includes('-colored-')) {
@@ -196,6 +202,23 @@ export default class IconManager {
             this.addColoredImage(id, baseId, color);
         } else {
             await this.loadIconsetImage(id);
+        }
+    }
+
+    /** An unusable payload draws the placeholder, and is not decoded again */
+    private async loadEmbeddedImage(id: string): Promise<void> {
+        try {
+            const { bytes, width, height } = parseEmbeddedIcon(id);
+
+            this.addImage(id, await createImageBitmap(new Blob([bytes], { type: 'image/png' }), {
+                resizeWidth: width,
+                resizeHeight: height,
+                resizeQuality: 'high'
+            }));
+        } catch (error) {
+            // The id is the whole payload - too long to log or to key on
+            this.logWarnOnce(`embedded:${id}`, 'Invalid embedded icon, using fallback', { error });
+            this.addImage(id, this.getFallbackImage());
         }
     }
 

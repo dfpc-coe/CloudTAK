@@ -24,6 +24,7 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: Draw icons embedded in a CoT `usericon` as `base64://` URL-safe PNGs, as sent by ATAK and TAKX, on live and Data Sync features - #2183
 ### v14.23.1 - 2026-12-30
 
 - :bug: Hide Radial Edit button when CoT is machine created

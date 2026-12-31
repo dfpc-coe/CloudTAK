@@ -313,7 +313,12 @@ export default function styles(id: string, opts: {
                 // DOM previews use to request the same image
                 'icon-image': [
                     'case',
-                    ['all', ['has', 'marker-color'], ['!=', ['slice', ['get', 'icon'], 0, 4], '2525']],
+                    [
+                        'all',
+                        ['has', 'marker-color'],
+                        ['!=', ['slice', ['get', 'icon'], 0, 4], '2525'],
+                        ['!=', ['slice', ['get', 'icon'], 0, 9], 'base64://']
+                    ],
                     ['concat', ['get', 'icon'], '-colored-', ['slice', ['get', 'marker-color'], 1]],
                     ['get', 'icon']
                 ],

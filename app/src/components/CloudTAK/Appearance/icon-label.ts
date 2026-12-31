@@ -1,5 +1,6 @@
 import Icon from '../../../base/icon.ts';
 import Iconset from '../../../base/iconset.ts';
+import { isEmbeddedIcon } from '../../../utils/embedded-icon.ts';
 
 /**
  * Human readable label for an Iconset icon key - "Fire (Incident)" for
@@ -7,6 +8,8 @@ import Iconset from '../../../base/iconset.ts';
  * cached locally
  */
 export async function iconsetIconLabel(icon: string): Promise<string> {
+    if (isEmbeddedIcon(icon)) return 'Embedded image';
+
     const { iconset: uid, path } = Icon.parse(icon) ?? { iconset: '', path: icon };
     const name = Icon.leaf(path);
 
