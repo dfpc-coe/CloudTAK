@@ -24,6 +24,21 @@ t CHANGELOG
 
 ### Pending Release
 
+### v14.26.0 - 2027-01-01
+
+- :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)
+- :tada: Plugin API: `api.cot.sections` adds sections to the Details tab of the CoT view, each able to offer itself in the More menu while the property it edits is unset
+- :tada: Plugin API: `api.query` adds panels to the Query view
+- :rocket: Plugin API: everything a plugin registers other than its routes is removed after `disable()` - menu items, controls, feature actions, CoT sections, Query panels, bottom bar items, floating panes and history popups & styles. Plugins must register in `enable()`, anything registered in `install()` is not restored after the first `disable()`
+- :rocket: Radial menu actions, CoT view sections and Query panels are registered by core plugins through the Plugin API, with new `cot`, `sensors` and `query` core plugins. Route names and paths are unchanged
+- :rocket: `Navigate` is registered once by the Routes plugin and shown in the CoT, Event, Device and Query views
+- :rocket: The `Add ...` entries in the More menu of a CoT follow the order of the sections they add, and `Buffer` uses the same icon there as in the radial menu
+- :bug: The radial menu offered `Play` for a CoT with a video block but no URL, which did nothing
+- :bug: A radial menu opened on a marker that has since been removed closes instead of offering `Details`
+- :arrow_up: Update `@tak-ps/node-tak` to 12.54.1 - the file configuration of TAK Server 5.8-RELEASE105 could not be read, as the server answers `400` rather than `404` on `/Marti/api/files/config` and the fallback to `/files/api/config` never ran - Closes: https://github.com/dfpc-coe/node-tak/issues/55
+- :white_check_mark: Add tests for the feature action, CoT section and Query panel registries, the core registrations, the radial menu, the Query view and navigation targets
+- :white_check_mark: The import notification test ignores the periodic `status` WebSocket message, which could arrive before the import message
+
 ### v14.25.0 - 2026-12-31
 
 - :bug: The accuracy of a user's own position was lost when it was converted to CoT, so TAK Server received `ce` 9999999, and every GPS fix sent over the WebSocket was arbitrated as a manual location - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2157
