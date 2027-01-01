@@ -16,12 +16,17 @@ describe('roleLabel', () => {
     });
 
     it('prefers a custom role abbreviation over the fallback role', () => {
-        expect(roleLabel({ role: 'HQ', customRoleAbbreviation: 'SO' })).toBe('SO');
+        expect(roleLabel({ role: 'HQ', abbr: 'SO' })).toBe('SO');
+    });
+
+    it('reads a custom role as ATAK sends it', () => {
+        const group = { exrole: 'Controller', role: 'HQ', name: 'White', abbr: 'IC' };
+        expect(roleLabel(group)).toBe('IC');
     });
 
     it('uses the role when the abbreviation is blank or not a string', () => {
-        expect(roleLabel({ role: 'HQ', customRoleAbbreviation: '  ' })).toBe('HQ');
-        expect(roleLabel({ role: 'HQ', customRoleAbbreviation: 7 })).toBe('HQ');
+        expect(roleLabel({ role: 'HQ', abbr: '  ' })).toBe('HQ');
+        expect(roleLabel({ role: 'HQ', abbr: 7 })).toBe('HQ');
     });
 
     it('is blank for a missing group or an unknown role', () => {
@@ -32,8 +37,8 @@ describe('roleLabel', () => {
     });
 
     it('cleans and caps the abbreviation, which another client wrote', () => {
-        expect(roleLabel({ customRoleAbbreviation: ' S\u0000 O\u200B\n' })).toBe('SO');
-        expect(roleLabel({ customRoleAbbreviation: 'ABCDEFG' })).toBe('ABC');
-        expect(roleLabel({ customRoleAbbreviation: '🚒🚒🚒🚒' })).toBe('🚒🚒🚒');
+        expect(roleLabel({ abbr: ' S\u0000 O\u200B\n' })).toBe('SO');
+        expect(roleLabel({ abbr: 'ABCDEFG' })).toBe('ABC');
+        expect(roleLabel({ abbr: '🚒🚒🚒🚒' })).toBe('🚒🚒🚒');
     });
 });

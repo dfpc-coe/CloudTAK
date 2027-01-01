@@ -15,15 +15,16 @@ export const ROLE_LABEL_MAX = 3;
 /**
  * The letters for a CoT `<__group>`, or '' for a plain dot
  *
- * A custom role (ATAK role file) sends its own abbreviation and a built-in
- * `role` as the fallback for clients without the file, so the abbreviation wins.
+ * A custom role (ATAK role file) sends its name as `exrole`, its letters as
+ * `abbr` and a built-in `role` as the fallback for clients without custom roles,
+ * so the letters win.
  * It is free text from another client, hence the clean up and the cap
  */
-export function roleLabel(group?: { role?: unknown; customRoleAbbreviation?: unknown }): string {
+export function roleLabel(group?: { role?: unknown; abbr?: unknown }): string {
     if (!group) return '';
 
-    if (typeof group.customRoleAbbreviation === 'string') {
-        const custom = Array.from(group.customRoleAbbreviation.replace(/[\p{C}\p{Z}]/gu, ''))
+    if (typeof group.abbr === 'string') {
+        const custom = Array.from(group.abbr.replace(/[\p{C}\p{Z}]/gu, ''))
             .slice(0, ROLE_LABEL_MAX)
             .join('');
 
