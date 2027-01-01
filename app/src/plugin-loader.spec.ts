@@ -108,6 +108,17 @@ describe('plugin loader', () => {
         await expect(mod.unloadPlugins()).resolves.toBe(false);
     });
 
+    it('releases what a plugin registered when the map unloads', async () => {
+        const mod = await loader();
+        release.mockClear();
+
+        await mod.setPluginsEnabled(true);
+        expect(release).not.toHaveBeenCalled();
+
+        await mod.setPluginsEnabled(false);
+        expect(release).toHaveBeenCalledTimes(1);
+    });
+
     it('does not install a plugin this app cannot run', async () => {
         const mod = await loader(null);
 

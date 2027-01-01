@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { featureActions, resolveFeatureActions } from './feature-actions.ts';
+import { effectScope, nextTick, ref } from 'vue';
+import { featureActions, resolveFeatureActions, useFeatureActions } from './feature-actions.ts';
 import type { FeatureSubject } from './feature-actions.ts';
 
 const icon = {};
@@ -59,5 +60,29 @@ describe('resolveFeatureActions', () => {
         featureActions.remove('plugin');
 
         expect(await labels()).toEqual(['radial', 'Group']);
+    });
+
+    it('follows the subject and the registry', async () => {
+        const subject = ref<FeatureSubject | undefined>();
+        const scope = effectScope();
+        const actions = scope.run(() => useFeatureActions('radial', () => subject.value))!;
+        const settle = async () => { await nextTick(); await Promise.resolve(); await Promise.resolve(); };
+
+        await settle();
+        expect(actions.value).toEqual([]);
+
+        subject.value = entity;
+        await settle();
+        expect(actions.value.map((action) => action.key)).toEqual(['entity', 'early']);
+
+        featureActions.add({ key: 'added', order: 10, subjects: ['entity'], radial: true, label: 'Added', icon });
+        await settle();
+        expect(actions.value.map((action) => action.key)).toEqual(['added', 'entity', 'early']);
+
+        subject.value = undefined;
+        await settle();
+        expect(actions.value).toEqual([]);
+
+        scope.stop();
     });
 });
