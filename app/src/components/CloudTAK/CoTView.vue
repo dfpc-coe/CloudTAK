@@ -76,51 +76,10 @@
                     />
                 </TablerIconButton>
 
-                <TablerIconButton
-                    v-if='cot.is_route || cot.geometry.type === "Point"'
-                    :title='isNavigating ? "End Navigation" : "Navigate"'
-                    @click='toggleNavigation'
-                >
-                    <IconNavigationFilled
-                        v-if='isNavigating'
-                        :size='actionIconSize'
-                        stroke='1'
-                        class='text-blue'
-                    />
-                    <IconNavigation
-                        v-else
-                        :size='actionIconSize'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-
-                <TablerIconButton
-                    v-if='cot.geometry.type === "Point"'
-                    :title='isLocked ? "Unlock" : "Lock On"'
-                    @click='toggleLock'
-                >
-                    <IconLock
-                        v-if='isLocked'
-                        :size='actionIconSize'
-                        stroke='1'
-                    />
-                    <IconLockOpen
-                        v-else
-                        :size='actionIconSize'
-                        stroke='1'
-                    />
-                </TablerIconButton>
-
-                <TablerIconButton
-                    v-if='cot.properties.video && cot.properties.video.url'
-                    title='View Video Stream'
-                    @click='floatStore.addCOT(String(route.params.uid))'
-                >
-                    <IconPlayerPlay
-                        :size='actionIconSize'
-                        stroke='1'
-                    />
-                </TablerIconButton>
+                <FeatureActionButtons
+                    :actions='toolbarActions'
+                    :size='actionIconSize'
+                />
 
                 <TablerIconButton
                     title='Share'
@@ -183,132 +142,32 @@
 
                         <template #dropdown>
                             <MenuDropdownItem
-                                v-if='is_editable'
-                                label='Edit Geometry'
-                                @click='editGeometry'
+                                v-for='action in menuActions'
+                                :key='action.key'
+                                :label='action.label'
+                                @click='action.onClick?.()'
                             >
                                 <template #icon>
-                                    <IconPencil
+                                    <component
+                                        :is='action.icon'
                                         :size='18'
                                         stroke='1.5'
                                     />
                                 </template>
                             </MenuDropdownItem>
 
-                            <MenuDropdownItem
-                                v-if='canChat'
-                                label='Chat'
-                                @click='router.push(`/menu/chats/new?callsign=${cot.properties.callsign}&uid=${cot.id}`)'
-                            >
-                                <template #icon>
-                                    <IconMessage
-                                        :size='18'
-                                        stroke='1.5'
-                                    />
-                                </template>
-                            </MenuDropdownItem>
-
-                            <MenuDropdownItem
-                                v-if='hasGeoJSONTransforms'
-                                label='Buffer'
-                                @click='openBufferInput'
-                            >
-                                <template #icon>
-                                    <IconAdjustments
-                                        :size='18'
-                                        stroke='1.5'
-                                    />
-                                </template>
-                            </MenuDropdownItem>
-
-                            <MenuDropdownItem
-                                v-if='canOrthogonalize'
-                                label='Orthogonalize'
-                                @click='orthogonalizeGeometry'
-                            >
-                                <template #icon>
-                                    <IconBorderCornerSquare
-                                        :size='18'
-                                        stroke='1.5'
-                                    />
-                                </template>
-                            </MenuDropdownItem>
-
-                            <MenuDropdownItem
-                                v-if='cot.geometry.type === "LineString" && !cot.is_route'
-                                label='Convert to Route'
-                                @click='cot.toRoute()'
-                            >
-                                <template #icon>
-                                    <IconRoute
-                                        :size='18'
-                                        stroke='1.5'
-                                    />
-                                </template>
-                            </MenuDropdownItem>
-
-                            <template v-if='is_editable && canAddProperty'>
+                            <template v-if='addable.length'>
                                 <li><hr class='dropdown-divider'></li>
 
                                 <MenuDropdownItem
-                                    v-if='addable.attachments'
-                                    label='Add Attachment'
-                                    @click='updatePropertyAttachment([])'
+                                    v-for='section in addable'
+                                    :key='section.key'
+                                    :label='section.add!.label'
+                                    @click='updateProperty(section.add!.property, section.add!.value())'
                                 >
                                     <template #icon>
-                                        <IconPaperclip
-                                            :size='18'
-                                            stroke='1.5'
-                                        />
-                                    </template>
-                                </MenuDropdownItem>
-
-                                <MenuDropdownItem
-                                    v-if='addable.links'
-                                    label='Add External Links'
-                                    @click='updateProperty("links", [])'
-                                >
-                                    <template #icon>
-                                        <IconLink
-                                            :size='18'
-                                            stroke='1.5'
-                                        />
-                                    </template>
-                                </MenuDropdownItem>
-
-                                <MenuDropdownItem
-                                    v-if='addable.video'
-                                    label='Add Video'
-                                    @click='updateProperty("video", { url: "" })'
-                                >
-                                    <template #icon>
-                                        <IconMovie
-                                            :size='18'
-                                            stroke='1.5'
-                                        />
-                                    </template>
-                                </MenuDropdownItem>
-
-                                <MenuDropdownItem
-                                    v-if='addable.sensor'
-                                    label='Add Sensor'
-                                    @click='updateProperty("sensor", {})'
-                                >
-                                    <template #icon>
-                                        <IconCone
-                                            :size='18'
-                                            stroke='1.5'
-                                        />
-                                    </template>
-                                </MenuDropdownItem>
-
-                                <MenuDropdownItem
-                                    v-if='addable.geofence'
-                                    label='Add Geofence'
-                                    @click='updateProperty("geofence", { elevationMonitored: false, tracking: false })'
-                                >
-                                    <template #icon>
-                                        <IconFence
+                                        <component
+                                            :is='section.add!.icon'
                                             :size='18'
                                             stroke='1.5'
                                         />
@@ -491,56 +350,11 @@
                         @submit='updateProperty("remarks", $event)'
                     />
 
-                    <PropertyAttachments
-                        v-if='!cot.properties.contact'
-                        :key='cot.properties.id'
-                        :model-value='cot.properties.attachments || []'
-                        :subscription='subscription'
-                        :edit='!cot.is_machine_generated'
-                        @update:model-value='updatePropertyAttachment($event)'
-                    />
-
-                    <PropertyGeofence
-                        v-if='cot.properties.geofence'
-                        :geofence='cot.properties.geofence'
-                    />
-
-                    <PropertyLinks
-                        v-if='cot.properties.links'
-                        :cot='cot'
-                        :edit='is_editable'
-                    />
-
-                    <PropertyVideo
-                        v-if='cot.properties.video !== undefined'
-                        :key='cot.properties.id'
-                        :cot='cot'
-                    />
-
-                    <PropertySensor
-                        v-if='cot.properties.sensor !== undefined'
-                        :key='cot.properties.id'
-                        :cot='cot'
-                    />
-
-                    <PropertyRadSensor
-                        v-if='cot.properties.radsensordetail'
-                        :radsensordetail='cot.properties.radsensordetail'
-                    />
-
-                    <PropertyChemSensor
-                        v-if='cot.properties.chemsensordetail'
-                        :chemsensordetail='cot.properties.chemsensordetail'
-                    />
-
-                    <PropertyBioSensor
-                        v-if='cot.properties.biosensordetail'
-                        :biosensordetail='cot.properties.biosensordetail'
-                    />
-
-                    <PropertyMetadata
-                        v-if='cot.properties.takv && Object.keys(cot.properties.takv).length'
-                        :cot='cot'
+                    <component
+                        :is='section.component'
+                        v-for='section in sections'
+                        :key='section.key'
+                        v-bind='section.props ? section.props(sectionContext!) : { cot }'
                     />
                 </div>
                 <div v-else-if='mode === "channels"'>
@@ -570,19 +384,11 @@
         @done='share = false'
         @close='share = false'
     />
-
-    <BufferInput
-        v-if='bufferCotId'
-        :cot-id='bufferCotId'
-        @close='bufferCotId = null'
-    />
 </template>
 
 <script setup lang='ts'>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
-import turfOrthogonalize from '@turf/orthogonalize';
-import BufferInput from './Inputs/BufferInput.vue';
 import MenuTemplate from './util/MenuTemplate.vue';
 import type COT from '../../base/cot.ts';
 import type { DBTaxonomy } from '../../database.ts';
@@ -611,6 +417,7 @@ import PropertyBattery from './Property/PropertyBattery.vue';
 import PropertyFactRow from './util/PropertyFactRow.vue';
 import PropertyTabs, { type PropertyTab } from './util/PropertyTabs.vue';
 import MenuDropdownItem from './util/MenuDropdownItem.vue';
+import FeatureActionButtons from './util/FeatureActionButtons.vue';
 import Type2525 from '@tak-ps/node-cot/2525';
 
 function isSIDCType(type: string): boolean {
@@ -618,43 +425,20 @@ function isSIDCType(type: string): boolean {
 }
 import PropertyDistance from './Property/PropertyDistance.vue';
 import PropertyBearing from './Property/PropertyBearing.vue';
-import PropertySensor from './Property/PropertySensor.vue';
 import PropertyPhone from './Property/PropertyPhone.vue';
 import PropertyCreator from './Property/PropertyCreator.vue';
 import PropertyEmail from './Property/PropertyEmail.vue';
 import PropertySpeed from './Property/PropertySpeed.vue';
 import Breadcrumb from './util/Breadcrumb.vue';
 import PropertyElevation from './Property/PropertyElevation.vue';
-import PropertyAttachments from './Property/PropertyAttachments.vue';
-import PropertyLinks from './Property/PropertyLinks.vue';
-import PropertyVideo from './Property/PropertyVideo.vue';
 import PropertyTimes from './Property/PropertyTimes.vue';
-import PropertyMetadata from './Property/PropertyMetadata.vue';
-import PropertyGeofence from './Property/PropertyGeofence.vue';
-import PropertyRadSensor from './Property/PropertyRadSensor.vue';
-import PropertyChemSensor from './Property/PropertyChemSensor.vue';
-import PropertyBioSensor from './Property/PropertyBioSensor.vue';
 import {
-    IconPencil,
-    IconMovie,
     IconRoute,
-    IconCone,
     IconStar,
     IconStarFilled,
-    IconMessage,
     IconDotsVertical,
-    IconPlayerPlay,
     IconShare2,
     IconZoomPan,
-    IconLink,
-    IconPaperclip,
-    IconFence,
-    IconAdjustments,
-    IconBorderCornerSquare,
-    IconLock,
-    IconLockOpen,
-    IconNavigation,
-    IconNavigationFilled,
     IconBug,
     IconAffiliate,
     IconListDetails,
@@ -662,8 +446,10 @@ import {
 import Subscriptions from './util/Subscriptions.vue';
 import { server } from '../../std.ts';
 import { useMapStore } from '../../stores/map.ts';
-import { useNavigationStore } from '../../plugins/routes/navigation.ts';
-import { useFloatStore } from '../../stores/float.ts';
+import { useFeatureActions } from '../../stores/modules/feature-actions.ts';
+import type { FeatureSubject } from '../../stores/modules/feature-actions.ts';
+import { cotSections } from '../../stores/modules/cot-sections.ts';
+import type { CoTSectionContext } from '../../stores/modules/cot-sections.ts';
 import { useDeviceStore } from '../../stores/device.ts';
 import ProfileConfig from '../../base/profile.ts';
 import OverlayManager from '../../base/overlay.ts';
@@ -673,10 +459,6 @@ import { useRouteTab } from '../../utils/route-tab.ts';
 import { setCircleRadius } from '../../base/cot/ellipse.ts';
 
 const mapStore = useMapStore();
-const navigation = useNavigationStore();
-
-const floatStore = useFloatStore();
-
 const deviceStore = useDeviceStore();
 
 const terrainBasemapId = computed<number | null>(() => {
@@ -713,7 +495,6 @@ const mode = useRouteTab({
     fallback: 'details',
 });
 const breadcrumbLive = ref(false);
-const bufferCotId = ref<string | null>(null);
 
 // Lines and polygons edit stroke/fill; points edit affiliation/type/marker
 // when they are Atom types, Custom Points or MIL-STD symbols
@@ -730,22 +511,6 @@ const actionIconSize = 28;
 // the device is offline
 const offlineEntity = ref<CoreEntityRef | undefined>(undefined);
 const retrying = ref(false);
-
-const isNavigating = computed(() => {
-    return navigation.active
-        && !!cot.value
-        && navigation.cotId === cot.value.id;
-});
-
-async function toggleNavigation() {
-    if (!cot.value) return;
-
-    if (isNavigating.value) {
-        navigation.stop();
-    } else {
-        await navigation.start(cot.value.id);
-    }
-}
 
 const currentTime = ref(new Date());
 const interval = ref<ReturnType<typeof setInterval> | undefined>();
@@ -852,49 +617,43 @@ const lineGeometry = computed(() => {
     return cot.value.geometry;
 });
 
-const isLocked = computed(() => {
-    if (!cot.value) return false;
-    const id = cot.value.properties.id || cot.value.id;
-    return mapStore.locked.length > 0 && mapStore.locked[mapStore.locked.length - 1] === id;
-});
-
-const hasGeoJSONTransforms = computed(() => {
-    return !!cot.value && cot.value.geometry.type !== 'GeometryCollection';
-});
-
-const canOrthogonalize = computed(() => {
-    return !!cot.value
-        && is_editable.value
-        && cot.value.geometry.type === 'Polygon'
-        && !cot.value.properties.shape?.ellipse;
-});
-
-const canChat = computed(() => {
-    return !!cot.value && !!cot.value.properties.group && !cot.value.is_self;
-});
-
-const hasMoreActions = computed(() => {
-    return is_editable.value || canChat.value || hasGeoJSONTransforms.value;
-});
-
-/** Optional property groups the CoT does not carry yet */
-const addable = computed(() => {
-    if (!cot.value) {
-        return { attachments: false, links: false, video: false, sensor: false, geofence: false };
-    }
-
-    const properties = cot.value.properties;
+const sectionContext = computed<CoTSectionContext | undefined>(() => {
+    if (!cot.value) return undefined;
 
     return {
-        attachments: properties.attachments === undefined,
-        links: properties.links === undefined,
-        video: properties.video === undefined,
-        sensor: properties.sensor === undefined,
-        geofence: properties.geofence === undefined && cot.value.geometry.type === 'Polygon',
+        cot: cot.value,
+        editable: !!is_editable.value,
+        subscription: subscription.value
     };
 });
 
-const canAddProperty = computed(() => Object.values(addable.value).some(Boolean));
+const subject = computed<FeatureSubject | undefined>(() => {
+    return cot.value ? { kind: 'cot', cot: cot.value, editable: !!is_editable.value } : undefined;
+});
+
+const toolbarActions = useFeatureActions('toolbar', () => subject.value);
+const menuActions = useFeatureActions('menu', () => subject.value);
+
+const sections = computed(() => {
+    const value = cot.value;
+    if (!value) return [];
+
+    return cotSections.items.value.filter((section) => !section.visible || section.visible(value));
+});
+
+/** Sections offered in the More menu because the CoT does not carry their property yet */
+const addable = computed(() => {
+    const value = cot.value;
+    if (!value || !is_editable.value) return [];
+
+    return cotSections.items.value.filter((section) => {
+        return section.add
+            && value.properties[section.add.property] === undefined
+            && (!section.add.visible || section.add.visible(value));
+    });
+});
+
+const hasMoreActions = computed(() => menuActions.value.length > 0 || addable.value.length > 0);
 
 const hasSpeed = computed(() => {
     return !!cot.value && cot.value.properties.speed !== undefined && !isNaN(cot.value.properties.speed);
@@ -910,17 +669,6 @@ const battery = computed<number | undefined>(() => {
     const battery = parseInt(String(cot.value.properties.status.battery));
     return isNaN(battery) ? undefined : battery;
 });
-
-function toggleLock() {
-    if (!cot.value) return;
-    const id = cot.value.properties.id || cot.value.id;
-
-    if (isLocked.value) {
-        mapStore.locked = mapStore.locked.filter(l => l !== id);
-    } else {
-        mapStore.locked.push(id);
-    }
-}
 
 // load_cot redirects to the Entity View if the network has come back
 async function retryEntity(): Promise<void> {
@@ -1040,40 +788,10 @@ function updateRadius(radius: number): void {
     });
 }
 
-async function editGeometry() {
-    if (!cot.value) return;
-    mapStore.draw.edit(cot.value);
-}
-
-function openBufferInput(): void {
-    if (!cot.value) return;
-    bufferCotId.value = cot.value.properties.id || String(cot.value.id);
-}
-
-function orthogonalizeGeometry(): void {
-    if (!cot.value || cot.value.geometry.type !== 'Polygon') return;
-
-    void cot.value.update({
-        geometry: turfOrthogonalize(cot.value.geometry)
-    });
-}
-
 async function fetchType() {
     if (!cot.value) return;
 
     type.value = await cot.value.resolveType();
-}
-
-function updatePropertyAttachment(hashes: string[]) {
-    if (!cot.value) return;
-
-    if (!cot.value.properties.attachments) {
-        cot.value.properties.attachments = [];
-    }
-
-    cot.value.properties.attachments = hashes
-
-    cot.value.update({});
 }
 
 async function deleteCOT() {
@@ -1081,7 +799,6 @@ async function deleteCOT() {
     await mapStore.worker.db.remove(cot.value.id, {
         mission: !!subscription.value
     });
-    bufferCotId.value = null;
     router.push('/');
 }
 </script>

@@ -137,7 +137,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import CopyField from '../../components/CloudTAK/util/CopyField.vue';
-import { useLivestreamStore } from '../../stores/livestream.ts';
+import { useLivestreamStore } from './livestream.ts';
 import {
     TablerNone,
     TablerAlert,

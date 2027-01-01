@@ -171,7 +171,6 @@
                 v-else-if='mapStore.radial.mode'
                 :key='`${mapStore.radial.mode}:${mapStore.radial.cot?.properties?.id ?? ""}`'
                 @close='closeRadial'
-                @click='handleRadial($event)'
             />
 
             <template
@@ -184,12 +183,6 @@
                     @close='floatStore.panes.delete(float.uid)'
                 />
             </template>
-
-            <BufferInput
-                v-if='bufferCotId'
-                :cot-id='bufferCotId'
-                @close='bufferCotId = null'
-            />
 
             <template v-if='upload.shown'>
                 <TablerModal>
@@ -226,7 +219,6 @@
 
 <script setup lang='ts'>
 import GeoJSONInput from './Inputs/GeoJSONInput.vue';
-import BufferInput from './Inputs/BufferInput.vue';
 import { ref, shallowRef, watch, computed, toRaw, markRaw, nextTick, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import GPSPanel from './GPSPanel/GPSPanel.vue';
 import PluginPane from './PluginPane.vue';
@@ -241,7 +233,6 @@ import WarnConfiguration, { isPermissionsWarningDismissed } from './util/WarnCon
 import type { WarnConfigurationPage } from './util/WarnConfiguration.vue';
 import GenericBottomPane from './GenericBottomPane.vue';
 import type { MapGeoJSONFeature, LngLatLike, MapMouseEvent } from 'maplibre-gl';
-import type { Feature } from '../../types.ts';
 import {
     IconLocationPin,
     IconLocation,
@@ -257,10 +248,6 @@ import {
 } from '@tak-ps/vue-tabler';
 import { LocationState, WorkerMessageType } from '../../utils/events.ts';
 import type { WorkerMessage } from '../../utils/events.ts';
-import { v4 as randomUUID } from 'uuid';
-import { lineString as turfLineString, point as turfPoint } from '@turf/helpers';
-import nearestPointOnLine from '@turf/nearest-point-on-line';
-import lineSplit from '@turf/line-split';
 import COT from '../../base/cot.ts';
 import MapLoading from './MapLoading.vue';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -274,11 +261,9 @@ import { useFloatStore } from '../../stores/float.ts';
 import Upload from '../util/Upload.vue';
 import { stdurl } from '../../std.ts';
 import ProfileConfig from '../../base/profile.ts';
-import { cutOverlayFeature } from './util/featureCut.ts';
 import { isIOSPlatform, isNativePlatform, addAppLifecycleListeners } from '../../utils/capacitor.ts';
 import { addSharedFilesListener, type SharedFile } from '@cloudtak/share-intake';
 import { TimeoutError } from '../../utils/async.ts';
-import { copyFeatureToClipboard, readFeatureFromClipboard } from '../../stores/device/clipboard.ts';
 import MissionInviteModal from '../../plugins/missions/MissionInviteModal.vue';
 
 const mapStore = useMapStore();
@@ -314,8 +299,6 @@ const upload = shallowRef<{
     files: [],
     count: 0
 })
-
-const bufferCotId = ref<string | null>(null)
 
 const inviteMission = ref<{
     name: string;
@@ -715,179 +698,6 @@ function fileUpload(event: unknown) {
         router.push(`/menu/imports/${imp.imports[0].uid}`)
     }
 }
-
-async function handleRadial(event: string): Promise<void> {
-    if (!mapStore.radial.cot) return;
-    if (!mapStore.radial.cot.properties) mapStore.radial.cot.properties = {};
-
-    if (event === 'cot:view') {
-        router.push(`/cot/${mapStore.radial.cot.properties.id}`);
-        closeRadial()
-    } else if (event === 'cot:play') {
-        await floatStore.addCOT(mapStore.radial.cot.properties.id);
-        closeRadial()
-    } else if (event === 'cot:delete') {
-        const cot = mapStore.radial.cot;
-        closeRadial()
-
-        if (route.name === 'home-menu-cot' && route.params.uid === (cot.properties.id || cot.id)) {
-            router.push('/');
-        }
-
-        await mapStore.worker.db.remove(String(cot.properties.id || cot.id), {
-            mission: true
-        })
-
-        await mapStore.refresh();
-    } else if (event === 'cot:lock') {
-        mapStore.locked.push(mapStore.radial.cot.properties ? mapStore.radial.cot.properties.id : mapStore.radial.cot.id);
-        closeRadial()
-    } else if (event === 'cot:edit') {
-        const cot = await mapStore.worker.db.get(mapStore.radial.cot.properties.id || mapStore.radial.cot.id, {
-            mission: true
-        })
-
-        if (!cot) throw new Error('Cannot Find COT Marker');
-        await mapStore.draw.edit(cot);
-
-        closeRadial()
-    } else if (event === 'feat:view') {
-        selectFeat(mapStore.radial.cot as MapGeoJSONFeature);
-        closeRadial()
-    } else if (event === 'feat:cut') {
-        await cutOverlayFeature(mapStore, mapStore.radial.cot as MapGeoJSONFeature);
-        closeRadial()
-    } else if (event === 'context:new') {
-        const feat = toRaw(mapStore.radial.cot as Feature) as Feature;
-
-        await mapStore.worker.db.add(feat, {
-            authored: true,
-            // Fresh id from the contextmenu - it cannot already be in a Mission
-            skipMissionLookup: true
-        });
-
-        await mapStore.refresh();
-        closeRadial()
-    } else if (event === 'cot:copy') {
-        const cotFeat = await mapStore.worker.db.get(
-            mapStore.radial.cot.properties.id || String(mapStore.radial.cot.id),
-            { mission: true }
-        );
-
-        closeRadial();
-        if (!cotFeat) throw new Error('Cannot find COT to copy');
-
-        await copyFeatureToClipboard({
-            id: cotFeat.id,
-            type: 'Feature',
-            path: cotFeat.path || '/',
-            properties: cotFeat.properties,
-            geometry: cotFeat.geometry
-        } as Feature);
-    } else if (event === 'context:paste') {
-        const lngLat = mapStore.radial.lngLat;
-        closeRadial();
-
-        if (!lngLat) throw new Error('Cannot determine paste location');
-
-        const feat = await readFeatureFromClipboard();
-        if (!feat) throw new Error('Clipboard does not contain a GeoJSON Point Feature');
-
-        const id = randomUUID();
-        feat.id = id;
-        feat.properties.id = id;
-
-        feat.geometry = {
-            type: 'Point',
-            coordinates: [lngLat.lng, lngLat.lat]
-        };
-        feat.properties.center = [lngLat.lng, lngLat.lat];
-
-        // Pasted features are authored copies - archive so they survive going stale
-        feat.properties.archived = true;
-
-        await mapStore.worker.db.add(feat, {
-            authored: true,
-            // Fresh id - it cannot already be in a Mission
-            skipMissionLookup: true
-        });
-
-        await mapStore.refresh();
-    } else if (event === 'context:info') {
-        // @ts-expect-error Figure out geometry.coordinates type
-        router.push(`/query/${encodeURIComponent(mapStore.radial.cot.geometry.coordinates.join(','))}`);
-        closeRadial()
-    } else if (event === 'cot:geometry-buffer') {
-        bufferCotId.value = mapStore.radial.cot.properties.id || String(mapStore.radial.cot.id);
-        closeRadial();
-    } else if (event === 'cot:geometry-split') {
-        const cotFeat = await mapStore.worker.db.get(
-            mapStore.radial.cot.properties.id || String(mapStore.radial.cot.id),
-            { mission: true }
-        );
-
-        if (!cotFeat) throw new Error('Cannot find COT to split');
-        if (cotFeat.geometry.type !== 'LineString') throw new Error('Can only split LineString geometries');
-
-        const line = turfLineString(cotFeat.geometry.coordinates as [number, number][]);
-        const click = turfPoint([mapStore.radial.lngLat!.lng, mapStore.radial.lngLat!.lat]);
-
-        const snapped = nearestPointOnLine(line, click);
-        const split = lineSplit(line, snapped);
-
-        if (split.features.length < 2) {
-            closeRadial();
-            throw new Error('Cannot split: click point is too close to a line endpoint');
-        }
-
-        const coordsA = split.features[0].geometry.coordinates as [number, number][];
-        const coordsB = split.features[1].geometry.coordinates as [number, number][];
-
-        const now = new Date();
-        const idA = randomUUID();
-        const idB = randomUUID();
-
-        const baseProps = { ...cotFeat.properties };
-
-        const featA: Feature = {
-            id: idA,
-            type: 'Feature',
-            path: cotFeat.path || '/',
-            properties: {
-                ...baseProps,
-                id: idA,
-                callsign: `${cotFeat.properties.callsign} (1)`,
-                time: now.toISOString(),
-                start: now.toISOString(),
-            },
-            geometry: { type: 'LineString', coordinates: coordsA }
-        };
-
-        const featB: Feature = {
-            id: idB,
-            type: 'Feature',
-            path: cotFeat.path || '/',
-            properties: {
-                ...baseProps,
-                id: idB,
-                callsign: `${cotFeat.properties.callsign} (2)`,
-                time: now.toISOString(),
-                start: now.toISOString(),
-            },
-            geometry: { type: 'LineString', coordinates: coordsB }
-        };
-
-        closeRadial();
-        await mapStore.worker.db.remove(String(cotFeat.id), { mission: true });
-        await mapStore.worker.db.add(featA, { authored: true });
-        await mapStore.worker.db.add(featB, { authored: true });
-        await mapStore.refresh();
-    } else {
-        closeRadial()
-        throw new Error(`Unimplemented Radial Action: ${event}`);
-    }
-}
-
 </script>
 
 <style>

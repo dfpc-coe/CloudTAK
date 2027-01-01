@@ -87,8 +87,8 @@ import {
 import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import FeaturesTabs from './FeaturesTabs.vue';
 import SearchSortFilter from '../../components/CloudTAK/util/SearchSortFilter.vue';
-import StandardCoreDevice from '../../components/CloudTAK/util/StandardCoreDevice.vue';
-import type { DeviceRow } from '../../components/CloudTAK/util/StandardCoreDevice.vue';
+import StandardCoreDevice from './StandardCoreDevice.vue';
+import type { DeviceRow } from './StandardCoreDevice.vue';
 import type COT from '../../base/cot.ts';
 import Icon from '../../base/icon.ts';
 import type { CoreDevice, CoreDeviceList } from '../../types.ts';

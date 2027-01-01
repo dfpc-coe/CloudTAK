@@ -21,6 +21,12 @@ function kvDelete(key: string): void {
     KV.delete(key).catch((err) => console.warn(`Failed to remove persisted ${key}`, err));
 }
 
+export type NavigationTarget = {
+    id?: string;
+    name?: string;
+    coordinates?: Position;
+};
+
 export const useNavigationStore = defineStore('navigation', {
     state: (): {
         active: boolean;
@@ -147,6 +153,29 @@ export const useNavigationStore = defineStore('navigation', {
 
             kvDelete(KV_COT);
             kvDelete(KV_CALLSIGN);
+        },
+        /**
+         * Whether navigation is under way to a CoT, by id, or to a place
+         * that is not backed by one, by its coordinates
+         */
+        isTarget: function(target: NavigationTarget): boolean {
+            if (!this.active) return false;
+            if (this.cotId) return this.cotId === target.id;
+
+            const coords = target.coordinates;
+            return !!coords
+                && !!this.destination
+                && this.destination[0] === coords[0]
+                && this.destination[1] === coords[1];
+        },
+        toggle: async function(target: NavigationTarget): Promise<void> {
+            if (this.isTarget(target)) {
+                this.stop();
+            } else if (target.id && (!target.coordinates || await useMapStore().worker.db.get(target.id))) {
+                await this.start(target.id);
+            } else if (target.coordinates) {
+                this.to(target.coordinates.slice(0, 2), target.name);
+            }
         },
         reverse: function(): void {
             if (!control || !this.active || this.mode === 'point') return;

@@ -83,7 +83,7 @@ import StyleLayer from '../../components/ETL/Styling/Layer.vue';
 import {
     TablerIconButton,
 } from '@tak-ps/vue-tabler'
-import JSONModal from '../../components/CloudTAK/util/JSONModal.vue';
+import JSONModal from './JSONModal.vue';
 import {
     IconChevronDown,
     IconChevronRight,

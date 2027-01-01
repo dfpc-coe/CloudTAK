@@ -73,23 +73,10 @@
                     />
                 </TablerIconButton>
 
-                <TablerIconButton
-                    v-if='hasMap'
-                    :title='isNavigating ? "End Navigation" : "Navigate"'
-                    @click='toggleNavigation'
-                >
-                    <IconNavigationFilled
-                        v-if='isNavigating'
-                        :size='actionIconSize'
-                        stroke='1'
-                        class='text-blue'
-                    />
-                    <IconNavigation
-                        v-else
-                        :size='actionIconSize'
-                        stroke='1'
-                    />
-                </TablerIconButton>
+                <FeatureActionButtons
+                    :actions='toolbarActions'
+                    :size='actionIconSize'
+                />
 
                 <TablerIconButton
                     v-if='is_editable && hasMap'
@@ -361,8 +348,6 @@ import {
     IconLockOpen,
     IconPencil,
     IconZoomPan,
-    IconNavigation,
-    IconNavigationFilled,
     IconCircleX,
     IconPlayerStop,
     IconPlayerPlay,
@@ -400,7 +385,8 @@ import { server } from '../../std.ts';
 import { db, liveQuery } from '../../database.ts';
 import { missingRequiredForms } from '../../utils/column-forms.ts';
 import { useMapStore } from '../../stores/map.ts';
-import { useNavigationStore } from '../../plugins/routes/navigation.ts';
+import { useFeatureActions } from '../../stores/modules/feature-actions.ts';
+import FeatureActionButtons from './util/FeatureActionButtons.vue';
 import { useEntityAccess } from '../../utils/entity-access.ts';
 import { useRouteTab } from '../../utils/route-tab.ts';
 import { entityMarkerProperties, entityAppearance } from '../../utils/core-entity.ts';
@@ -419,7 +405,6 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const mapStore = useMapStore();
-const navigation = useNavigationStore();
 
 const embedded = computed(() => props.eventId !== undefined);
 const eventKey = computed(() => props.eventId ?? String(route.params.event || ''));
@@ -732,28 +717,16 @@ function flyTo(): void {
     });
 }
 
-const isNavigating = computed(() => {
-    if (!navigation.active || !event.value) return false;
-    if (navigation.cotId) return navigation.cotId === event.value.id;
+const toolbarActions = useFeatureActions('toolbar', () => {
+    if (!hasMap.value || !event.value?.geometry) return undefined;
 
-    const coords = event.value.geometry?.coordinates;
-    return !!coords
-        && !!navigation.destination
-        && navigation.destination[0] === coords[0]
-        && navigation.destination[1] === coords[1];
+    return {
+        kind: 'entity',
+        id: event.value.id,
+        name: event.value.name,
+        coordinates: event.value.geometry.coordinates
+    };
 });
-
-async function toggleNavigation(): Promise<void> {
-    if (!event.value) return;
-
-    if (isNavigating.value) {
-        navigation.stop();
-    } else if (await mapStore.worker.db.get(event.value.id)) {
-        await navigation.start(event.value.id);
-    } else {
-        navigation.to(event.value.geometry.coordinates.slice(0, 2), event.value.name);
-    }
-}
 
 // The geometry change is synced back to the Event API by the Atlas Database
 // when the edit finishes

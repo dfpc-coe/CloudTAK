@@ -17,6 +17,9 @@ import server from './server/index.ts';
 import history from './history/index.ts';
 import settings from './settings/index.ts';
 import map from './map/index.ts';
+import cot from './cot/index.ts';
+import sensors from './sensors/index.ts';
+import query from './query/index.ts';
 
 export const corePlugins: CorePlugin[] = [
     features,
@@ -37,6 +40,9 @@ export const corePlugins: CorePlugin[] = [
     history,
     settings,
     map,
+    cot,
+    sensors,
+    query,
 ];
 
 export function installCorePlugins(api: CorePluginAPI): void {

@@ -1,8 +1,12 @@
-import { IconBroadcast, IconVideo } from '@tabler/icons-vue';
+import { defineAsyncComponent } from 'vue';
+import { IconBroadcast, IconMovie, IconPlayerPlay, IconVideo } from '@tabler/icons-vue';
 import router from '../../router.ts';
 import { CONTROL_GROUP_MAP } from '../../stores/modules/controls.ts';
-import { useLivestreamStore } from '../../stores/livestream.ts';
+import { useFloatStore } from '../../stores/float.ts';
+import { useLivestreamStore } from './livestream.ts';
 import type { CorePlugin } from '../types.ts';
+
+const PropertyVideo = defineAsyncComponent(() => import('./PropertyVideo.vue'));
 
 export default {
     install(api) {
@@ -34,6 +38,31 @@ export default {
             color: '#d63939',
             visible: () => useLivestreamStore().active,
             onClick: () => { void router.push('/menu/videos/live'); }
+        });
+
+        api.feature.actions.add({
+            key: 'play',
+            order: 400,
+            subjects: ['cot'],
+            radial: true,
+            toolbar: true,
+            label: (ctx) => ctx.surface === 'radial' ? 'Play' : 'View Video Stream',
+            icon: IconPlayerPlay,
+            visible: ({ subject }) => !!subject.cot.properties.video?.url,
+            onClick: ({ subject }) => useFloatStore().addCOT(subject.cot.id)
+        });
+
+        api.cot.sections.add({
+            key: 'video',
+            order: 600,
+            component: PropertyVideo,
+            visible: (cot) => cot.properties.video !== undefined,
+            add: {
+                label: 'Add Video',
+                icon: IconMovie,
+                property: 'video',
+                value: () => ({ url: '' })
+            }
         });
 
         api.menu.add({

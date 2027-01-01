@@ -194,7 +194,7 @@ import type { Server, Package, Feature } from '../../types.ts';
 import { server } from '../../std.ts';
 import { formatBytes } from '../../utils/bytes.ts';
 import Share from '../../components/CloudTAK/util/Share.vue';
-import InlineExpiration from '../../components/CloudTAK/util/InlineExpiration.vue';
+import InlineExpiration from './InlineExpiration.vue';
 import InlineGroupSelect from '../../components/CloudTAK/util/InlineGroupSelect.vue';
 import InlineKeywords from '../../components/CloudTAK/util/InlineKeywords.vue';
 import GroupManager from '../../base/group.ts';

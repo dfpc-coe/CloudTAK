@@ -15,7 +15,7 @@ const CHECK_TIMEOUT_MS = 30 * 1000;
 let host: { app: Vue.App, api: PluginAPI } | undefined;
 let enabled = false;
 
-const instances = new Map<string, PluginInstance>();
+const instances = new Map<string, { instance: PluginInstance, api: PluginAPI }>();
 
 /** Runtime plugins loaded in this session, by id, as the version each was loaded at */
 export const runningPlugins = Vue.reactive(new Map<string, Plugin>());
@@ -48,18 +48,31 @@ export function initPluginLoader(app: Vue.App, api: PluginAPI): void {
 export async function setPluginsEnabled(state: boolean): Promise<void> {
     enabled = state;
 
-    for (const instance of instances.values()) {
-        await (state ? instance.enable() : instance.disable());
+    for (const { instance, api } of instances.values()) {
+        if (state) {
+            await instance.enable();
+        } else {
+            await disable(instance, api);
+        }
+    }
+}
+
+async function disable(instance: PluginInstance, api: PluginAPI): Promise<void> {
+    try {
+        await instance.disable();
+    } finally {
+        api.release();
     }
 }
 
 export async function installPlugin(id: string, plugin: PluginStatic, identity?: PluginIdentity): Promise<void> {
     if (!host) throw new Error('Plugin loader is not initialised');
 
-    const instance = await plugin.install(host.app, identity ? host.api.scoped(identity) : host.api);
+    const api = host.api.scoped(identity);
+    const instance = await plugin.install(host.app, api);
     if (enabled) await instance.enable();
 
-    instances.set(id, instance);
+    instances.set(id, { instance, api });
 }
 
 /** Install the plugin on this device and run it - installing one is the user's consent to run it */
@@ -95,12 +108,12 @@ export async function unloadPlugin(id: string): Promise<void> {
     runningPlugins.delete(id);
     pluginUpdates.delete(id);
 
-    const instance = instances.get(id);
-    if (!instance) return;
+    const running = instances.get(id);
+    if (!running) return;
 
     instances.delete(id);
 
-    await instance.disable();
+    await disable(running.instance, running.api);
 }
 
 /** Unload every runtime plugin, resolving true when any had been running */

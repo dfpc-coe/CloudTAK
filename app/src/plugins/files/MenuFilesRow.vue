@@ -266,7 +266,7 @@
 <script setup lang='ts'>
 import type { ProfileFile } from '../../types.ts';
 import StandardItem from '../../components/CloudTAK/util/StandardItem.vue';
-import OfflineDownloader from '../../components/CloudTAK/util/OfflineDownloader.vue';
+import OfflineDownloader from './OfflineDownloader.vue';
 import OfflineBadge from '../../components/CloudTAK/util/OfflineBadge.vue';
 import {
     TablerDelete,

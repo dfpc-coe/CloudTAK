@@ -63,7 +63,7 @@ import MenuTemplate from '../../components/CloudTAK/util/MenuTemplate.vue';
 import { stdurl } from '../../std.ts';
 import { useMapStore } from '../../stores/map.ts';
 import Upload from '../../components/util/Upload.vue';
-import IconCombineds from '../../components/CloudTAK/util/Icons.vue';
+import IconCombineds from './Icons.vue';
 import IconsetEditModal from './EditModal.vue';
 import {
     TablerAlert,

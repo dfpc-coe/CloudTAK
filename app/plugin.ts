@@ -8,6 +8,16 @@ import { useFloatStore } from './src/stores/float.ts';
 import type { MenuItemConfig, MenuBadge, MenuItem } from './src/stores/modules/menu.ts';
 import type { BottomBarItemConfig } from './src/stores/modules/bottombar.ts';
 import type { ControlConfig, ControlBadge } from './src/stores/modules/controls.ts';
+import { featureActions } from './src/stores/modules/feature-actions.ts';
+import type {
+    FeatureActionConfig, FeatureActionContext, FeatureActionSurface, FeatureActionRadial, FeatureActionToolbar,
+    FeatureSubject, FeatureSubjectKind
+} from './src/stores/modules/feature-actions.ts';
+import { cotSections } from './src/stores/modules/cot-sections.ts';
+import type { CoTSectionConfig, CoTSectionContext } from './src/stores/modules/cot-sections.ts';
+import { queryPanels } from './src/stores/modules/query-panels.ts';
+import type { QueryPanelConfig } from './src/stores/modules/query-panels.ts';
+import type COT from './src/base/cot.ts';
 import { db, type DBFeature, type DBFeatureHistory, FeatureHistorySource } from './src/database.ts';
 import FeatureHistory, { type FeatureHistory_ListOptions } from './src/base/feature-history.ts';
 import ProfileConfig from './src/base/profile.ts';
@@ -24,6 +34,11 @@ const FloatingGeneric = defineAsyncComponent(() => import('./src/components/Clou
 export type { MenuItemConfig, MenuBadge, MenuItem };
 export type { BottomBarItemConfig };
 export type { ControlConfig, ControlBadge };
+export type { FeatureActionConfig, FeatureActionContext, FeatureActionSurface, FeatureActionRadial, FeatureActionToolbar };
+export type { FeatureSubject, FeatureSubjectKind };
+export type { CoTSectionConfig, CoTSectionContext };
+export type { QueryPanelConfig };
+export type { COT };
 export type { DBFeature };
 export type { DBFeatureHistory };
 export type { FeatureHistory_ListOptions };
@@ -138,14 +153,42 @@ export class PluginAPI {
     }
 
     /**
-     * The same API bound to one plugin, so calls that are namespaced per
-     * plugin - such as `settings` - know which plugin is asking
-     * @param plugin The server's record of the plugin
+     * The same API handed to one plugin, recording what is registered
+     * through it so that `release` can remove it
+     * @param plugin The server's record of the plugin, which calls that are
+     *               namespaced per plugin - such as `settings` - need
      */
-    scoped(plugin: PluginIdentity): PluginAPI {
+    scoped(plugin?: PluginIdentity): PluginAPI {
         const api = Object.create(this) as PluginAPI;
-        api.plugin = { id: plugin.id, name: plugin.name };
+        if (plugin) api.plugin = { id: plugin.id, name: plugin.name };
+        api.owned = new Map();
         return api;
+    }
+
+    private owned?: Map<string, () => void>;
+
+    private own(id: string, undo: () => void): void {
+        this.owned?.set(id, undo);
+    }
+
+    /**
+     * Remove everything the plugin registered other than its routes: menu
+     * items, controls, feature actions, CoT sections, Query panels, bottom
+     * bar items, floating panes and history popups and styles. CloudTAK
+     * calls this after `disable`, so a plugin registers in `enable` and only
+     * has to undo in `disable` what it did outside this API
+     */
+    release(): void {
+        const owned = Array.from(this.owned?.values() || []);
+        this.owned?.clear();
+
+        for (const undo of owned) {
+            try {
+                undo();
+            } catch (err) {
+                console.warn('Failed to remove a plugin registration', err);
+            }
+        }
     }
 
     /**
@@ -170,6 +213,7 @@ export class PluginAPI {
 
                 try {
                     mapStore.menu.addMenuItem(item);
+                    this.own(`menu:${item.key}`, () => this.menu.remove(item.key));
                 } catch (err) {
                     console.warn('Failed to add menu item, map not loaded?', err);
                 }
@@ -203,6 +247,7 @@ export class PluginAPI {
              */
             add: (control: ControlConfig) => {
                 mapStore.controls.addControl(control);
+                this.own(`control:${control.key}`, () => this.controls.remove(control.key));
             },
             /**
              * Remove a control from the map
@@ -290,6 +335,29 @@ export class PluginAPI {
                     }
                     return db.feature.toArray();
                 })) as Observable<DBFeature[]>;
+            },
+
+            /**
+             * Manage the actions offered on a feature: in the radial menu and
+             * in the button rows and More menu of the CoT, Event, Device and
+             * Query views
+             */
+            actions: {
+                /**
+                 * Add an action, replacing any action with the same key
+                 * @param action The action configuration
+                 */
+                add: <K extends FeatureSubjectKind>(action: FeatureActionConfig<K>) => {
+                    featureActions.add(action as unknown as FeatureActionConfig);
+                    this.own(`action:${action.key}`, () => featureActions.remove(action.key));
+                },
+                /**
+                 * Remove an action
+                 * @param key The key of the action to remove
+                 */
+                remove: (key: string) => {
+                    featureActions.remove(key);
+                }
             }
         }
     }
@@ -340,6 +408,50 @@ export class PluginAPI {
 
                 const body = await std(url) as { type: string; features: DBFeature[] };
                 return body.features || [];
+            },
+
+            /**
+             * Manage the sections of the Details tab of the CoT view
+             */
+            sections: {
+                /**
+                 * Add a section, replacing any section with the same key
+                 * @param section The section configuration
+                 */
+                add: (section: CoTSectionConfig) => {
+                    cotSections.add(section);
+                    this.own(`section:${section.key}`, () => cotSections.remove(section.key));
+                },
+                /**
+                 * Remove a section
+                 * @param key The key of the section to remove
+                 */
+                remove: (key: string) => {
+                    cotSections.remove(key);
+                }
+            }
+        }
+    }
+
+    /**
+     * Manage the panels of the Query view, which describes a point on the map
+     */
+    get query() {
+        return {
+            /**
+             * Add a panel, replacing any panel with the same key
+             * @param panel The panel configuration
+             */
+            add: (panel: QueryPanelConfig) => {
+                queryPanels.add(panel);
+                this.own(`panel:${panel.key}`, () => queryPanels.remove(panel.key));
+            },
+            /**
+             * Remove a panel
+             * @param key The key of the panel to remove
+             */
+            remove: (key: string) => {
+                queryPanels.remove(key);
             }
         }
     }
@@ -476,6 +588,7 @@ export class PluginAPI {
                      */
                     set: (key: string, renderer: HistoryPopupRenderer): void => {
                         mapStore.history.setPopup(key, renderer);
+                        this.own(`popup:${key}`, () => this.breadcrumb.history.popup.remove(key));
                     },
                     /**
                      * Remove a previously registered renderer
@@ -502,6 +615,7 @@ export class PluginAPI {
                      */
                     set: (key: string, styler: HistoryPointStyler): void => {
                         mapStore.history.setStyle(key, styler);
+                        this.own(`style:${key}`, () => this.breadcrumb.history.style.remove(key));
                     },
                     /**
                      * Remove a previously registered styler
@@ -545,6 +659,8 @@ export class PluginAPI {
                     _actions: opts.actions ? markRaw(opts.actions) : undefined,
                     _props: opts.props ? markRaw(opts.props) : {},
                 };
+
+                this.own(`float:${opts.uid}`, () => floatStore.delete(opts.uid));
 
                 const pane = floatStore.add({
                     uid: opts.uid,
@@ -702,6 +818,7 @@ export class PluginAPI {
             add: (item: BottomBarItemConfig) => {
                 try {
                     mapStore.bottomBar.addItem(item);
+                    this.own(`bottomBar:${item.key}`, () => this.bottomBar.remove(item.key));
                 } catch (err) {
                     console.warn('Failed to add bottom bar item, map not loaded?', err);
                 }

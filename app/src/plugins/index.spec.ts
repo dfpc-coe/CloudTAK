@@ -9,23 +9,44 @@ vi.mock('../stores/app.ts', () => ({ useAppStore: () => ({}) }));
 import { installCorePlugins } from './index.ts';
 import type { MenuItemConfig } from '../stores/modules/menu.ts';
 import type { ControlConfig } from '../stores/modules/controls.ts';
+import type { FeatureActionConfig, FeatureActionSurface, FeatureSubjectKind } from '../stores/modules/feature-actions.ts';
+import type { CoTSectionConfig } from '../stores/modules/cot-sections.ts';
+import type { QueryPanelConfig } from '../stores/modules/query-panels.ts';
 import router, { hasPath } from '../router.ts';
 
 const menus: MenuItemConfig[] = [];
 const controls: ControlConfig[] = [];
+const actions: FeatureActionConfig[] = [];
+const sections: CoTSectionConfig[] = [];
+const panels: QueryPanelConfig[] = [];
+
+const registries = {
+    feature: { actions: { add: (action: unknown) => actions.push(action as FeatureActionConfig), remove: () => undefined } },
+    cot: { sections: { add: (section: CoTSectionConfig) => sections.push(section), remove: () => undefined } },
+    query: { add: (panel: QueryPanelConfig) => panels.push(panel), remove: () => undefined }
+};
 
 installCorePlugins({
+    ...registries,
     routes: { add: () => undefined },
     menu: { add: (item) => menus.push(item), remove: () => undefined },
     controls: { add: (control) => controls.push(control), remove: () => undefined }
 });
+
+for (const items of [actions, sections, panels]) items.sort((a, b) => a.order! - b.order!);
+
+function offered(surface: FeatureActionSurface, subject: FeatureSubjectKind): string[] {
+    return actions
+        .filter((action) => action[surface] && action.subjects.includes(subject))
+        .map((action) => action.key);
+}
 
 menus.sort((a, b) => a.order! - b.order!);
 controls.sort((a, b) => a.order! - b.order!);
 
 describe('corePlugins', () => {
     it('have unique keys and positions', () => {
-        for (const items of [menus, controls]) {
+        for (const items of [menus, controls, sections, panels]) {
             expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
             expect(new Set(items.map((item) => item.order)).size).toBe(items.length);
             expect(items.every((item) => typeof item.order === 'number')).toBe(true);
@@ -40,10 +61,32 @@ describe('corePlugins', () => {
         expect(controls.every((control) => control.group === 'map')).toBe(true);
     });
 
+    it('register the feature actions of each surface and subject in display order', () => {
+        expect(new Set(actions.map((action) => action.key)).size).toBe(actions.length);
+
+        expect(offered('radial', 'cot')).toEqual([
+            'edit', 'delete', 'lock-on', 'play', 'geometry-change', 'geometry-split', 'geometry-buffer', 'copy', 'view'
+        ]);
+        expect(offered('radial', 'feature')).toEqual(['cut', 'view']);
+        expect(offered('radial', 'point')).toEqual(['new', 'paste', 'info']);
+        expect(offered('toolbar', 'cot')).toEqual(['navigate', 'lock', 'play']);
+        expect(offered('menu', 'cot')).toEqual(['edit', 'chat', 'geometry-buffer', 'orthogonalize', 'route-convert']);
+        expect(offered('toolbar', 'entity')).toEqual(['navigate']);
+        expect(offered('toolbar', 'point')).toEqual(['navigate', 'route-new']);
+    });
+
+    it('register the CoT sections and Query panels in display order', () => {
+        expect(sections.map((section) => section.key)).toEqual([
+            'attachments', 'geofence', 'links', 'video', 'sensor', 'sensor-rad', 'sensor-chem', 'sensor-bio', 'metadata'
+        ]);
+        expect(panels.map((panel) => panel.key)).toEqual(['elevation', 'weather', 'sun', 'magnetic']);
+    });
+
     it('register the route each menu item points at', () => {
         expect(hasPath(router, '/menu/features')).toBe(false);
 
         installCorePlugins({
+            ...registries,
             routes: { add: (route, parent) => router.addRoute(parent!, route) },
             menu: { add: () => undefined, remove: () => undefined },
             controls: { add: () => undefined, remove: () => undefined }
@@ -121,6 +164,7 @@ describe('corePlugins', () => {
             'home-menu-history',
             'home-menu-chats',
             'home-menu-chat',
+            'home-menu-query',
         ]) {
             expect(router.hasRoute(name), name).toBe(true);
         }
