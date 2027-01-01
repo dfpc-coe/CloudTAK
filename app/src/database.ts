@@ -65,6 +65,13 @@ export enum FeatureHistorySource {
     Live = 'live',
     /** Loaded from the TAK Server CoT history */
     History = 'history',
+    /**
+     * The user's own position as the device recorded it by itself - copied
+     * from the native location log, which keeps recording while the WebView
+     * is suspended. Kept so the reports a TAK Server missed can be sent from
+     * them, and only drawn while the user's own trail is live.
+     */
+    Device = 'device',
 }
 
 /**

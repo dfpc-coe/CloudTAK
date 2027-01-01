@@ -6,6 +6,8 @@ import ProfileConfig from '../base/profile.ts';
 import ServerManager from '../base/server.ts';
 import GroupManager from '../base/group.ts';
 import COT from '../base/cot.ts';
+import FeatureHistory, { DEVICE_HISTORY_RETENTION_MS } from '../base/feature-history.ts';
+import { FeatureHistorySource } from '../database.ts';
 
 /**
  * Marker/icon styling the user's own position must never put on the wire:
@@ -27,6 +29,20 @@ export type ProfileLocationState = {
     battery?: number | null
     charging?: boolean | null
 }
+
+/** A fix recorded by the device, e.g. by the native location log while the WebView was suspended */
+export type ProfileLocationFix = {
+    /** Epoch ms the fix was taken */
+    timestamp: number
+    /** [longitude, latitude] */
+    coordinates: number[]
+    accuracy?: number | null
+    altitude?: number | null
+    speed?: number | null
+    course?: number | null
+}
+
+const DEFAULT_LOCATION_FREQ_MS = 5000;
 
 export type SelfSensor = NonNullable<Feature['properties']['sensor']>;
 
@@ -558,6 +574,101 @@ export default class AtlasProfile {
         if (this.username && this.server && !this.atlas.broadcastStandby) {
             await this.CoT(...this.selfArgs());
         }
+    }
+
+    /**
+     * Keep the fixes the device logged on its own - the positions the WebView
+     * missed while it was suspended in the background - as `device` history
+     * points of the user's own position, so the reports a TAK Server missed
+     * can be sent from them.
+     *
+     * The device logs every fix - often one a second - so they are thinned to
+     * the reporting frequency, and a fix that falls next to a point already
+     * recorded (a live breadcrumb written while foregrounded, or an earlier
+     * copy of the same log) is skipped.
+     *
+     * No trail is created for them: `device` points are only drawn while the
+     * user has live breadcrumbs turned on for themselves.
+     *
+     * @returns the number of points written
+     */
+    async ingestLocationLog(fixes: ProfileLocationFix[]): Promise<number> {
+        // Thrown rather than answered with 0 so the caller keeps the fixes for a later attempt
+        if (!this.username || !this.server) throw new Error('Profile must be loaded before the location log is ingested');
+        // A manual location is the position the user chose to report - where the device was is not
+        if (this.location.source === LocationState.Preset) return 0;
+
+        const uid = this.uid();
+        const cutoff = Date.now() - DEVICE_HISTORY_RETENTION_MS;
+
+        const sorted = fixes
+            .filter((fix) => {
+                return Number.isFinite(fix.timestamp)
+                    && fix.timestamp >= cutoff
+                    && fix.coordinates.length >= 2
+                    && Number.isFinite(fix.coordinates[0])
+                    && Number.isFinite(fix.coordinates[1]);
+            })
+            .sort((a, b) => a.timestamp - b.timestamp);
+
+        if (!sorted.length) return 0;
+
+        const gap = Number(this.profile_loc_freq?.value) || DEFAULT_LOCATION_FREQ_MS;
+
+        // Oldest first
+        const recorded = (await FeatureHistory.list({
+            uid,
+            start: sorted[0].timestamp - gap,
+            end: sorted[sorted.length - 1].timestamp + gap
+        })).map((row) => row.time);
+
+        const features: Feature[] = [];
+        let next = 0;
+        let last = -Infinity;
+
+        for (const fix of sorted) {
+            if (fix.timestamp - last < gap) continue;
+
+            // Step past the points this fix is clear of
+            while (next < recorded.length && recorded[next] <= fix.timestamp - gap) next++;
+            if (next < recorded.length && recorded[next] < fix.timestamp + gap) continue;
+
+            last = fix.timestamp;
+            features.push(this.loggedFeature(fix));
+        }
+
+        if (!features.length) return 0;
+
+        return await this.atlas.db.breadcrumb.ingest(features, {
+            source: FeatureHistorySource.Device,
+            untracked: true
+        });
+    }
+
+    /** The user's own position as it was when the device logged the fix */
+    private loggedFeature(fix: ProfileLocationFix): Feature {
+        const feat = this.selfFeature(
+            fix.coordinates.slice(0, 2),
+            typeof fix.accuracy === 'number' ? fix.accuracy : undefined,
+            fix.altitude
+        );
+
+        const properties = feat.properties as Record<string, unknown>;
+        const time = new Date(fix.timestamp).toISOString();
+
+        properties.time = time;
+        properties.start = time;
+        properties.stale = new Date(fix.timestamp + (1000 * 60)).toISOString();
+
+        // selfFeature() reports these as they are now, not as they were then
+        delete properties.status;
+        delete properties.video;
+        delete properties.sensor;
+
+        if (typeof fix.speed === 'number' && Number.isFinite(fix.speed)) properties.speed = fix.speed;
+        if (typeof fix.course === 'number' && Number.isFinite(fix.course)) properties.course = fix.course;
+
+        return feat;
     }
 
     async CoT(coords?: number[], accuracy?: number, altitude?: number | null): Promise<void> {

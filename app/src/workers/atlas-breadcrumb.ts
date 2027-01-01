@@ -9,6 +9,11 @@ const NOTIFY_BATCH_MS = 250;
 
 export type BreadcrumbIngestOptions = {
     source?: FeatureHistorySource;
+    /**
+     * Write the points without creating trail metadata for their UIDs, so a
+     * UID the user never asked to track is not listed in the History menu
+     */
+    untracked?: boolean;
 };
 
 /**
@@ -184,8 +189,10 @@ export default class AtlasBreadcrumb {
 
         const count = await FeatureHistory.put(rows);
 
-        for (const [uid, info] of meta) {
-            await this.ensureTrail(uid, info);
+        if (!opts.untracked) {
+            for (const [uid, info] of meta) {
+                await this.ensureTrail(uid, info);
+            }
         }
 
         this.notify(meta.keys());

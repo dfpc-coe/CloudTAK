@@ -338,6 +338,35 @@ export const useMapStore = defineStore('cloudtak', {
             await atlasWorker.setToken(token);
         },
 
+        /**
+         * Copy the fixes the native location log recorded - it keeps writing
+         * while the WebView is suspended - into the history of the user's own
+         * position. They are only drawn while live breadcrumbs are on for them.
+         * Only called while foregrounded: it writes to IndexedDB.
+         */
+        importLocationLog: async function(): Promise<void> {
+            if (!isNativePlatform() || !atlasWorker || this.backgrounded) return;
+
+            try {
+                const imported = await useDeviceStore().geolocation.drainLocationLog(async (positions: Position[]) => {
+                    // Thrown rather than skipped so the page stays in the log
+                    if (this.backgrounded) throw new Error('App was backgrounded');
+
+                    await this.worker.profile.ingestLocationLog(positions.map((position) => ({
+                        timestamp: position.timestamp,
+                        coordinates: [ position.coords.longitude, position.coords.latitude ],
+                        accuracy: position.coords.accuracy,
+                        altitude: position.coords.altitude,
+                        speed: position.coords.speed,
+                        course: position.coords.heading
+                    })));
+                });
+
+                if (imported) console.log(`Read ${imported} fix(es) from the native location log`);
+            } catch (err) {
+                console.warn('Failed to import the native location log', err);
+            }
+        },
         startLocationWatch: async function() {
             const deviceStore = useDeviceStore();
 
@@ -666,6 +695,10 @@ export const useMapStore = defineStore('cloudtak', {
                     console.warn('Atlas worker did not acknowledge resume', err);
                 }
             }
+
+            // Not awaited: a long time in the background leaves a long log,
+            // and the map should not wait on it to refresh
+            void this.importLocationLog();
 
             // iOS may have killed the tile workers while backgrounded. MapLibre
             // only checks on visibilitychange, which WKWebView fires unreliably,
@@ -1353,6 +1386,9 @@ export const useMapStore = defineStore('cloudtak', {
             syncPush(deviceStore.getMessagingToken());
 
             await this.startLocationWatch();
+
+            // The log outlives the app - pick up what a previous run left behind
+            void this.importLocationLog();
 
             const sprites = IconManager.defaultSprite();
 

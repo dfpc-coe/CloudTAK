@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :tada: `Mobile` The positions recorded by the device while the app is in the background are copied into the local `feature_history` table when the app returns to the foreground - they are only drawn as part of the user's own trail while live breadcrumbs are turned on for themselves
+
 ### v14.26.0 - 2027-01-01
 
 - :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)

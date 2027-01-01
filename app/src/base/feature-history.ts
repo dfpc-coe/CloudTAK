@@ -13,6 +13,7 @@ import {
     liveQuery,
     withDbRetry,
     FeatureHistorySource,
+    type DBBreadcrumb,
     type DBFeatureHistory
 } from '../database.ts';
 import type { Feature } from '../types.ts';
@@ -27,6 +28,12 @@ export type FeatureHistory_Input = {
 
 /** Rows older than this are pruned - matches the longest window TAK Server will answer */
 export const HISTORY_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Device rows are kept longer - they are the only record of where the device
+ * was until the reports a TAK Server missed have been sent from them
+ */
+export const DEVICE_HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type FeatureHistory_ListOptions = {
     uid?: string;
@@ -48,7 +55,19 @@ function toTime(value: number | string | Date | undefined, fallback: number): nu
     return Number.isNaN(time) ? fallback : time;
 }
 
+function notDevice(row: DBFeatureHistory): boolean {
+    return row.source !== FeatureHistorySource.Device;
+}
+
 export default class FeatureHistory {
+    /**
+     * Whether a row belongs on the map and in the History menu. Device rows
+     * are a record first - they only join the trail while it is live.
+     */
+    static shown(row: Pick<DBFeatureHistory, 'source'>, trail?: Pick<DBBreadcrumb, 'live'>): boolean {
+        return row.source !== FeatureHistorySource.Device || trail?.live === true;
+    }
+
     /** Report time of a feature in epoch ms - CoT `time`, then `start`; null when neither parses */
     static timeOf(feature: FeatureHistory_Input): number | null {
         const raw = feature.properties.time ?? feature.properties.start;
@@ -129,11 +148,17 @@ export default class FeatureHistory {
         return db.feature_history.count();
     }
 
-    /** Point count and time range per UID */
-    static async spans(): Promise<Map<string, FeatureHistory_Span>> {
+    /**
+     * Point count and time range per UID, of the rows that are shown() -
+     * `live` is the UIDs whose trail is live
+     */
+    static async spans(live: Iterable<string> = []): Promise<Map<string, FeatureHistory_Span>> {
         const spans = new Map<string, FeatureHistory_Span>();
+        const liveUids = new Set(live);
 
         await db.feature_history.orderBy('[uid+time]').each((row) => {
+            if (!this.shown(row, { live: liveUids.has(row.uid) })) return;
+
             const span = spans.get(row.uid);
             if (span) {
                 span.count++;
@@ -150,18 +175,37 @@ export default class FeatureHistory {
         return (await db.feature_history.orderBy('uid').uniqueKeys()) as string[];
     }
 
-    static async clear(uid?: string): Promise<void> {
+    /**
+     * Delete the rows of a UID, or of every UID. Device rows stay unless
+     * `device` is set - removing a trail from the map must not cost the
+     * record of where the device was.
+     */
+    static async clear(uid?: string, opts: { device?: boolean } = {}): Promise<void> {
         await withDbRetry(async () => {
-            if (uid) {
+            if (uid && opts.device) {
                 await db.feature_history.where('uid').equals(uid).delete();
-            } else {
+            } else if (uid) {
+                await db.feature_history.where('uid').equals(uid).filter(notDevice).delete();
+            } else if (opts.device) {
                 await db.feature_history.clear();
+            } else {
+                await db.feature_history.filter(notDevice).delete();
             }
         });
     }
 
-    /** Delete rows reported before the given epoch ms, returning how many went */
-    static async prune(before: number = Date.now() - HISTORY_RETENTION_MS): Promise<number> {
-        return withDbRetry(() => db.feature_history.where('time').below(before).delete());
+    /**
+     * Delete rows reported before the given epoch ms, returning how many
+     * went. Device rows go by their own, longer, retention.
+     */
+    static async prune(
+        before: number = Date.now() - HISTORY_RETENTION_MS,
+        deviceBefore: number = Math.min(before, Date.now() - DEVICE_HISTORY_RETENTION_MS)
+    ): Promise<number> {
+        return withDbRetry(async () => {
+            const drawn = await db.feature_history.where('time').below(before).filter(notDevice).delete();
+            const device = await db.feature_history.where('time').below(deviceBefore).delete();
+            return drawn + device;
+        });
     }
 }

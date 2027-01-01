@@ -3,7 +3,8 @@ import type { Position } from '@capacitor/geolocation';
 import { BackgroundGeolocation } from '@capgo/background-geolocation';
 import type {
     CallbackError as BackgroundGeolocationError,
-    Location as BackgroundLocation
+    Location as BackgroundLocation,
+    LocationLogEntry
 } from '@capgo/background-geolocation';
 import { isNativePlatform } from '../../utils/capacitor.ts';
 import { PermissionQuery, normalizePermissionState } from './shared.ts';
@@ -32,6 +33,7 @@ export class GeolocationPermission {
     private restartTimer: ReturnType<typeof setTimeout> | null = null;
     private restartAttempts = 0;
     private starting: Promise<void> | null = null;
+    private draining: Promise<number> | null = null;
 
     private static readonly RESTART_BASE_MS = 2000;
     private static readonly RESTART_MAX_MS = 60000;
@@ -41,6 +43,8 @@ export class GeolocationPermission {
     // the initial position instead.
     private static readonly SEED_TIMEOUT_MS = 10000;
     private static readonly SEED_MAX_AGE_MS = 30000;
+
+    private static readonly LOG_PAGE_SIZE = 1000;
 
     static supportsLocationRequests(): boolean {
         return isNativePlatform() || (typeof navigator !== 'undefined' && 'geolocation' in navigator);
@@ -303,6 +307,10 @@ export class GeolocationPermission {
             // the user out on the TAK server - rely on minIntervalMs for rate
             // limiting instead so parked devices still emit heartbeats.
             distanceFilter: 0,
+            // Native code also appends every fix to an on-device log, so the
+            // track walked while the WebView was suspended can be copied into
+            // IndexedDB by drainLocationLog() once the app is foregrounded.
+            locationLog: isNativePlatform(),
             ...(native ? {
                 url: native.url,
                 headers: native.headers,
@@ -325,6 +333,55 @@ export class GeolocationPermission {
         } catch (err) {
             console.warn('Failed to update native location delivery headers', err);
         }
+    }
+
+    /**
+     * Hand every fix in the native location log to `sink`, oldest first, and
+     * remove each page from the log once the sink has accepted it. A page
+     * whose sink rejects stays in the log for the next drain, so the sink
+     * must tolerate seeing a fix twice.
+     *
+     * @returns the number of fixes handed to the sink
+     */
+    async drainLocationLog(sink: (positions: Position[]) => Promise<void>): Promise<number> {
+        if (!isNativePlatform()) return 0;
+        if (this.draining) return this.draining;
+
+        this.draining = this.doDrainLocationLog(sink).finally(() => {
+            this.draining = null;
+        });
+        return this.draining;
+    }
+
+    private async doDrainLocationLog(sink: (positions: Position[]) => Promise<void>): Promise<number> {
+        const limit = GeolocationPermission.LOG_PAGE_SIZE;
+        let drained = 0;
+        let afterId: number | undefined;
+
+        for (;;) {
+            const { entries } = await BackgroundGeolocation.getLocationLog({
+                limit,
+                ...(afterId !== undefined ? { afterId } : {})
+            });
+            if (!entries.length) break;
+
+            const upToId = entries[entries.length - 1].id;
+
+            // A point in time needs a time - the log cannot supply one later
+            const positions = entries
+                .filter((entry: LocationLogEntry) => typeof entry.time === 'number')
+                .map((entry: LocationLogEntry) => GeolocationPermission.backgroundLocationToPosition(entry));
+
+            if (positions.length) await sink(positions);
+            await BackgroundGeolocation.clearLocationLog({ upToId });
+
+            drained += positions.length;
+            afterId = upToId;
+
+            if (entries.length < limit) break;
+        }
+
+        return drained;
     }
 
     async openNativeSettings(): Promise<void> {

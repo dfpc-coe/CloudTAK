@@ -236,10 +236,8 @@ const stopFocus = watch(entries, async (list) => {
 const totalPoints = computed(() => entries.value.reduce((sum, entry) => sum + entry.points, 0));
 
 const subscription = liveQuery(async () => {
-    const [trails, spans] = await Promise.all([
-        db.breadcrumb.toArray(),
-        FeatureHistory.spans(),
-    ]);
+    const trails = await db.breadcrumb.toArray();
+    const spans = await FeatureHistory.spans(trails.filter((trail) => trail.live).map((trail) => trail.uid));
 
     return trails.map((trail): TrailEntry => {
         const span = spans.get(trail.uid) || null;

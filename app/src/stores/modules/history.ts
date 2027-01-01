@@ -49,7 +49,8 @@ export function trailFeatureId(uid: string): string {
 }
 
 /**
- * Points plus one trail line for a single UID, oldest to newest. A trail
+ * Points plus one trail line for a single UID, oldest to newest. Rows the
+ * device recorded by itself are left out unless the trail is live. A trail
  * recorded before history points existed only has legacy coordinates, which
  * are drawn as a line until the UID gains points.
  */
@@ -57,7 +58,9 @@ export function historyUidFeatures(uid: string, rows: DBFeatureHistory[], trail?
     const features: HistoryUidFeatures = new Map();
     const color = (trail && trail.color) || HISTORY_DEFAULT_COLOR;
 
-    const sorted = rows.filter((row) => row.geometry.type === 'Point').sort((a, b) => a.time - b.time);
+    const sorted = rows
+        .filter((row) => row.geometry.type === 'Point' && FeatureHistory.shown(row, trail))
+        .sort((a, b) => a.time - b.time);
     const line: Position[] = [];
 
     for (const row of sorted) {
