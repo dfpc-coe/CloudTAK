@@ -36,7 +36,10 @@ class MenuManager extends Manager {
                 remove: (key) => this.removeMenuItem(key)
             },
             routes: { add: () => undefined },
-            controls: { add: () => undefined, remove: () => undefined }
+            controls: { add: () => undefined, remove: () => undefined },
+            feature: { actions: { add: () => undefined, remove: () => undefined } },
+            cot: { sections: { add: () => undefined, remove: () => undefined } },
+            query: { add: () => undefined, remove: () => undefined }
         });
     }
 }

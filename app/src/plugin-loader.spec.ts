@@ -15,6 +15,8 @@ const std = vi.hoisted(() => ({
     getRuntimeToken: vi.fn()
 }));
 
+const release = vi.fn();
+
 const capacitor = vi.hoisted(() => ({ addBackgroundStateListener: vi.fn() }));
 
 vi.mock('maplibre-gl', () => ({}));
@@ -58,7 +60,7 @@ function serve(listed: Plugin[], single?: Plugin | number): void {
 async function loader(installed: Plugin | null = manifest()) {
     const mod = await import('./plugin-loader.ts');
 
-    const api = { scoped: () => api } as unknown as PluginAPI;
+    const api = { scoped: () => api, release } as unknown as PluginAPI;
     mod.initPluginLoader({} as App, api);
 
     store.listInstalledPlugins.mockResolvedValue(installed ? [installed] : []);
@@ -86,7 +88,7 @@ describe('plugin loader', () => {
 
     it('records a plugin as installed when it is loaded', async () => {
         const mod = await import('./plugin-loader.ts');
-        const api = { scoped: () => api } as unknown as PluginAPI;
+        const api = { scoped: () => api, release } as unknown as PluginAPI;
         mod.initPluginLoader({} as App, api);
 
         await mod.loadPlugin(manifest());
@@ -101,8 +103,20 @@ describe('plugin loader', () => {
         await expect(mod.unloadPlugins()).resolves.toBe(true);
 
         expect(store.removePlugin).toHaveBeenCalledWith(manifest().id);
+        expect(release).toHaveBeenCalled();
         expect(mod.runningPlugins.size).toBe(0);
         await expect(mod.unloadPlugins()).resolves.toBe(false);
+    });
+
+    it('releases what a plugin registered when the map unloads', async () => {
+        const mod = await loader();
+        release.mockClear();
+
+        await mod.setPluginsEnabled(true);
+        expect(release).not.toHaveBeenCalled();
+
+        await mod.setPluginsEnabled(false);
+        expect(release).toHaveBeenCalledTimes(1);
     });
 
     it('does not install a plugin this app cannot run', async () => {
@@ -215,6 +229,7 @@ describe('plugin loader', () => {
         await mod.checkPlugins();
 
         expect(store.removePlugin).toHaveBeenCalledWith(manifest().id);
+        expect(release).toHaveBeenCalled();
         expect(mod.runningPlugins.size).toBe(0);
     });
 

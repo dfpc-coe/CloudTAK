@@ -78,6 +78,8 @@ test(`PATCH: api/import/<id> - Success`, async () => {
                     return;
                 }
 
+                if (res.type !== 'import') return;
+
                 assert.ok(res.properties.created, 'has created');
                 res.properties.created = '2025-09-12T00:12:46.016Z';
                 assert.ok(res.properties.updated, 'has updated');

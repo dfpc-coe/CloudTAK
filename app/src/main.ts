@@ -5,6 +5,9 @@ import router from './router.ts'
 import { createPinia } from 'pinia'
 import { useMapStore } from './stores/map.ts';
 import { installCorePlugins } from './plugins/index.ts';
+import { featureActions } from './stores/modules/feature-actions.ts';
+import { cotSections } from './stores/modules/cot-sections.ts';
+import { queryPanels } from './stores/modules/query-panels.ts';
 import { initPluginLoader, installPlugin, setPluginsEnabled, startPlugins } from './plugin-loader.ts';
 import { isNativePlatform, supportsServiceWorker } from './utils/capacitor.ts';
 import { initServiceWorker } from './utils/service-worker.ts';
@@ -107,6 +110,9 @@ const api = new PluginAPI(app, router, pinia);
 installCorePlugins(api);
 useMapStore(pinia).menu.seal();
 useMapStore(pinia).controls.seal();
+featureActions.seal();
+cotSections.seal();
+queryPanels.seal();
 
 app.use(router);
 

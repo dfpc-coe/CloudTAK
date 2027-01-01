@@ -212,8 +212,8 @@ import PropertySection from '../../components/CloudTAK/util/PropertySection.vue'
 import PropertyTabs, { type PropertyTab } from '../../components/CloudTAK/util/PropertyTabs.vue';
 import PropertyElevation from '../../components/CloudTAK/Property/PropertyElevation.vue';
 import PropertyRemarks from '../../components/CloudTAK/Property/PropertyRemarks.vue';
-import PropertyOverlay from '../../components/CloudTAK/Property/PropertyOverlay.vue';
-import PropertyBreadcrumb from '../../components/CloudTAK/Property/PropertyBreadcrumb.vue';
+import PropertyOverlay from './PropertyOverlay.vue';
+import PropertyBreadcrumb from './PropertyBreadcrumb.vue';
 import { cutOverlayFeature, getFeatureOverlay } from '../../components/CloudTAK/util/featureCut.ts';
 import { featureHtmlDescription, inlineHtmlImages } from '../../components/CloudTAK/util/proxyImages.ts';
 import { fetchTitleTemplate, featureTitle as resolveFeatureTitle } from '../../components/CloudTAK/util/titleTemplate.ts';

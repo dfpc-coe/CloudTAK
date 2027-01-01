@@ -289,7 +289,7 @@ import type { VideoLease, VideoLeaseList, VideoConnectionList } from '../../type
 
 import { useMapStore } from '../../stores/map.ts';
 import { useFloatStore } from '../../stores/float.ts';
-import { useLivestreamStore } from '../../stores/livestream.ts';
+import { useLivestreamStore } from './livestream.ts';
 import {
     TablerNone,
     TablerInput,

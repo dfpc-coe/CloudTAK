@@ -302,7 +302,7 @@ import {
 } from '@tak-ps/vue-tabler';
 import { IconChevronDown, IconMap, IconPhoto, IconSquareChevronRight, IconStack2 } from '@tabler/icons-vue';
 import HandleForm from '../../components/util/HandleForm.vue';
-import SelectBasemapCollection from '../../components/CloudTAK/util/SelectBasemapCollection.vue';
+import SelectBasemapCollection from './SelectBasemapCollection.vue';
 import IconTile from '../../components/CloudTAK/util/IconTile.vue';
 import TypeSelectorSelected from './TypeSelectorSelected.vue';
 import { BasemapTypeConfig } from './types.ts';

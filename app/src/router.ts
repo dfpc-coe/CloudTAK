@@ -9,10 +9,6 @@ const router = VueRouter.createRouter({
             name: 'home',
             component: () => import('./components/CloudTAK/Map.vue'),
             children: [{
-                path: 'query/:coords',
-                name: 'home-menu-query',
-                component: () => import('./components/CloudTAK/QueryView.vue'),
-            },{
                 path: 'cot/:uid/:tab?',
                 name: 'home-menu-cot',
                 component: () => import('./components/CloudTAK/CoTView.vue'),
