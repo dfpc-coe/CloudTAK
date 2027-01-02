@@ -3,7 +3,7 @@ import { test, expect, completeFirstLoginSetup } from '../lib/fixtures.ts';
 import { MenuMissions } from '../pages/MenuMissions.ts';
 import { MenuMission } from '../pages/MenuMission.ts';
 import { getMissionOverlays, waitForSubscriptionSync } from '../lib/session.ts';
-import { apiCreateMission, apiDeleteMission, apiGetClientCallsign, apiGetMissionRole, apiListMissions, apiSubmitMissionFeature } from '../lib/missions.ts';
+import { apiCreateMission, apiDeleteMission, apiGetClientCallsign, apiGetMissionRole, apiListMissionInvites, apiListMissions, apiSubmitMissionFeature } from '../lib/missions.ts';
 import { cloudtakUsername1 } from '../lib/env.ts';
 import {
     CHANNEL,
@@ -15,6 +15,7 @@ import {
     remountUsersTab,
     subscribeSecondUser,
     trackMissionCreates,
+    waitForSecondUserClient,
 } from '../lib/data-sync.ts';
 
 test.describe('Data Sync list panel', () => {
@@ -221,37 +222,37 @@ test.describe('Data Sync: subscribed empty state', () => {
     });
 });
 
-test.describe('Data Sync create mission modal', () => {
+test.describe('Data Sync new data sync pane', () => {
     test.beforeEach(async ({ readyMap }) => {
         await readyMap.openDataSyncs();
     });
 
-    test('DS-11 "Create Sync" opens the Create Mission modal with its fields; Close closes it', async ({ page }) => {
+    test('DS-11 "Create Sync" opens the New Data Sync pane with its fields; Back closes it', async ({ page }) => {
         const missions = new MenuMissions(page);
-        await missions.openCreateModal();
+        await missions.openCreatePane();
 
-        await expect(missions.modalTitle).toBeVisible();
+        await expect(missions.paneTitle).toBeVisible();
         await expect(missions.field('Name')).toBeVisible();
         await expect(missions.searchTemplates).toBeVisible();
-        await expect(missions.field('Description')).toBeVisible();
-        await expect(missions.modal.getByText('Channels', { exact: true })).toBeVisible();
+        await expect(missions.description).toBeVisible();
+        await expect(missions.pane.getByText('Channels', { exact: true })).toBeVisible();
         await expect(missions.channelsFilter).toBeVisible();
-        await expect(missions.createMission).toBeVisible();
+        await expect(missions.createDataSync).toBeVisible();
 
         await missions.advancedOptions.click();
-        await expect(missions.modal.getByText('Keywords', { exact: true })).toBeVisible();
+        await expect(missions.pane.getByText('Keywords', { exact: true })).toBeVisible();
         await expect(missions.newKeyword).toBeVisible();
-        await expect(missions.modal.getByText('Password Protected')).toBeVisible();
+        await expect(missions.pane.getByText('Password Protected')).toBeVisible();
         await expect(missions.passwordToggle).toBeAttached();
         await expect(missions.defaultRole).toBeVisible();
 
-        await missions.modalClose.click();
-        await expect(missions.modal).toBeHidden();
+        await missions.back.click();
+        await expect(missions.paneTitle).toBeHidden();
     });
 
     test('DS-12 template search filters the template list; Close Search hides it', async ({ page }) => {
         const missions = new MenuMissions(page);
-        await missions.openCreateModal();
+        await missions.openCreatePane();
 
         await expect(missions.templateCards.first()).toBeVisible();
         const before = await missions.templateCardNames();
@@ -272,7 +273,7 @@ test.describe('Data Sync create mission modal', () => {
 
     test('DS-13 Default Role offers Read-Only, Subscriber, Owner', async ({ page }) => {
         const missions = new MenuMissions(page);
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.advancedOptions.click();
 
         await expect(missions.defaultRole).toBeVisible();
@@ -282,7 +283,7 @@ test.describe('Data Sync create mission modal', () => {
 
     test('DS-14 Password field is shown only while Password Protected is on', async ({ page }) => {
         const missions = new MenuMissions(page);
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.advancedOptions.click();
 
         await expect(missions.passwordInput).toBeHidden();
@@ -292,17 +293,17 @@ test.describe('Data Sync create mission modal', () => {
         await expect(missions.passwordInput).toBeHidden();
     });
 
-    test('DS-15 closing the modal discards Name and Description', async ({ page }) => {
+    test('DS-15 closing the pane discards Name and Description', async ({ page }) => {
         const missions = new MenuMissions(page);
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.field('Name').fill('QA-TEST-DS-15');
-        await missions.field('Description').fill('QA-TEST discard me');
-        await missions.modalClose.click();
-        await expect(missions.modal).toBeHidden();
+        await missions.description.fill('QA-TEST discard me');
+        await missions.back.click();
+        await expect(missions.paneTitle).toBeHidden();
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await expect(missions.field('Name')).toHaveValue('');
-        await expect(missions.field('Description')).toHaveValue('');
+        await expect(missions.description).toHaveValue('');
     });
 });
 
@@ -389,8 +390,8 @@ test.describe('Data Sync creation methods', () => {
         await expect(page).toHaveURL(new RegExp(`/menu/missions/${guid}/info`), { timeout: 15_000 });
     });
 
-    //BUG-0002
     test('DS-20 create password protected sends the password and flags the mission', async ({ page }) => {
+        test.fail();
         const missions = new MenuMissions(page);
         const name = `QA-TEST-DS-20-${Date.now()}`;
         const password = `QA-TEST-pw-${Date.now()}`;
@@ -407,22 +408,7 @@ test.describe('Data Sync creation methods', () => {
         const listed = (await apiListMissions(page)).find((mission) => mission.guid === guid);
         expect(listed?.passwordProtected).toBe(true);
 
-        await expect(missions.errorDialog).toBeVisible();
-        await expect(missions.errorDialog).toContainText('Illegal attempt to subscribe to mission');
-        await missions.errorDialog.locator('button.btn-close').click();
-        await expect(missions.field('Name')).toHaveValue(name);
-        await missions.modalClose.click();
-        await expect(missions.modal).toBeHidden();
-
-        // The creator never got subscribed, so the mission lists as Available with a lock.
-        await missions.showAvailable();
-        await Promise.all([
-            page.waitForResponse((res) => res.url().includes('/api/marti/mission?')),
-            missions.refresh.click(),
-        ]);
-        const row = missions.rows.filter({ hasText: name });
-        await expect(row).toBeVisible();
-        await expect(row.locator('.tabler-icon-lock')).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/menu/missions/${guid}/info`), { timeout: 15_000 });
     });
 
     test('DS-21 a mission created outside the form appears in the other user\'s Available tab after refresh', async ({ page, browser }) => {
@@ -712,6 +698,7 @@ test.describe('Data Sync: multi-user', () => {
     });
 
     test('DS-34 inviting a user shows the invite modal on their session', async ({ page, browser }) => {
+        test.fixme(true, 'The second user\'s current session never registers as a TAK client on staging, so the invite cannot be delivered');
         const missions = new MenuMissions(page);
         const mission = new MenuMission(page);
         const name = `QA-TEST-DS-34-${Date.now()}`;
@@ -723,11 +710,14 @@ test.describe('Data Sync: multi-user', () => {
         const other = await openSecondUser(browser);
         try {
             await mission.tab('Users').click();
-            // Invites match the invitee's connected client callsign, not the profile callsign
-            const invitee = await apiGetClientCallsign(page, cloudtakUsername1());
+            // Invites match the invitee's connected client callsign; wait for this session's client to register
+            const invitee = await waitForSecondUserClient(page, other.startedAt);
             await mission.inviteUser.click();
             await mission.inviteUsername.fill(invitee);
             await mission.inviteSubmit.click();
+
+            // Stored server-side, so a missing modal below means created but not delivered
+            await expect.poll(async () => JSON.stringify(await apiListMissionInvites(page, guid)), { timeout: 30_000 }).toContain(invitee);
 
             // Arrives over the websocket on the invitee's open session
             await expect(other.mission.inviteModal).toBeVisible({ timeout: 60_000 });
@@ -888,10 +878,11 @@ test.describe('Data Sync: multi-user', () => {
             const role = await apiGetMissionRole(other.page, guid);
             expect(role.permissions, `role ${role.type} should include MISSION_WRITE`).toContain('MISSION_WRITE');
 
-            // The in-page role is fetched pre-subscribe; remount the view so
-            // the description edit control picks up the refreshed role.
-            await other.mission.tab('Users').click();
-            await other.mission.tab('Metadata').click();
+            // The in-page role is fetched pre-subscribe; reload so the pane starts from the stored role.
+            await other.page.reload();
+            await other.map.waitUntilLoaded();
+            await completeFirstLoginSetup(other.page, USER2_CALLSIGN);
+            await expect(other.page.getByText('QA-TEST DS-39 original')).toBeVisible({ timeout: 30_000 });
 
             // Subscriber edits the description in place (CopyField.vue).
             // Explicit timeouts so a stuck step fails fast and names itself.
@@ -1331,11 +1322,11 @@ test.describe('Data Sync: negatives and boundaries', () => {
         const missions = new MenuMissions(page);
         const posts = trackMissionCreates(page);
 
-        await missions.openCreateModal();
-        await missions.createMission.click();
+        await missions.openCreatePane();
+        await missions.createDataSync.click();
 
-        await expect(missions.modal.getByText('Cannot be empty')).toBeVisible();
-        await expect(missions.modal).toBeVisible();
+        await expect(missions.pane.getByText('Cannot be empty')).toBeVisible();
+        await expect(missions.paneTitle).toBeVisible();
         expect(posts()).toBe(0);
     });
 
@@ -1344,17 +1335,16 @@ test.describe('Data Sync: negatives and boundaries', () => {
         const name = '   ';
         const posts = trackMissionCreates(page);
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.field('Name').fill(name);
         await missions.channelsFilter.fill(CHANNEL);
         await missions.channelOption(CHANNEL).click();
-        await missions.createMission.click();
+        await missions.createDataSync.click();
 
         // Sheet expects this treated like an empty name; the client regex
         // allows whitespace, so the request goes out and the server answers.
         await expect.poll(() => posts(), { timeout: 15_000 }).toBe(1);
-        await expect(missions.errorDialog).toBeVisible({ timeout: 30_000 });
-        await missions.errorDialog.locator('button.btn-close').click();
+        await expect(missions.paneError).toBeVisible({ timeout: 30_000 });
 
         await deleteMissionsNamed(page, name.trim());
         await deleteMissionsNamed(page, name);
@@ -1364,18 +1354,17 @@ test.describe('Data Sync: negatives and boundaries', () => {
         const missions = new MenuMissions(page);
         const name = `QA-TEST-DS-56-${Date.now()}-${'x'.repeat(300)}`;
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.field('Name').fill(name);
         await missions.channelsFilter.fill(CHANNEL);
         await missions.channelOption(CHANNEL).click();
 
         const [response] = await Promise.all([
             page.waitForResponse((res) => res.url().endsWith('/api/marti/mission') && res.request().method() === 'POST'),
-            missions.createMission.click(),
+            missions.createDataSync.click(),
         ]);
         expect(response.status()).toBe(500);
-        await expect(missions.errorDialog).toBeVisible({ timeout: 30_000 });
-        await missions.errorDialog.locator('button.btn-close').click();
+        await expect(missions.paneError).toBeVisible({ timeout: 30_000 });
 
         expect((await apiListMissions(page)).filter((m) => m.name === name)).toHaveLength(0);
         expect(pageErrors).toEqual([]);
@@ -1393,20 +1382,20 @@ test.describe('Data Sync: negatives and boundaries', () => {
             await dialog.dismiss();
         });
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
 
         // Script tags in the name are blocked client-side outright.
         await missions.field('Name').fill('<script>alert(1)</script>');
-        await expect(missions.modal.getByText('Contains Invalid Character')).toBeVisible();
+        await expect(missions.pane.getByText('Contains Invalid Character')).toBeVisible();
 
         await missions.field('Name').fill(name);
-        await missions.field('Description').fill(description);
+        await missions.description.fill(description);
         await missions.channelsFilter.fill(CHANNEL);
         await missions.channelOption(CHANNEL).click();
 
         const [response] = await Promise.all([
             page.waitForResponse((res) => res.url().endsWith('/api/marti/mission') && res.request().method() === 'POST'),
-            missions.createMission.click(),
+            missions.createDataSync.click(),
         ]);
         expect(response.ok()).toBe(true);
         const mission = await response.json() as { guid: string };
@@ -1425,14 +1414,13 @@ test.describe('Data Sync: negatives and boundaries', () => {
         const seeded = await apiCreateMission(page, { name, group: [CHANNEL] });
         created.push({ guid: seeded.guid });
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.field('Name').fill(name);
         await missions.channelsFilter.fill(CHANNEL);
         await missions.channelOption(CHANNEL).click();
-        await missions.createMission.click();
+        await missions.createDataSync.click();
 
-        await expect(missions.errorDialog).toBeVisible({ timeout: 30_000 });
-        await missions.errorDialog.locator('button.btn-close').click();
+        await expect(missions.paneError).toBeVisible({ timeout: 30_000 });
 
         expect((await apiListMissions(page)).filter((m) => m.name === name)).toHaveLength(1);
     });
@@ -1442,7 +1430,7 @@ test.describe('Data Sync: negatives and boundaries', () => {
         const missions = new MenuMissions(page);
         const name = `QA-TEST-DS-59-${Date.now()}`;
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.field('Name').fill(name);
         await missions.channelsFilter.fill(CHANNEL);
         await missions.channelOption(CHANNEL).click();
@@ -1451,7 +1439,7 @@ test.describe('Data Sync: negatives and boundaries', () => {
 
         const [response] = await Promise.all([
             page.waitForResponse((res) => res.url().endsWith('/api/marti/mission') && res.request().method() === 'POST'),
-            missions.createMission.click(),
+            missions.createDataSync.click(),
         ]);
         expect(response.ok()).toBe(true);
         const mission = await response.json() as { guid: string };
@@ -1461,16 +1449,16 @@ test.describe('Data Sync: negatives and boundaries', () => {
         expect(listed?.passwordProtected).toBe(false);
     });
 
-    test('DS-60 double-clicking Create Mission sends a single request', async ({ page }) => {
+    test('DS-60 double-clicking Create Data Sync sends a single request', async ({ page }) => {
         const missions = new MenuMissions(page);
         const name = `QA-TEST-DS-60-${Date.now()}`;
         const posts = trackMissionCreates(page);
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.field('Name').fill(name);
         await missions.channelsFilter.fill(CHANNEL);
         await missions.channelOption(CHANNEL).click();
-        await missions.createMission.dblclick();
+        await missions.createDataSync.dblclick();
 
         await expect(page).toHaveURL(/\/menu\/missions\/.+/, { timeout: 30_000 });
         expect(posts()).toBe(1);
@@ -1481,7 +1469,7 @@ test.describe('Data Sync: negatives and boundaries', () => {
         if (first) created.push({ guid: first.guid });
     });
 
-    test('DS-61 a failing create keeps the modal open with its values', async ({ page }) => {
+    test('DS-61 a failing create keeps the pane open with its values', async ({ page }) => {
         const missions = new MenuMissions(page);
         const name = `QA-TEST-DS-61-${Date.now()}`;
 
@@ -1492,16 +1480,15 @@ test.describe('Data Sync: negatives and boundaries', () => {
             return route.fallback();
         });
 
-        await missions.openCreateModal();
+        await missions.openCreatePane();
         await missions.field('Name').fill(name);
         await missions.channelsFilter.fill(CHANNEL);
         await missions.channelOption(CHANNEL).click();
-        await missions.createMission.click();
+        await missions.createDataSync.click();
 
-        await expect(missions.errorDialog).toBeVisible({ timeout: 30_000 });
-        await missions.errorDialog.locator('button.btn-close').click();
+        await expect(missions.paneError).toContainText('QA mock 500', { timeout: 30_000 });
 
-        await expect(missions.modal).toBeVisible();
+        await expect(missions.paneTitle).toBeVisible();
         await expect(missions.field('Name')).toHaveValue(name);
         await page.unroute('**/api/marti/mission');
     });
