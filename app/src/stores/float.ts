@@ -54,11 +54,13 @@ export type Pane<C extends PaneConfig = PaneConfig> = {
 }
 
 // Panes open one 8px gutter clear of the 40px-wide left control column (which
-// ends at 48px) and of the 60px top bar (which ends at 68px), matching the
+// ends at 48px, plus any left safe-area inset) and of the top bar (60px, which ends at
+// 68px; shorter on a landscape phone), matching the
 // gutters the map chrome uses between itself and the viewport edge.
 const PANE_GUTTER = 8;
 const PANE_DEFAULT_X = 56;
 const PANE_DEFAULT_Y = 76;
+const PANE_TOP_BAR_HEIGHT = 60;
 const PANE_DEFAULT_WIDTH = 400;
 const PANE_DEFAULT_HEIGHT = 300;
 
@@ -66,14 +68,30 @@ const PANE_DEFAULT_HEIGHT = 300;
 // --status-bar-height is a CSS expression over env(), so the native inset
 // has to be measured rather than parsed.
 function statusBarInset(): number {
+    return measure('height', 'var(--status-bar-height, 0px)');
+}
+
+// A notch or rounded corner on the left of a landscape phone
+function leftInset(): number {
+    return measure('width', 'env(safe-area-inset-left, 0px)');
+}
+
+function measure(dimension: 'width' | 'height', value: string): number {
     if (typeof document === 'undefined') return 0;
 
     const probe = document.createElement('div');
-    probe.style.cssText = 'position: absolute; visibility: hidden; height: var(--status-bar-height, 0px);';
+    probe.style.cssText = `position: absolute; visibility: hidden; ${dimension}: ${value};`;
     document.body.appendChild(probe);
-    const height = probe.offsetHeight;
+    const size = dimension === 'width' ? probe.offsetWidth : probe.offsetHeight;
     probe.remove();
-    return height;
+    return size;
+}
+
+// How much shorter the top bar is than its default (it is compacted on a landscape phone)
+function topBarSaving(): number {
+    if (typeof document === 'undefined') return 0;
+    const declared = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cloudtak-top-bar-height'));
+    return Number.isFinite(declared) ? Math.max(PANE_TOP_BAR_HEIGHT - declared, 0) : 0;
 }
 
 // Left edge of the right-hand menu panel (its resize handle hangs outside it),
@@ -86,7 +104,7 @@ function menuEdge(): number {
 }
 
 function defaultPosition(corner: PaneCorner = 'top-left', width = PANE_DEFAULT_WIDTH): { x: number, y: number } {
-    const y = PANE_DEFAULT_Y + statusBarInset();
+    const y = PANE_DEFAULT_Y + statusBarInset() - topBarSaving();
 
     if (corner === 'top-right') {
         return {
@@ -95,7 +113,7 @@ function defaultPosition(corner: PaneCorner = 'top-left', width = PANE_DEFAULT_W
         };
     }
 
-    return { x: PANE_DEFAULT_X, y };
+    return { x: PANE_DEFAULT_X + leftInset(), y };
 }
 
 export const useFloatStore = defineStore('float', {

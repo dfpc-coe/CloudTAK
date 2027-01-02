@@ -25,6 +25,37 @@ $cloudtak-blue: #07556d;
     /* Native status bar height overlaying the webview - 0 on web. Android sets
      * --status-bar-native-height from the StatusBar plugin as env() is unreliable there. */
     --status-bar-height: max(env(safe-area-inset-top, 0px), var(--status-bar-native-height, 0px));
+    /* Height of the floating top bar on the map; everything hung below it (left
+     * controls, panes, the menu) offsets from this plus an 8px gutter. */
+    --cloudtak-top-bar-height: 60px;
+    /* Total vertical margin kept around a near-fullscreen modal */
+    --cloudtak-modal-margin: 2rem;
+    /* On-screen keyboard height on native (published as --keyboard-height-native by
+     * utils/system-insets.ts), applied on landscape phones only - 0 on web and while hidden. */
+    --keyboard-height: 0px;
+    /* Bottom room a modal frame gives up to the home indicator or keyboard - landscape
+     * phones only (below); portrait frames are unchanged. */
+    --cloudtak-modal-bottom-inset: 0px;
+    /* Height of a near-fullscreen modal frame: the viewport less the margin kept
+     * around it, the status bar inset twice (it is centred in a box that already
+     * starts below the bar, and keeps the same room under it) and the bottom inset. */
+    --cloudtak-modal-frame-height: calc(
+        100dvh - var(--cloudtak-modal-margin) - 2 * var(--status-bar-height, 0px)
+        - var(--cloudtak-modal-bottom-inset)
+    );
+}
+
+/* A phone held sideways: plenty of width, very little height. Compact the
+ * chrome that stacks vertically so the map keeps the room. */
+@media (orientation: landscape) and (max-height: 500px) {
+    :root {
+        --cloudtak-top-bar-height: 48px;
+        --cloudtak-modal-margin: 1rem;
+        /* Only landscape acts on the keyboard: it covers half of a short screen,
+         * while portrait has always had room above it. */
+        --keyboard-height: var(--keyboard-height-native, 0px);
+        --cloudtak-modal-bottom-inset: max(env(safe-area-inset-bottom, 0px), var(--keyboard-height-native, 0px));
+    }
 }
 
 html[data-bs-theme='dark'] {
@@ -156,7 +187,7 @@ html[data-bs-theme='light'] .cloudtak-page {
  * tools, menu) - drop it below them and round all four corners. */
 @media (max-width: 767.98px) {
     .cloudtak-navigating {
-        margin-top: 74px;
+        margin-top: calc(var(--cloudtak-top-bar-height) + 14px);
         border-radius: 6px;
     }
 }
@@ -239,13 +270,49 @@ html[data-bs-theme='light'] :is(.cloudtak-bg, .cloudtak-header, .cloudtak-accent
  * standalone fallback. Header/footer separators follow from --tblr-border-color.
  * ------------------------------------------------------------------------- */
 
-/* Keep dialogs clear of the native status bar and home indicator */
+/* Keep dialogs clear of the native status bar, the notch / home indicator and
+ * the on-screen keyboard (the webview is not resized for it) */
 .modal {
     padding-top: var(--status-bar-height, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
 }
 
 .modal:not(.modal-sheet) {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--keyboard-height, 0px));
+}
+
+/* Short screens: cap a dialog to the room that is left so its header and footer
+ * stay on screen and only the body scrolls, instead of the whole dialog running
+ * off the bottom. */
+@media (orientation: landscape) and (max-height: 500px) {
+    .modal .modal-dialog {
+        margin-top: 0.5rem;
+        margin-bottom: 0.5rem;
+    }
+
+    /* Bottom sheets (the main menu) are anchored to the bottom edge, so lift them
+     * clear of the keyboard rather than let it cover them */
+    .modal.modal-sheet {
+        padding-bottom: var(--keyboard-height, 0px);
+    }
+
+    .modal:not(.modal-sheet) .modal-content {
+        max-height: calc(100dvh - 1rem - var(--status-bar-height, 0px) - max(env(safe-area-inset-bottom, 0px), var(--keyboard-height, 0px)));
+    }
+
+    .modal:not(.modal-sheet) .modal-content > .modal-body {
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    /* Slimmer header and footer bands leave more of the short screen to the body */
+    .modal:not(.modal-sheet) .modal-content > .modal-header,
+    .modal:not(.modal-sheet) .modal-content > .modal-footer {
+        flex-shrink: 0;
+        padding-top: 0.5rem;
+        padding-bottom: 0.5rem;
+    }
 }
 
 .modal-content {

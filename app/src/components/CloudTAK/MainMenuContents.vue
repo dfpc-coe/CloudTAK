@@ -515,6 +515,23 @@ function normalizeApplications(applications: unknown): AppSwitcherApplication[] 
     }
 }
 
+/* Landscape phone: the user bar is a fixed band under a short list, so slim it,
+ * and hand its room to the list while the keyboard is up. */
+@media (orientation: landscape) and (max-height: 500px) {
+    .main-menu-footer {
+        padding-bottom: 0;
+    }
+
+    .main-menu-footer :deep(.py-2) {
+        padding-top: 0.25rem !important;
+        padding-bottom: 0.25rem !important;
+    }
+
+    html[data-keyboard='open'] .main-menu-footer {
+        display: none;
+    }
+}
+
 .menu-tiles {
     display: grid;
     gap: 1rem;

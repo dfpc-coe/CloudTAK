@@ -291,8 +291,8 @@ const isModal = computed(() => props.standalone && appStore.isMobileDetected);
  * the transparent native status bar. --tblr-modal-sheet is the fraction of that
  * height the user has dragged the modal to. */
 .main-menu-modal-frame {
-    height: calc((100dvh - 2rem - 2 * var(--status-bar-height, 0px)) * var(--tblr-modal-sheet, 1));
-    max-height: calc((100dvh - 2rem - 2 * var(--status-bar-height, 0px)) * var(--tblr-modal-sheet, 1));
+    height: calc(var(--cloudtak-modal-frame-height) * var(--tblr-modal-sheet, 1));
+    max-height: calc(var(--cloudtak-modal-frame-height) * var(--tblr-modal-sheet, 1));
 }
 
 /*

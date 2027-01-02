@@ -832,8 +832,39 @@ async function selectPlace(item: SuggestItem): Promise<void> {
     padding: 0.25rem 0.5rem 0.5rem;
 }
 
+/* Landscape phone: the panel must fit what is left of the screen, so the result list
+ * takes the remaining height and scrolls while the input row and key hints stay put. */
+@media (orientation: landscape) and (max-height: 500px) {
+    .search-box--panel {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 1rem - var(--status-bar-height, 0px) - max(env(safe-area-inset-bottom, 0px), var(--keyboard-height, 0px)));
+    }
+
+    .search-box--panel > :not(.search-box__results) {
+        flex-shrink: 0;
+    }
+
+    .search-box__results--panel {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+    }
+
+    .search-box--panel :deep(.input-group .form-control) {
+        padding-top: 0.625rem;
+        padding-bottom: 0.625rem;
+    }
+}
+
 .search-box__empty {
     padding: 2.5rem 1rem;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .search-box__empty {
+        padding: 1rem;
+    }
 }
 
 .search-box__footer {
@@ -845,5 +876,11 @@ async function selectPlace(item: SuggestItem): Promise<void> {
 .modal-dialog-centered:has(> .modal-content > .search-box--panel) {
     align-items: flex-start;
     padding-top: 8vh;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .modal-dialog-centered:has(> .modal-content > .search-box--panel) {
+        padding-top: 0;
+    }
 }
 </style>

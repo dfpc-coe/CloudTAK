@@ -139,9 +139,9 @@ const alertNotifications = useObservable<number>(
 .cloudtak-top-bar {
     z-index: 5;
     top: calc(8px + var(--status-bar-height, 0px));
-    left: 8px;
-    right: 8px;
-    height: 60px;
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    height: var(--cloudtak-top-bar-height);
 }
 
 /* Two floating panels with the map still interactive between them */
@@ -150,8 +150,16 @@ const alertNotifications = useObservable<number>(
     pointer-events: none;
 }
 
+/* The 40px icon buttons are what set the bar's height; shrink them with it */
+@media (orientation: landscape) and (max-height: 500px) {
+    .cloudtak-top-bar :deep(svg.icon) {
+        width: 32px;
+        height: 32px;
+    }
+}
+
 .cloudtak-top-bar--split .cloudtak-top-bar-section {
-    height: 60px;
+    height: var(--cloudtak-top-bar-height);
     pointer-events: auto;
 }
 
