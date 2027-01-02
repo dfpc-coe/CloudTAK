@@ -1,7 +1,9 @@
 import { CapgoCompass } from '@capgo/capacitor-compass';
-import { isNativePlatform } from '../../utils/capacitor.ts';
+import { isAndroidPlatform, isNativePlatform } from '../../utils/capacitor.ts';
 import { PermissionQuery, normalizePermissionState } from './shared.ts';
 import type { DevicePermissionContext } from './types.ts';
+import { DeclinationCache, magneticToTrue } from './declination.ts';
+import type { LatLng } from './declination.ts';
 
 type DeviceOrientationEventWithPermission = typeof DeviceOrientationEvent & {
     requestPermission?: () => Promise<PermissionState>;
@@ -12,6 +14,11 @@ type DeviceOrientationEventWithCompass = DeviceOrientationEvent & {
 };
 
 type DeviceOrientationEventName = 'deviceorientationabsolute' | 'deviceorientation';
+
+export interface OrientationListenerOptions {
+    /** Current device location; lets the Android compass be converted from magnetic to true north */
+    getLocation?: () => LatLng | null;
+}
 
 export class OrientationPermission {
     constructor(private readonly context: DevicePermissionContext) {}
@@ -39,12 +46,24 @@ export class OrientationPermission {
      * On native (iOS/Android) the @capgo/capacitor-compass plugin is used; on
      * web the DeviceOrientationEvent fallback is used.
      *
+     * The iOS plugin reports true north. The Android plugin reports magnetic
+     * north, which is converted to true north once a location is known.
+     *
      * Returns an async cleanup function — call it to stop listening.
      */
-    async addListener(callback: (heading: number | null) => void): Promise<() => Promise<void>> {
+    async addListener(
+        callback: (heading: number | null) => void,
+        options: OrientationListenerOptions = {}
+    ): Promise<() => Promise<void>> {
         if (isNativePlatform()) {
+            const declination = new DeclinationCache();
             const handle = await CapgoCompass.addListener('headingChange', (event) => {
-                callback(event.value);
+                let heading = event.value;
+                if (isAndroidPlatform() && Number.isFinite(heading)) {
+                    const decl = declination.get(options.getLocation?.() ?? null);
+                    if (decl !== null) heading = magneticToTrue(heading, decl);
+                }
+                callback(heading);
             });
             await CapgoCompass.startListening({ minInterval: 50, minHeadingChange: 0.5 });
             return async () => {
