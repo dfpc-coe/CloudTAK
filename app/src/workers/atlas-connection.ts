@@ -19,6 +19,14 @@ const RECONNECT_BACKOFF_STEP_MS = 5000;
 const RECONNECT_BACKOFF_MAX_MS = 30000;
 // Mobile devices flap between interfaces on resume - coalesce the burst
 const SYNC_TRIGGER_DEBOUNCE_MS = 1000;
+// A socket can stay open while the path under it stops passing packets (NAT
+// change, network switch, satellite or cellular dead spot) and the OS only
+// notices after its TCP timeout, which can take minutes. A ping with a reply
+// deadline detects that sooner. Any inbound message counts as a reply, so
+// traffic that is already flowing never needs the pong, and the deadline
+// leaves room for several round trips on a high-latency link.
+const HEARTBEAT_INTERVAL_MS = 25000;
+const HEARTBEAT_TIMEOUT_MS = 15000;
 
 export default class AtlasConnection {
     atlas: Atlas;
@@ -41,6 +49,11 @@ export default class AtlasConnection {
 
     private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
+    private heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
+    private heartbeatDeadline: ReturnType<typeof setTimeout> | undefined;
+    private heartbeatSentAt: number;
+    private heartbeatPaused: boolean;
+
     private connection: string | undefined;
     private syncTimer: ReturnType<typeof setTimeout> | undefined;
     private syncReason: SyncTriggerReason | undefined;
@@ -59,6 +72,11 @@ export default class AtlasConnection {
         this.version = version;
 
         this.reconnectTimer = undefined;
+
+        this.heartbeatTimer = undefined;
+        this.heartbeatDeadline = undefined;
+        this.heartbeatSentAt = 0;
+        this.heartbeatPaused = false;
 
         this.isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
         this.connection = undefined;
@@ -161,6 +179,7 @@ export default class AtlasConnection {
         const previous = this.ws;
         const ws = new WebSocket(url);
         this.ws = ws;
+        this.stopHeartbeat();
         if (previous) previous.close();
 
         // A socket that closes without ever opening was rejected during the
@@ -175,6 +194,7 @@ export default class AtlasConnection {
 
             this.atlas.postMessage({ type: WorkerMessageType.Connection_Open });
             this.isOpen = true;
+            this.startHeartbeat();
             this.triggerSync('connection');
 
             // Sync events broadcast while this client was disconnected are
@@ -198,15 +218,13 @@ export default class AtlasConnection {
             // spawn another connection - that's how reconnect loops multiply
             if (ws !== this.ws) return;
 
-            this.atlas.postMessage({ type: WorkerMessageType.Connection_Close });
-            this.isOpen = false;
-
-            if (this.isDestroyed || this.authFailure) return;
-
-            void this.scheduleReconnect(connection, opened);
+            this.handleSocketClosed(connection, opened);
         });
 
         ws.addEventListener('message', async (msg) => {
+            // Any message proves the path works, not only the pong
+            if (ws === this.ws) this.clearHeartbeatDeadline();
+
             try {
             const body = JSON.parse(msg.data) as {
                 type: string;
@@ -449,6 +467,8 @@ export default class AtlasConnection {
                 await this.atlas.sync.event(body.data as SyncEvent);
             } else if (body.type === 'connected') {
                 // Server has finished registering the WebSocket client - no client action needed
+            } else if (body.type === 'pong') {
+                // Heartbeat reply - the deadline was already cleared above
             } else {
                 console.log('UNKNOWN', body.data);
             }
@@ -456,6 +476,102 @@ export default class AtlasConnection {
                 console.warn('Error handling WebSocket message:', err);
             }
         });
+    }
+
+    private handleSocketClosed(connection: string, opened: boolean): void {
+        this.stopHeartbeat();
+        this.atlas.postMessage({ type: WorkerMessageType.Connection_Close });
+        this.isOpen = false;
+
+        if (this.isDestroyed || this.authFailure) return;
+
+        void this.scheduleReconnect(connection, opened);
+    }
+
+    /**
+     * Ping the server every HEARTBEAT_INTERVAL_MS while the socket is open
+     * and the app is in the foreground.
+     */
+    private startHeartbeat(): void {
+        this.stopHeartbeat();
+        if (this.heartbeatPaused) return;
+        this.heartbeatTimer = setTimeout(() => this.heartbeat(), HEARTBEAT_INTERVAL_MS);
+    }
+
+    private heartbeat(): void {
+        this.heartbeatTimer = undefined;
+
+        const ws = this.ws;
+        if (!ws || ws.readyState !== WebSocket.OPEN || this.heartbeatPaused) return;
+
+        this.heartbeatSentAt = Date.now();
+
+        try {
+            ws.send(JSON.stringify({ type: 'ping' }));
+        } catch (err) {
+            console.warn('Failed to send heartbeat ping:', err);
+        }
+
+        if (this.heartbeatDeadline === undefined) {
+            this.heartbeatDeadline = setTimeout(() => this.heartbeatExpired(ws), HEARTBEAT_TIMEOUT_MS);
+        }
+
+        this.heartbeatTimer = setTimeout(() => this.heartbeat(), HEARTBEAT_INTERVAL_MS);
+    }
+
+    private heartbeatExpired(ws: WebSocket): void {
+        this.heartbeatDeadline = undefined;
+        if (ws !== this.ws || this.heartbeatPaused) return;
+
+        // A deadline that fires far later than set means the device slept,
+        // and the reply is likely still queued - ping again instead of judging
+        if (Date.now() - this.heartbeatSentAt > HEARTBEAT_TIMEOUT_MS * 2) {
+            this.stopHeartbeat();
+            this.heartbeat();
+            return;
+        }
+
+        console.warn(`No message from the server for ${HEARTBEAT_TIMEOUT_MS}ms after a ping, reconnecting`);
+
+        // Closing a dead socket can take as long as the OS TCP timeout to be
+        // reported, so treat it as closed now and ignore its late close event
+        this.ws = undefined;
+        try {
+            ws.close();
+        } catch {
+            // Already closed
+        }
+
+        if (this.connection) this.handleSocketClosed(this.connection, true);
+    }
+
+    private clearHeartbeatDeadline(): void {
+        if (this.heartbeatDeadline !== undefined) {
+            clearTimeout(this.heartbeatDeadline);
+            this.heartbeatDeadline = undefined;
+        }
+    }
+
+    private stopHeartbeat(): void {
+        if (this.heartbeatTimer !== undefined) {
+            clearTimeout(this.heartbeatTimer);
+            this.heartbeatTimer = undefined;
+        }
+        this.clearHeartbeatDeadline();
+    }
+
+    /** The app moved to the background: the heartbeat does not run there */
+    pauseHeartbeat(): void {
+        this.heartbeatPaused = true;
+        this.stopHeartbeat();
+    }
+
+    /** Back in the foreground: check the socket now, it may have died meanwhile */
+    resumeHeartbeat(): void {
+        this.heartbeatPaused = false;
+        if (!this.isOpen) return;
+        this.stopHeartbeat();
+        this.heartbeat();
     }
 
     private async scheduleReconnect(connection: string, opened: boolean): Promise<void> {
@@ -533,6 +649,7 @@ export default class AtlasConnection {
 
         this.clearReconnectTimer();
         this.clearSyncTimer();
+        this.stopHeartbeat();
 
         if (this.ws) {
             this.ws.close();
