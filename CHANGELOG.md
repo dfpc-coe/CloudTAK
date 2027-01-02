@@ -24,6 +24,9 @@ t CHANGELOG
 
 ### Pending Release
 
+- :rocket: Show your own position as a light blue arrow that points the way you are facing, so it is not taken for another user, and show your team colour in the position card
+    - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2269
+
 ### v14.26.0 - 2027-01-01
 
 - :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)

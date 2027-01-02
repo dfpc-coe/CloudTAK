@@ -1,6 +1,7 @@
 import { Marker, LngLat } from 'maplibre-gl';
 import type { Map as MapLibreMap, IControl, ControlPosition } from 'maplibre-gl';
-import { TEAM_COLORS, strokeColorFor } from '../../utils/team-colors.ts';
+import { TEAM_COLORS } from '../../utils/team-colors.ts';
+import { createSelfArrow, SELF_ARROW_STYLE } from './self-arrow.ts';
 
 export type GeolocateControlOptions = {
     /**
@@ -42,7 +43,7 @@ const STYLE_ELEMENT_ID = 'cloudtak-geolocate-styles';
 const DEFAULT_PUCK_COLOR = '#1da1f2';
 
 /**
- * A MapLibre {@link IControl} that renders a live user-location puck (dot,
+ * A MapLibre {@link IControl} that renders a live user-location puck (arrow,
  * accuracy circle and compass heading cone).
  *
  * Unlike the stock MapLibre `GeolocateControl`, this control does not own a
@@ -69,7 +70,6 @@ export class GeolocateControl implements IControl {
     private container?: HTMLElement;
 
     private puckElement?: HTMLElement;
-    private dotElement?: HTMLElement;
     private headingElement?: HTMLElement;
     private circleElement?: HTMLElement;
 
@@ -79,6 +79,8 @@ export class GeolocateControl implements IControl {
     private lastLngLat: LngLat | null = null;
     private accuracy = 0;
     private heading: number | null = null;
+    /** The location was set by hand, so the compass says nothing about it */
+    private manual = false;
     private color = DEFAULT_PUCK_COLOR;
 
     constructor(options: GeolocateControlOptions = {}) {
@@ -129,9 +131,10 @@ export class GeolocateControl implements IControl {
 
     /**
      * Update the puck position and accuracy. Pass `null` to remove the puck
-     * (e.g. when location reporting is disabled).
+     * (e.g. when location reporting is disabled). With `manual`, for a location set
+     * by hand, the heading is ignored: the arrow points north and has no cone.
      */
-    setLocation(position: { lng: number; lat: number } | null, accuracy?: number): void {
+    setLocation(position: { lng: number; lat: number } | null, accuracy?: number, manual = false): void {
         if (!position) {
             this.lastLngLat = null;
             this.accuracy = 0;
@@ -140,6 +143,7 @@ export class GeolocateControl implements IControl {
             return;
         }
 
+        this.manual = manual;
         this.lastLngLat = new LngLat(position.lng, position.lat);
         this.accuracy = typeof accuracy === 'number' && !Number.isNaN(accuracy) ? accuracy : 0;
         this.render();
@@ -147,7 +151,7 @@ export class GeolocateControl implements IControl {
 
     /**
      * Update the compass heading (degrees clockwise from true north) used to
-     * orient the puck's heading cone. Pass `null` to hide the cone.
+     * orient the puck. Pass `null` to point the arrow north and hide the cone.
      */
     setHeading(heading: number | null): void {
         this.heading = heading;
@@ -190,13 +194,11 @@ export class GeolocateControl implements IControl {
                 this.headingElement = heading;
             }
 
-            const dot = document.createElement('div');
-            dot.className = 'cloudtak-geolocate-dot';
-            puck.appendChild(dot);
+            puck.appendChild(createSelfArrow());
 
             this.puckElement = puck;
-            this.dotElement = dot;
-            this.dotMarker = new Marker({ element: puck });
+            // Aligned to the map, so that the heading stays true while the map is turned or tilted
+            this.dotMarker = new Marker({ element: puck, rotationAlignment: 'map', pitchAlignment: 'map' });
 
             // Clicking the puck opens the user's own CoT in the sidebar. Stop
             // propagation so the map's click handler doesn't also fire and
@@ -214,7 +216,6 @@ export class GeolocateControl implements IControl {
     private render(): void {
         if (!this.map || !this.lastLngLat) return;
 
-        if (this.dotMarker) this.dotMarker.setLngLat(this.lastLngLat).addTo(this.map);
 
         // No (or zero) accuracy - e.g. a manually set location - means the
         // position is exact, so hide the accuracy circle entirely rather
@@ -226,6 +227,9 @@ export class GeolocateControl implements IControl {
                 this.accuracyMarker.remove();
             }
         }
+
+        // After the accuracy circle, so that the circle's tint does not lie over the arrow
+        if (this.dotMarker) this.dotMarker.setLngLat(this.lastLngLat).addTo(this.map);
 
         this.updateCircleRadius();
         this.updateHeadingRotation();
@@ -244,32 +248,18 @@ export class GeolocateControl implements IControl {
     }
 
     private updateHeadingRotation(): void {
-        if (!this.map || !this.headingElement) return;
+        const heading = this.manual ? null : this.heading;
 
-        if (this.heading === null) {
-            this.headingElement.style.display = 'none';
-            return;
-        }
-
-        // Compensate for the current map rotation so the cone points at the
-        // true compass heading rather than a screen-fixed direction. The
-        // translate keeps the cone's base anchored to the puck centre while it
-        // rotates about that point (see `transform-origin` in the CSS).
-        const rotation = this.heading - this.map.getBearing();
-        this.headingElement.style.display = '';
-        this.headingElement.style.transform = `translate(-50%, -50%) rotate(${rotation}deg)`;
+        // The marker turns the arrow and the cone together, and keeps them in place as the map turns
+        this.dotMarker?.setRotation(heading ?? 0);
+        if (this.headingElement) this.headingElement.style.display = heading === null ? 'none' : '';
     }
 
     private onMapUpdate = (): void => {
         this.updateCircleRadius();
-        this.updateHeadingRotation();
     };
 
     private applyColor(): void {
-        if (this.dotElement) {
-            this.dotElement.style.backgroundColor = this.color;
-            this.dotElement.style.borderColor = strokeColorFor(this.color);
-        }
         if (this.headingElement) {
             const c = GeolocateControl.rgba(this.color, 0.55);
             const ct = GeolocateControl.rgba(this.color, 0.0);
@@ -297,21 +287,10 @@ export class GeolocateControl implements IControl {
         style.textContent = `
 .cloudtak-geolocate-puck {
     position: relative;
-    width: 18px;
-    height: 18px;
+    width: 28px;
+    height: 28px;
 }
-.cloudtak-geolocate-dot {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 18px;
-    height: 18px;
-    background-color: #1da1f2;
-    border: 2px solid #fff;
-    border-radius: 50%;
-    box-sizing: border-box;
-    box-shadow: 0 0 3px rgb(0 0 0 / 0.35);
-}
+${SELF_ARROW_STYLE}
 .cloudtak-geolocate-heading {
     position: absolute;
     top: 50%;
@@ -319,8 +298,7 @@ export class GeolocateControl implements IControl {
     width: 100px;
     height: 100px;
     border-radius: 50%;
-    transform-origin: 50% 50%;
-    transform: translate(-50%, -50%) rotate(0deg);
+    transform: translate(-50%, -50%);
     pointer-events: none;
     -webkit-mask-image: radial-gradient(
         circle at 50% 50%,

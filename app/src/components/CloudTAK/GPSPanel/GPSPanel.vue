@@ -67,7 +67,10 @@
             </div>
         </div>
 
-        <GPSPanelCoordinates />
+        <div class='d-flex align-items-center gap-1'>
+            <GPSPanelCoordinates class='gps-panel-coordinates-cell' />
+            <OwnTeamBadge />
+        </div>
         <BroadcastChip />
     </div>
 </template>
@@ -85,6 +88,7 @@ import {
     IconLocationOff,
 } from '@tabler/icons-vue';
 import GPSPanelCoordinates from './GPSPanelCoordinates.vue';
+import OwnTeamBadge from './OwnTeamBadge.vue';
 import BroadcastChip from './BroadcastChip.vue';
 
 const props = defineProps<{
@@ -182,6 +186,12 @@ const headingText = computed(() => {
 }
 
 .gps-panel > div {
+    min-width: 0;
+}
+
+/* The coordinates take what the badge leaves, and shrink their text to fit it */
+.gps-panel-coordinates-cell {
+    flex: 1 1 0;
     min-width: 0;
 }
 
