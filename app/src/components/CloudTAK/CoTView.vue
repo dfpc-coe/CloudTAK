@@ -350,10 +350,12 @@
                         @submit='updateProperty("remarks", $event)'
                     />
 
+                    <!-- Keyed by marker too: a section reused for the next marker can write
+                         what it still holds, such as attachments it was fetching, to that one -->
                     <component
                         :is='section.component'
                         v-for='section in sections'
-                        :key='section.key'
+                        :key='`${cot.id}-${section.key}`'
                         v-bind='section.props ? section.props(sectionContext!) : { cot }'
                     />
                 </div>

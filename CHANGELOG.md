@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: Opening a second CoT while the view of another was open could write the first one's attachments to the second, and with attachments on both the CoT View kept rewriting the second one - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2263
+
 ### v14.26.0 - 2027-01-01
 
 - :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)
