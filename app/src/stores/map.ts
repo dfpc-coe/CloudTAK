@@ -1213,7 +1213,7 @@ export const useMapStore = defineStore('cloudtak', {
                 if (this.userOrientationMode && heading !== null) {
                     cameraFollower?.setBearing(heading);
                 }
-            });
+            }, { getLocation: () => this.gpsCoordinates });
 
             const { value: token } = await Preferences.get({ key: 'token' });
 

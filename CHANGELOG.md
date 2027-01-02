@@ -24,6 +24,9 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: Android app: convert the compass heading from magnetic to true north, so the heading cone, the heading-up map and the heading in the position card are no longer off by the local magnetic declination
+    - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2268
+
 ### v14.26.0 - 2027-01-01
 
 - :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)
