@@ -223,4 +223,61 @@ test('GET api/core/event - closed within retention & open remain', async () => {
     }
 });
 
+const DAY = 24 * 60 * 60 * 1000;
+const sessions: Record<string, string> = {};
+test('POST api/retention - session action removes sessions expired for more than a week', async () => {
+    try {
+        const models = flight.config!.models;
+        const add = async (name: string, created: number, refresh: number | null): Promise<void> => {
+            const session = await models.ProfileSession.generate({
+                username: 'admin@example.com',
+                created: new Date(Date.now() - created * DAY).toISOString(),
+                ip: '127.0.0.1',
+                refresh_expires: refresh === null ? null : new Date(Date.now() + refresh * DAY).toISOString(),
+            });
+            sessions[name] = session.id;
+        };
+        await add('expired 8 days ago', 40, -8);
+        await add('expired 1 day ago', 40, -1);
+        await add('still valid', 5, 25);
+        await add('no refresh, old', 40, null);
+        await add('no refresh, recent', 2, null);
+        const res = await flight.fetch('/api/retention', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                action: 'session',
+            },
+        }, true);
+        assert.equal(res.body.name, 'session');
+        assert.equal(res.body.status, 'success');
+        assert.equal(res.body.deleted, 2);
+        const left = new Set((await models.ProfileSession.listFor('admin@example.com')).items.map((item) => item.id));
+        assert.deepEqual(
+            Object.keys(sessions).filter((name) => left.has(sessions[name])).sort(),
+            ['expired 1 day ago', 'no refresh, recent', 'still valid'],
+        );
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
+test('POST api/retention - session action with nothing expired', async () => {
+    try {
+        const res = await flight.fetch('/api/retention', {
+            method: 'POST',
+            auth: {
+                bearer: flight.token.admin,
+            },
+            body: {
+                action: 'session',
+            },
+        }, true);
+        assert.equal(res.body.deleted, 0);
+        assert.equal(res.body.message, 'No expired login sessions found');
+    } catch (err) {
+        assert.ifError(err);
+    }
+});
 flight.landing();
