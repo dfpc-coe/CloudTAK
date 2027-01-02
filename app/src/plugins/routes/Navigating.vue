@@ -165,14 +165,20 @@ const bearingDisplay = computed(() => {
 });
 
 // gpsSpeed is reported in meters/second.
-const speedUnitLabel = computed(() => (units.value.display_speed === 'km/h' ? 'km/h' : 'mph'));
+const speedUnit = computed<{ label: string; factor: number }>(() => {
+    switch (units.value.display_speed) {
+        case 'm/s': return { label: 'm/s', factor: 1 };
+        case 'km/h': return { label: 'km/h', factor: 3.6 };
+        default: return { label: 'mph', factor: 2.236936 };
+    }
+});
+
+const speedUnitLabel = computed(() => speedUnit.value.label);
 
 const speedDisplay = computed(() => {
     const speed = mapStore.gpsSpeed;
     if (speed === null || speed <= 0) return '--';
-    const converted = units.value.display_speed === 'km/h'
-        ? speed * 3.6
-        : speed * 2.236936;
+    const converted = speed * speedUnit.value.factor;
     return converted.toFixed(converted < 10 ? 1 : 0);
 });
 

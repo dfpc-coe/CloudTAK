@@ -110,6 +110,7 @@
                         v-if='feature.geometry.type === "LineString"'
                         :key='featureKey'
                         :geometry='feature.geometry'
+                        :unit='distanceUnit'
                     />
 
                     <PolygonArea
@@ -195,9 +196,10 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useMapStore } from '../../stores/map.ts';
 import { useNavigationStore } from '../routes/navigation.ts';
+import ProfileConfig from '../../base/profile.ts';
 import type { LngLatLike, MapGeoJSONFeature } from 'maplibre-gl';
 import type { Feature } from 'geojson';
 import pointOnFeature from '@turf/point-on-feature';
@@ -241,6 +243,13 @@ const feature = computed(() => {
 })
 
 const mode = ref('default');
+
+// A line's length opens in the profile's distance unit
+const distanceUnit = ref('mile');
+onMounted(async () => {
+    const unit = await ProfileConfig.get('display_distance');
+    if (unit?.value) distanceUnit.value = unit.value;
+});
 const actionIconSize = 28;
 
 const modeOptions: Array<PropertyTab> = [
