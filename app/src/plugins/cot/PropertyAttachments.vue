@@ -197,14 +197,22 @@ async function deleteAttachment(file: Attachment): Promise<void> {
     files.value = files.value.filter(f => f.hash !== file.hash);
 }
 
+/** Counts the requests for the list, as only the answer to the latest one describes the marker */
+let latest = 0;
+
 async function refresh(): Promise<void> {
+    const request = ++latest;
     loading.value = true;
     error.value = undefined;
 
     if (props.modelValue.length) {
         try {
-            await fetchMetadata();
+            const items = await fetchMetadata();
+            // Writing back an older answer would restore what has since changed
+            if (request !== latest) return;
+            files.value = items;
         } catch (err) {
+            if (request !== latest) return;
             error.value = err instanceof Error ? err : new Error(String(err));
         }
     } else {
@@ -266,7 +274,7 @@ async function downloadAsset(file: Attachment): Promise<void> {
     await std(url, { download: file.name });
 }
 
-async function fetchMetadata(): Promise<void> {
+async function fetchMetadata(): Promise<Attachment[]> {
     const res = await server.GET('/api/attachment', {
         params: {
             query: {
@@ -276,7 +284,7 @@ async function fetchMetadata(): Promise<void> {
     });
 
     if (res.error) throw new Error(res.error.message);
-    if (res.data) files.value = res.data.items;
+    return res.data.items;
 }
 </script>
 
