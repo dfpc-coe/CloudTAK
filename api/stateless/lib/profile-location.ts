@@ -76,7 +76,8 @@ export function selfLocationFeature(
             stale: stale.toISOString(),
             center: [body.longitude, body.latitude],
             remarks: profile.tak_remarks || '',
-            ...(typeof body.accuracy === 'number' && { ce: body.accuracy }),
+            // node-cot writes ce as given. A device reports 0 or less for a fix it cannot rate
+            ...(typeof body.accuracy === 'number' && body.accuracy > 0 && { ce: body.accuracy }),
             ...(typeof body.speed === 'number' && { speed: body.speed }),
             ...(typeof body.bearing === 'number' && { course: body.bearing }),
             droid: callsign,
