@@ -3463,10 +3463,10 @@ export interface paths {
                                 image: string;
                             }[];
                             "display::stale"?: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
-                            "display::distance"?: "meter" | "kilometer" | "mile";
+                            "display::distance"?: "meter" | "kilometer" | "mile" | "nautical mile";
                             "display::elevation"?: "meter" | "feet";
                             "display::area"?: "square meter" | "square feet" | "acre" | "hectare";
-                            "display::speed"?: "m/s" | "km/h" | "mi/h";
+                            "display::speed"?: "m/s" | "km/h" | "mi/h" | "knots";
                             "display::projection"?: "mercator" | "globe";
                             "display::zoom"?: "always" | "conditional" | "never";
                             "display::style"?: "System Default" | "Light" | "Dark";
@@ -3781,10 +3781,10 @@ export interface paths {
                             image: string;
                         }[];
                         "display::stale"?: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
-                        "display::distance"?: "meter" | "kilometer" | "mile";
+                        "display::distance"?: "meter" | "kilometer" | "mile" | "nautical mile";
                         "display::elevation"?: "meter" | "feet";
                         "display::area"?: "square meter" | "square feet" | "acre" | "hectare";
-                        "display::speed"?: "m/s" | "km/h" | "mi/h";
+                        "display::speed"?: "m/s" | "km/h" | "mi/h" | "knots";
                         "display::projection"?: "mercator" | "globe";
                         "display::zoom"?: "always" | "conditional" | "never";
                         "display::style"?: "System Default" | "Light" | "Dark";
@@ -4024,10 +4024,10 @@ export interface paths {
                                 image: string;
                             }[];
                             "display::stale"?: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
-                            "display::distance"?: "meter" | "kilometer" | "mile";
+                            "display::distance"?: "meter" | "kilometer" | "mile" | "nautical mile";
                             "display::elevation"?: "meter" | "feet";
                             "display::area"?: "square meter" | "square feet" | "acre" | "hectare";
-                            "display::speed"?: "m/s" | "km/h" | "mi/h";
+                            "display::speed"?: "m/s" | "km/h" | "mi/h" | "knots";
                             "display::projection"?: "mercator" | "globe";
                             "display::zoom"?: "always" | "conditional" | "never";
                             "display::style"?: "System Default" | "Light" | "Dark";
@@ -4255,7 +4255,7 @@ export interface paths {
                             };
                             distance: {
                                 /** @default mile */
-                                value: "meter" | "kilometer" | "mile";
+                                value: "meter" | "kilometer" | "mile" | "nautical mile";
                                 options: string[];
                             };
                             elevation: {
@@ -4270,7 +4270,7 @@ export interface paths {
                             };
                             speed: {
                                 /** @default mi/h */
-                                value: "m/s" | "km/h" | "mi/h";
+                                value: "m/s" | "km/h" | "mi/h" | "knots";
                                 options: string[];
                             };
                             projection: {
@@ -59925,10 +59925,10 @@ export interface paths {
                             display_icon_rotation: boolean;
                             display_stale: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
                             display_text: "Small" | "Medium" | "Large";
-                            display_distance: "meter" | "kilometer" | "mile";
+                            display_distance: "meter" | "kilometer" | "mile" | "nautical mile";
                             display_elevation: "meter" | "feet";
                             display_area: "square meter" | "square feet" | "acre" | "hectare";
-                            display_speed: "m/s" | "km/h" | "mi/h";
+                            display_speed: "m/s" | "km/h" | "mi/h" | "knots";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
                             notification_contact: boolean;
@@ -60060,10 +60060,10 @@ export interface paths {
                         display_icon_rotation?: boolean;
                         display_stale?: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
                         display_text?: "Small" | "Medium" | "Large";
-                        display_distance?: "meter" | "kilometer" | "mile";
+                        display_distance?: "meter" | "kilometer" | "mile" | "nautical mile";
                         display_elevation?: "meter" | "feet";
                         display_area?: "square meter" | "square feet" | "acre" | "hectare";
-                        display_speed?: "m/s" | "km/h" | "mi/h";
+                        display_speed?: "m/s" | "km/h" | "mi/h" | "knots";
                         display_radiation_dose?: "sieverts" | "rems";
                         display_wakelock?: "Default" | "Charging" | "Always On";
                         notification_contact?: boolean;
@@ -60128,10 +60128,10 @@ export interface paths {
                             display_icon_rotation: boolean;
                             display_stale: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
                             display_text: "Small" | "Medium" | "Large";
-                            display_distance: "meter" | "kilometer" | "mile";
+                            display_distance: "meter" | "kilometer" | "mile" | "nautical mile";
                             display_elevation: "meter" | "feet";
                             display_area: "square meter" | "square feet" | "acre" | "hectare";
-                            display_speed: "m/s" | "km/h" | "mi/h";
+                            display_speed: "m/s" | "km/h" | "mi/h" | "knots";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
                             notification_contact: boolean;
@@ -64101,10 +64101,10 @@ export interface paths {
                             display_icon_rotation: boolean;
                             display_stale: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
                             display_text: "Small" | "Medium" | "Large";
-                            display_distance: "meter" | "kilometer" | "mile";
+                            display_distance: "meter" | "kilometer" | "mile" | "nautical mile";
                             display_elevation: "meter" | "feet";
                             display_area: "square meter" | "square feet" | "acre" | "hectare";
-                            display_speed: "m/s" | "km/h" | "mi/h";
+                            display_speed: "m/s" | "km/h" | "mi/h" | "knots";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
                             notification_contact: boolean;
@@ -64396,10 +64396,10 @@ export interface paths {
                             display_icon_rotation: boolean;
                             display_stale: "Immediate" | "10 Minutes" | "30 Minutes" | "1 Hour" | "Never";
                             display_text: "Small" | "Medium" | "Large";
-                            display_distance: "meter" | "kilometer" | "mile";
+                            display_distance: "meter" | "kilometer" | "mile" | "nautical mile";
                             display_elevation: "meter" | "feet";
                             display_area: "square meter" | "square feet" | "acre" | "hectare";
-                            display_speed: "m/s" | "km/h" | "mi/h";
+                            display_speed: "m/s" | "km/h" | "mi/h" | "knots";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
                             notification_contact: boolean;

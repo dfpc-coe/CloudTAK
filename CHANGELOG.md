@@ -24,6 +24,13 @@ t CHANGELOG
 
 ### Pending Release
 
+- :rocket: Nautical miles and knots can be chosen as the distance and speed units, per user or as the server default
+    - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2273
+
+- :bug: Route navigation shows speed in m/s when that is the speed unit, instead of mph
+- :bug: The length of a saved line opens in the distance unit of the profile, instead of always miles
+    - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2272
+
 ### v14.26.0 - 2027-01-01
 
 - :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)

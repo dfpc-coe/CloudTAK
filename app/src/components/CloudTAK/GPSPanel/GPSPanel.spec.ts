@@ -79,6 +79,19 @@ describe('GPSPanel', () => {
         store.deviceHeading = 154;
     });
 
+    it('shows speed in knots, and keeps GPS accuracy in metres with nautical miles', () => {
+        store.distanceUnit = 'nautical mile';
+        store.speedUnit = 'knots';
+        store.gpsSpeed = 10;
+        const wrapper = mountPanel();
+        expect(wrapper.find('[data-test="speed"]').text()).toBe('19 kt');
+        expect(wrapper.find('[data-test="accuracy"]').text()).toMatch(/ m$/);
+
+        store.distanceUnit = 'mile';
+        store.speedUnit = 'mi/h';
+        store.gpsSpeed = 0;
+    });
+
     it('shows placeholders without a live fix', () => {
         store.location = LocationState.Preset;
 

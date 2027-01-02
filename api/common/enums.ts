@@ -242,12 +242,14 @@ export enum Profile_Speed {
     MS = 'm/s',
     KMH = 'km/h',
     MPH = 'mi/h',
+    KNOTS = 'knots',
 }
 
 export enum Profile_Distance {
     METER = 'meter',
     KILOMETER = 'kilometer',
     MILE = 'mile',
+    NAUTICAL_MILE = 'nautical mile',
 }
 
 export enum Profile_Elevation {

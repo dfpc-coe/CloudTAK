@@ -115,6 +115,7 @@ import { TablerIconButton } from '@tak-ps/vue-tabler';
 import { useMapStore } from '../../stores/map.ts';
 import { useNavigationStore } from './navigation.ts';
 import ProfileConfig from '../../base/profile.ts';
+import { KM_PER_NAUTICAL_MILE, KNOTS_PER_MS } from '../../utils/nautical.ts';
 
 const mapStore = useMapStore();
 const navigation = useNavigationStore();
@@ -144,6 +145,11 @@ function formatDistance(km: number): string {
         return `${Math.round(km * 1000).toLocaleString()} m`;
     } else if (unit === 'kilometer') {
         return `${(km).toFixed(km < 10 ? 2 : 1)} km`;
+    } else if (unit === 'nautical mile') {
+        const nm = km / KM_PER_NAUTICAL_MILE;
+        // Under a tenth of a mile the decimals say too little: metres
+        if (nm < 0.1) return `${Math.round(km * 1000)} m`;
+        return `${nm.toFixed(nm < 10 ? 2 : 1)} NM`;
     } else {
         return `${(km * 0.621371).toFixed(km * 0.621371 < 10 ? 2 : 1)} mi`;
     }
@@ -165,14 +171,21 @@ const bearingDisplay = computed(() => {
 });
 
 // gpsSpeed is reported in meters/second.
-const speedUnitLabel = computed(() => (units.value.display_speed === 'km/h' ? 'km/h' : 'mph'));
+const speedUnit = computed<{ label: string; factor: number }>(() => {
+    switch (units.value.display_speed) {
+        case 'm/s': return { label: 'm/s', factor: 1 };
+        case 'km/h': return { label: 'km/h', factor: 3.6 };
+        case 'knots': return { label: 'kt', factor: KNOTS_PER_MS };
+        default: return { label: 'mph', factor: 2.236936 };
+    }
+});
+
+const speedUnitLabel = computed(() => speedUnit.value.label);
 
 const speedDisplay = computed(() => {
     const speed = mapStore.gpsSpeed;
     if (speed === null || speed <= 0) return '--';
-    const converted = units.value.display_speed === 'km/h'
-        ? speed * 3.6
-        : speed * 2.236936;
+    const converted = speed * speedUnit.value.factor;
     return converted.toFixed(converted < 10 ? 1 : 0);
 });
 
