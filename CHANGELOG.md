@@ -25,6 +25,7 @@ t CHANGELOG
 ### Pending Release
 
 - :bug: Opening a second CoT while the view of another was open could write the first one's attachments to the second, and with attachments on both the CoT View kept rewriting the second one - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2263
+- :bug: A change to a CoT's attachments while they were being fetched, such as a file added or removed from another device, could be undone and the list rewritten over and over
 
 ### v14.26.0 - 2027-01-01
 
