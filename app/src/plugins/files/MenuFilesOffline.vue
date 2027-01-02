@@ -57,7 +57,10 @@
                             </div>
                             <div class='col-12 subheader d-flex align-items-center gap-2 px-2 min-width-0'>
                                 <span class='mx-2 user-select-none'>
-                                    <TablerBytes :bytes='offlineSize(file)' /> - <TablerEpoch :date='file.updated' />
+                                    <TablerBytes :bytes='offlineSize(file)' /> - <Time
+                                        :date='file.updated'
+                                        format='short'
+                                    />
                                 </span>
                                 <div class='ms-auto d-flex align-items-center gap-1 flex-shrink-0'>
                                     <OfflineBadge />
@@ -117,8 +120,8 @@ import {
     TablerSlidedown,
     TablerIconButton,
     TablerBytes,
-    TablerEpoch
 } from '@tak-ps/vue-tabler';
+import Time from '../../components/util/Time.vue';
 import { IconMapPlus } from '@tabler/icons-vue';
 
 const props = defineProps<{

@@ -55,8 +55,18 @@
                             :key='lease.id'
                         >
                             <td v-text='lease.name' />
-                            <td><TablerEpoch :date='+new Date(lease.created)' /></td>
-                            <td><TablerEpoch :date='+new Date(lease.updated)' /></td>
+                            <td>
+                                <Time
+                                    :date='+new Date(lease.created)'
+                                    format='short'
+                                />
+                            </td>
+                            <td>
+                                <Time
+                                    :date='+new Date(lease.updated)'
+                                    format='short'
+                                />
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -82,7 +92,6 @@ import { server } from '../../../std.ts';
 import type { ETLConnectionVideoLeaseList } from '../../../types.ts';
 import {
     TablerInput,
-    TablerEpoch,
     TablerAlert,
     TablerDelete,
     TablerLoading,
@@ -90,6 +99,7 @@ import {
     TablerNone,
     TablerTableFooter,
 } from '@tak-ps/vue-tabler';
+import Time from '../../util/Time.vue';
 
 const route = useRoute();
 

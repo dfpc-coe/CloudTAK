@@ -57,7 +57,10 @@
                             <TablerBytes :bytes='asset.size' />
                         </td>
                         <td class='d-flex align-items-center'>
-                            <TablerEpoch :date='asset.updated' />
+                            <Time
+                                :date='asset.updated'
+                                format='short'
+                            />
                             <div class='ms-auto btn-list'>
                                 <TablerDelete
                                     displaytype='icon'
@@ -127,8 +130,8 @@ import {
     TablerDelete,
     TablerLoading,
     TablerBytes,
-    TablerEpoch
 } from '@tak-ps/vue-tabler';
+import Time from '../../util/Time.vue';
 
 const route = useRoute();
 const error = ref<Error | undefined>(undefined);

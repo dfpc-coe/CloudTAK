@@ -17,7 +17,8 @@ test('GET api/config/display', async () => {
             },
         }, true);
 
-        assert.deepEqual(res.body, {
+        const { time_zone: _zones, ...rest } = res.body;
+        assert.deepEqual(rest, {
             stale: {
                 value: '10 Minutes',
                 options: ['Immediate', '10 Minutes', '30 Minutes', '1 Hour', 'Never'],
@@ -66,7 +67,17 @@ test('GET api/config/display', async () => {
                 value: 'sieverts',
                 options: ['sieverts', 'rems'],
             },
+            clock: {
+                value: 'Device Default',
+                options: ['Device Default', '12 Hour', '24 Hour'],
+            },
         });
+
+        // Every named zone is offered, after the two that are not named
+        assert.equal(res.body.time_zone.value, 'Device Default');
+        assert.deepEqual(res.body.time_zone.options.slice(0, 2), ['Device Default', 'UTC']);
+        assert.ok(res.body.time_zone.options.includes('Pacific/Auckland'));
+        assert.equal(new Set(res.body.time_zone.options).size, res.body.time_zone.options.length, 'no zone twice');
     } catch (err) {
         assert.ifError(err);
     }
@@ -203,6 +214,8 @@ test('GET api/profile', async () => {
             display_icon_rotation: true,
             display_radiation_dose: 'rems',
             display_wakelock: 'Charging',
+            display_time_zone: 'Device Default',
+            display_clock: 'Device Default',
             notification_contact: true,
             notification_import: true,
             notification_alert: true,

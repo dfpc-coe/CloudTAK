@@ -138,7 +138,10 @@
                                     Created
                                 </div>
                                 <div class='datagrid-content'>
-                                    <TablerEpoch :date='log.created' />
+                                    <Time
+                                        :date='log.created'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                             <div class='datagrid-item'>
@@ -146,7 +149,10 @@
                                     Updated
                                 </div>
                                 <div class='datagrid-content'>
-                                    <TablerEpoch :date='log.updated' />
+                                    <Time
+                                        :date='log.updated'
+                                        format='short'
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -189,12 +195,12 @@ import {
     TablerDelete,
     TablerIconButton,
     TablerLoading,
-    TablerEpoch,
     TablerSchemaBuilder,
     TablerSchema,
     TablerNone,
     TablerUploadLogo
 } from '@tak-ps/vue-tabler';
+import Time from '../util/Time.vue';
 import {
     IconCircleArrowLeft,
     IconPencil,

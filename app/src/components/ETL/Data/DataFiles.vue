@@ -90,7 +90,10 @@
                             <TablerBytes :bytes='asset.size' />
                         </td>
                         <td class='d-flex align-items-center'>
-                            <TablerEpoch :date='asset.updated' />
+                            <Time
+                                :date='asset.updated'
+                                format='short'
+                            />
                             <div class='ms-auto btn-list'>
                                 <TablerDelete
                                     title='Delete Asset'
@@ -160,9 +163,9 @@ import {
     TablerIconButton,
     TablerLoading,
     TablerBytes,
-    TablerEpoch,
     TablerRefreshButton,
 } from '@tak-ps/vue-tabler';
+import Time from '../../util/Time.vue';
 import { openExternalUrl } from '../../../utils/capacitor.ts';
 
 type Asset = {

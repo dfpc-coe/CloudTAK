@@ -83,8 +83,18 @@
                                     class='text-secondary fst-italic'
                                 >Unknown</span>
                             </td>
-                            <td><TablerEpoch :date='+new Date(t.created)' /></td>
-                            <td><TablerEpoch :date='+new Date(t.updated)' /></td>
+                            <td>
+                                <Time
+                                    :date='+new Date(t.created)'
+                                    format='short'
+                                />
+                            </td>
+                            <td>
+                                <Time
+                                    :date='+new Date(t.updated)'
+                                    format='short'
+                                />
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -122,13 +132,13 @@ import {
 import {
     TablerInput,
     TablerBadge,
-    TablerEpoch,
     TablerLoading,
     TablerIconButton,
     TablerRefreshButton,
     TablerNone,
     TablerTableFooter,
 } from '@tak-ps/vue-tabler';
+import Time from '../../util/Time.vue';
 
 const route = useRoute();
 

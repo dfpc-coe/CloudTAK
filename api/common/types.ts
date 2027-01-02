@@ -2,7 +2,7 @@ import { createSelectSchema } from 'drizzle-typebox';
 import { Type, Static } from '@sinclair/typebox';
 import * as schemas from './schema.js';
 import { TAKGroup, TAKRole } from '@tak-ps/node-tak/lib/api/types';
-import { Profile_Coordinate, Profile_Projection, Profile_Menu_Visibility, Profile_Zoom, Profile_Style, Profile_Stale, Profile_Distance, Profile_Elevation, Profile_Area, Profile_Speed, Profile_Text, Profile_Radiation_Dose, Profile_Wake_Lock } from './enums.js';
+import { Profile_Coordinate, Profile_Projection, Profile_Menu_Visibility, Profile_Zoom, Profile_Style, Profile_Stale, Profile_Distance, Profile_Elevation, Profile_Area, Profile_Speed, Profile_Text, Profile_Radiation_Dose, Profile_Wake_Lock, Profile_Clock } from './enums.js';
 import { VideoLease_SourceType, CoreEventBoardColumn_Type, CoreEventEffect_Status, CoreEntityTimeline_Type, LayerMapping_Destination } from './enums.js';
 import { Capabilities, InvocationType } from '@tak-ps/etl';
 import { CoreEventSchema, CoreDeviceSchema, CoreEntityLinkSchema, CoreEntityStyleSchema, withoutHints } from './core-schema.js';
@@ -607,6 +607,10 @@ export const Profile = Type.Object({
     display_speed: Type.Enum(Profile_Speed),
     display_radiation_dose: Type.Enum(Profile_Radiation_Dose),
     display_wakelock: Type.Enum(Profile_Wake_Lock),
+    display_time_zone: Type.String({
+        description: 'Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland',
+    }),
+    display_clock: Type.Enum(Profile_Clock),
 
     notification_contact: Type.Boolean(),
     notification_import: Type.Boolean(),
@@ -1078,6 +1082,10 @@ export const FullConfig = Type.Object({
     'display::text': Type.Enum(Profile_Text),
     'display::icon_rotation': Type.Boolean(),
     'display::radiation_dose': Type.Enum(Profile_Radiation_Dose),
+    'display::time_zone': Type.String({
+        description: 'Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland',
+    }),
+    'display::clock': Type.Enum(Profile_Clock),
     'group::Yellow': Type.String(),
     'group::Cyan': Type.String(),
     'group::Green': Type.String(),

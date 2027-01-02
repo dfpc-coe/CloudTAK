@@ -3474,6 +3474,9 @@ export interface paths {
                             "display::text"?: "Small" | "Medium" | "Large";
                             "display::icon_rotation"?: boolean;
                             "display::radiation_dose"?: "sieverts" | "rems";
+                            /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                            "display::time_zone"?: string;
+                            "display::clock"?: "Device Default" | "12 Hour" | "24 Hour";
                             "group::Yellow"?: string;
                             "group::Cyan"?: string;
                             "group::Green"?: string;
@@ -3792,6 +3795,9 @@ export interface paths {
                         "display::text"?: "Small" | "Medium" | "Large";
                         "display::icon_rotation"?: boolean;
                         "display::radiation_dose"?: "sieverts" | "rems";
+                        /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                        "display::time_zone"?: string;
+                        "display::clock"?: "Device Default" | "12 Hour" | "24 Hour";
                         "group::Yellow"?: string;
                         "group::Cyan"?: string;
                         "group::Green"?: string;
@@ -4035,6 +4041,9 @@ export interface paths {
                             "display::text"?: "Small" | "Medium" | "Large";
                             "display::icon_rotation"?: boolean;
                             "display::radiation_dose"?: "sieverts" | "rems";
+                            /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                            "display::time_zone"?: string;
+                            "display::clock"?: "Device Default" | "12 Hour" | "24 Hour";
                             "group::Yellow"?: string;
                             "group::Cyan"?: string;
                             "group::Green"?: string;
@@ -4306,6 +4315,16 @@ export interface paths {
                             radiation_dose: {
                                 /** @default sieverts */
                                 value: "sieverts" | "rems";
+                                options: string[];
+                            };
+                            time_zone: {
+                                /** @default Device Default */
+                                value: string;
+                                options: string[];
+                            };
+                            clock: {
+                                /** @default Device Default */
+                                value: "Device Default" | "12 Hour" | "24 Hour";
                                 options: string[];
                             };
                         };
@@ -59931,6 +59950,9 @@ export interface paths {
                             display_speed: "m/s" | "km/h" | "mi/h";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
+                            /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                            display_time_zone: string;
+                            display_clock: "Device Default" | "12 Hour" | "24 Hour";
                             notification_contact: boolean;
                             notification_import: boolean;
                             notification_alert: boolean;
@@ -60066,6 +60088,9 @@ export interface paths {
                         display_speed?: "m/s" | "km/h" | "mi/h";
                         display_radiation_dose?: "sieverts" | "rems";
                         display_wakelock?: "Default" | "Charging" | "Always On";
+                        /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                        display_time_zone?: string;
+                        display_clock?: "Device Default" | "12 Hour" | "24 Hour";
                         notification_contact?: boolean;
                         notification_import?: boolean;
                         notification_alert?: boolean;
@@ -60134,6 +60159,9 @@ export interface paths {
                             display_speed: "m/s" | "km/h" | "mi/h";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
+                            /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                            display_time_zone: string;
+                            display_clock: "Device Default" | "12 Hour" | "24 Hour";
                             notification_contact: boolean;
                             notification_import: boolean;
                             notification_alert: boolean;
@@ -64107,6 +64135,9 @@ export interface paths {
                             display_speed: "m/s" | "km/h" | "mi/h";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
+                            /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                            display_time_zone: string;
+                            display_clock: "Device Default" | "12 Hour" | "24 Hour";
                             notification_contact: boolean;
                             notification_import: boolean;
                             notification_alert: boolean;
@@ -64402,6 +64433,9 @@ export interface paths {
                             display_speed: "m/s" | "km/h" | "mi/h";
                             display_radiation_dose: "sieverts" | "rems";
                             display_wakelock: "Default" | "Charging" | "Always On";
+                            /** @description Time zone times are shown in: Device Default, UTC or the name of a time zone such as Pacific/Auckland */
+                            display_time_zone: string;
+                            display_clock: "Device Default" | "12 Hour" | "24 Hour";
                             notification_contact: boolean;
                             notification_import: boolean;
                             notification_alert: boolean;
