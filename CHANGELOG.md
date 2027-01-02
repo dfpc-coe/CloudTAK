@@ -24,6 +24,9 @@ t CHANGELOG
 
 ### Pending Release
 
+- :rocket: Nautical miles and knots can be chosen as the distance and speed units, per user or as the server default
+    - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2273
+
 - :bug: Route navigation shows speed in m/s when that is the speed unit, instead of mph
 - :bug: The length of a saved line opens in the distance unit of the profile, instead of always miles
     - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2272

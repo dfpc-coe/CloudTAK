@@ -122,6 +122,7 @@ import { IconChartLine, IconArrowUp, IconArrowDown } from '@tabler/icons-vue';
 import { TablerBadge, TablerInlineAlert, TablerLoading, TablerRefreshButton } from '@tak-ps/vue-tabler';
 import SlideDownHeader from '../util/SlideDownHeader.vue';
 import { getRuntimeToken, getTiles } from '../../../std.ts';
+import { KM_PER_NAUTICAL_MILE } from '../../../utils/nautical.ts';
 
 type ElevationSample = {
     distance: number;
@@ -377,6 +378,7 @@ function convertDistance(kilometers: number): number {
         case 'meter': return kilometers * 1000;
         case 'kilometer': return kilometers;
         case 'mile': return kilometers * 0.621371;
+        case 'nautical mile': return kilometers / KM_PER_NAUTICAL_MILE;
         default: return kilometers;
     }
 }
@@ -393,6 +395,7 @@ function distanceUnitLabel(): string {
     switch (props.distanceUnit) {
         case 'meter': return 'm';
         case 'kilometer': return 'km';
+        case 'nautical mile': return 'NM';
         case 'mile': return 'mi';
         default: return props.distanceUnit;
     }

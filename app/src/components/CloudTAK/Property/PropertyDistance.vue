@@ -15,6 +15,7 @@
 <script setup lang='ts'>
 import { ref, watch } from 'vue';
 import PropertyMeasureRow from '../util/PropertyMeasureRow.vue';
+import { KM_PER_NAUTICAL_MILE } from '../../../utils/nautical.ts';
 import type { UnitOption } from '../util/UnitSwitcher.vue';
 
 const UNITS: Array<UnitOption> = [
@@ -23,6 +24,7 @@ const UNITS: Array<UnitOption> = [
     { value: 'meter', label: 'm', title: 'Meters' },
     { value: 'kilometer', label: 'km', title: 'Kilometers' },
     { value: 'mile', label: 'mi', title: 'Miles' },
+    { value: 'nautical mile', label: 'NM', title: 'Nautical Miles' },
 ];
 
 const emit = defineEmits([
@@ -82,7 +84,9 @@ watch(() => props.unit, (nextUnit) => {
  * Convert any distance unit to kilometers
  */
 function toKilometers(mode: string, distance: number): number {
-    if (mode === 'mile') {
+    if (mode === 'nautical mile') {
+        return distance * KM_PER_NAUTICAL_MILE;
+    } else if (mode === 'mile') {
         return distance * 1.609344;
     } else if (mode === 'feet') {
         return distance * 0.0003048;
@@ -98,7 +102,9 @@ function toKilometers(mode: string, distance: number): number {
 }
 
 function toCustom(mode: string, kilometers: number): number {
-    if (mode === 'kilometer') {
+    if (mode === 'nautical mile') {
+        return Math.round((kilometers / KM_PER_NAUTICAL_MILE) * 1000) / 1000;
+    } else if (mode === 'kilometer') {
         return kilometers
     } else if (mode === 'feet') {
         return Math.round((kilometers / 0.0003048) * 1000) / 1000;
