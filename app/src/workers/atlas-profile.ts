@@ -621,7 +621,7 @@ export default class AtlasProfile {
                     version: this.server.version
                 },
                 hae,
-                ...(accuracy !== undefined && { ce: accuracy }),
+                ...(accuracy !== undefined && accuracy > 0 && { ce: accuracy }),
                 ...(this.video && { video: { ...this.video } }),
                 ...(this.sensor && { sensor: { ...this.sensor } }),
                 // TAK status battery is a stringified percentage

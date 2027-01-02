@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :bug: An accuracy of 0 or less on a user's own position was written to `<point ce>` as given, such as the `-1` iOS reports for a fix it cannot rate. It is now sent as unknown (`9999999`) - Closes: https://github.com/dfpc-coe/CloudTAK/issues/2264
+
 ### v14.26.0 - 2027-01-01
 
 - :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)
