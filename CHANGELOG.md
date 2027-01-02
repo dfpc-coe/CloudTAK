@@ -24,6 +24,8 @@ t CHANGELOG
 
 ### Pending Release
 
+- :white_check_mark: API test results are no longer lost with `--test-force-exit`, which could leave failing tests out of a run that then passed on Node 24 and on Node 26 up to 26.15.0 (nodejs/node#64833)
+
 ### v14.26.0 - 2027-01-01
 
 - :tada: Plugin API: `api.feature.actions` adds actions to the radial menu and to the button row and More menu of the CoT, Event, Device and Query views. An action names the subjects it applies to (`cot`, `feature`, `point`, `entity`) and the surfaces it is offered on (`radial`, `toolbar`, `menu`)
